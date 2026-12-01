@@ -1,4 +1,4 @@
-import { HttpError, buildPagination, byNewest, created, isObjectId, readLenientPagination, slicePage } from "../http.js";
+import { HttpError, buildPagination, byNewest, careNow, created, isObjectId, readLenientPagination, slicePage } from "../http.js";
 import { createId, nowIso } from "../store.js";
 import { requireApplication } from "./caregivers.js";
 import {
@@ -43,8 +43,8 @@ function weekdayOf(date) {
 }
 
 function localTodayUtc() {
-  const now = new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  // Bangladesh calendar day, like the backend's careStartOfToday().
+  return careNow().utcMidnight;
 }
 
 function reviewSummary(review) {
@@ -328,12 +328,10 @@ function updateCaregiverBookingStatus({ db, user, params, body }) {
   if (status === "completed") {
     const finalOccurrence = booking.occurrences?.at(-1);
     if (!finalOccurrence) throw new HttpError(409, "This legacy booking must be migrated before completion.");
-    const now = new Date();
-    const pad = (value) => String(value).padStart(2, "0");
-    const localToday = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    // Bangladesh time, like the backend's hasOccurrenceEnded().
+    const { dateKey: localToday, minutes: currentMinutes } = careNow();
     const finalDay = finalOccurrence.date.slice(0, 10);
     const endMinutes = parseTimeSlot(finalOccurrence.timeSlot).end;
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
     if (finalDay > localToday || (finalDay === localToday && currentMinutes < endMinutes)) {
       throw new HttpError(409, "A booking can be completed only after its final visit ends.");
     }

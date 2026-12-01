@@ -95,10 +95,14 @@ export function buildSeedDatabase() {
     return list[Math.floor(random() * list.length)];
   }
 
-  /** Local wall-clock time `offset` days from today. */
+  // Today's calendar date in Bangladesh (UTC+06:00), so the sample data reads the
+  // same whatever time zone the browser is in.
+  const dhaka = new Date(now.getTime() + 6 * 3600000);
+  const dhakaY = dhaka.getUTCFullYear(), dhakaM = dhaka.getUTCMonth(), dhakaD = dhaka.getUTCDate();
+
+  /** Bangladesh wall-clock time `offset` days from today, as a real instant. */
   function at(offset, hour = 9, minute = 0) {
-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, minute, 0, 0);
-    return date.toISOString();
+    return new Date(Date.UTC(dhakaY, dhakaM, dhakaD + offset, hour - 6, minute, 0, 0)).toISOString();
   }
 
   /** Relative instant, for "created 3 hours ago" style timestamps. */
@@ -106,9 +110,9 @@ export function buildSeedDatabase() {
     return new Date(now.getTime() - days * DAY_MS - hours * 3600000 - minutes * 60000).toISOString();
   }
 
-  /** UTC midnight of the local calendar date `offset` days from today (how the API stores dates). */
+  /** UTC midnight of the Bangladesh calendar date `offset` days from today (how the API stores dates). */
   function utcDay(offset) {
-    return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + offset)).toISOString();
+    return new Date(Date.UTC(dhakaY, dhakaM, dhakaD + offset)).toISOString();
   }
 
   function weekdayOfOffset(offset) {

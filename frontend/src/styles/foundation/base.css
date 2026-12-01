@@ -99,7 +99,10 @@
     padding-inline-start: var(--space-5);
   }
 
-  li + li {
+  /* Spacing between items only in plain prose lists. Lists with a class are
+     laid out by their component (grid, flex, rows); an automatic top margin on
+     every item but the first pushed those out of line (e.g. the week strip). */
+  :where(ul, ol):not([class]) > li + li {
     margin-top: var(--space-1);
   }
 

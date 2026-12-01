@@ -3,6 +3,25 @@
  * `ApiError` so handlers read like their real controller counterparts.
  */
 
+/**
+ * "Now" in Bangladesh (UTC+06:00, no daylight saving), independent of the
+ * browser's time zone — the same rule as `backend/utils/careTime.js`.
+ * @param {Date} [now] - Clock reading to convert.
+ * @returns {{dateKey: string, minutes: number, utcMidnight: Date, midnightInstant: Date}}
+ *   `utcMidnight` is today's date stored the way date-only values are (UTC midnight);
+ *   `midnightInstant` is the real 00:00 Bangladesh time instant.
+ */
+export function careNow(now = new Date()) {
+  const shifted = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const utcMidnight = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
+  return {
+    dateKey: utcMidnight.toISOString().slice(0, 10),
+    minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+    utcMidnight,
+    midnightInstant: new Date(utcMidnight.getTime() - 6 * 60 * 60 * 1000),
+  };
+}
+
 export class HttpError extends Error {
   constructor(status, message, details = null) {
     super(message);

@@ -24,7 +24,6 @@
     display: grid;
     gap: var(--gap-panel);
     min-width: 0;
-    max-width: 52rem;
   }
 
   .notif-day {

@@ -135,6 +135,12 @@ function getMySubscription({ db, user, touch }) {
 function activateTrial({ db, user }) {
   const subscription = getOrCreateSubscription(db, user._id);
   if (subscription.trialUsed) throw new HttpError(409, "The one-time free trial has already been used.");
+  // Mirrors the backend's determineTrialEligibility(): a paid plan that is still
+  // running must not be replaced by a trial.
+  const access = determineAccess(subscription);
+  if (access.isPremium && subscription.status === "active") {
+    throw new HttpError(409, "A paid Premium plan is already active, so the free trial cannot be started.");
+  }
   const now = new Date();
   const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * DAY_MS).toISOString();
   Object.assign(subscription, {

@@ -1,4 +1,4 @@
-import { HttpError, buildPagination, byNewest, created, isObjectId, readStrictPagination, slicePage } from "../http.js";
+import { HttpError, buildPagination, byNewest, careNow, created, isObjectId, readStrictPagination, slicePage } from "../http.js";
 import { createId, nowIso } from "../store.js";
 import { requireApplication } from "./caregivers.js";
 import {
@@ -176,8 +176,8 @@ function createRequest({ db, user, body }) {
   if (body?.neededBy) {
     const date = new Date(body.neededBy);
     if (Number.isNaN(date.getTime())) throw new HttpError(422, "Needed-by date is invalid.");
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // 00:00 Bangladesh time, like the backend's careMidnightInstant().
+    const startOfToday = careNow().midnightInstant;
     if (date < startOfToday) throw new HttpError(422, "Needed-by date cannot be in the past.");
     neededBy = date.toISOString();
   }

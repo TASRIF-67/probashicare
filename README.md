@@ -363,6 +363,54 @@ npm run db:sync-indexes --prefix backend
 npm run db:sync-subscription-plans --prefix backend
 ```
 
+## Local preview without a backend or login
+
+To review the interface without MongoDB, credentials or the API, run the
+frontend in preview mode. Every request is answered in the browser from
+invented sample data (`frontend/src/preview/`); nothing reaches a server.
+
+```bash
+npm install --prefix frontend      # once
+npm run dev:preview                # from the repository root
+```
+
+Open the URL Vite prints (`http://localhost:5173`, or the next free port).
+A small "Preview mode · sample data" control at the bottom of the page
+switches between personas and resets the data. You can also sign in through
+the normal form with **any password**:
+
+| Email | Signs in as |
+| --- | --- |
+| `family@preview.example` | A family member abroad with two parents and an active plan |
+| `caregiver@preview.example` | An approved caregiver |
+| `admin@preview.example` | An administrator |
+
+Useful address-bar options (add to any page, for example
+`/dashboard?previewRole=family`):
+
+| Option | What it does |
+| --- | --- |
+| `previewRole=family\|caregiver\|admin\|guest` | Opens the page as that persona |
+| `previewCaregiverStatus=draft\|submitted\|rejected\|suspended` | A caregiver whose application is in that state |
+| `previewScenario=empty` / `expired` | A brand-new family account / an expired plan |
+| `previewScenario=slowstart` | The API "wakes up" slowly, as after a cold start |
+| `previewFail=/bookings` (or `/bookings:500`) | That request fails, to see error states |
+| `previewFailOnce=/bookings` | Fails once, then works (tests Retry) |
+| `preview401=0` | The session has expired |
+| `previewChrome=off` | Hides the preview control (for screenshots) |
+| `previewReset=1` | Restores the original sample data |
+
+Changes you make (bookings, reports, approvals) are kept in the browser tab
+until you reset or open a new tab.
+
+Safety: preview code is compiled only into `vite --mode preview` and into an
+explicit local demo build (`PROBASHICARE_DEMO=1 npx vite build --mode demo`,
+output in `frontend/dist-demo/`). A normal `npm run build` contains none of it,
+the demo build refuses to run on CI or hosting platforms (`CI`, `VERCEL`,
+`RENDER`, `NETLIFY`), and the preview layer refuses to start on any host other
+than `localhost`. Leaflet map tiles still load from openstreetmap.org; Google
+sign-in, Stripe, Cloudinary, Gemini and Google Calendar are simulated.
+
 ## Family Subscription and Stripe Sandbox Payments
 
 One Family subscription covers all elderly profiles linked to that account.
@@ -400,6 +448,12 @@ MongoDB database.
 ```bash
 # Frontend compilation
 npm run build --prefix frontend
+
+# Every pure backend test at once (no database needed)
+cd backend && node --test test/ && cd ..
+
+# Bangladesh-time helpers used by the frontend
+node --test frontend/src/lib/careTime.test.js
 
 # Pure backend test suites
 npm run test:bookings --prefix backend
