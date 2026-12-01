@@ -2,6 +2,8 @@ import { CaregiverProfile } from "../models/CaregiverProfile.js";
 import { User } from "../models/User.js";
 import { ApiError } from "../utils/ApiError.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
+import { weekday } from "../utils/bookingSchedule.js";
+import { careNow } from "../utils/careTime.js";
 
 /**
  * Creates the privacy-safe caregiver information shown in the marketplace.
@@ -125,7 +127,8 @@ export async function listCaregivers(request, response) {
     const requestedDate = new Date(availableOn);
 
     if (!Number.isNaN(requestedDate.getTime())) {
-      const dayName = requestedDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
+      // Weekday of the Bangladesh calendar day, independent of the server time zone.
+      const dayName = weekday(careNow(requestedDate).date);
       const availableCaregivers = [];
 
       for (const caregiver of caregivers) {

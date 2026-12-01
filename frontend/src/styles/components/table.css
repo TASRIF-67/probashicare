@@ -1,0 +1,137 @@
+/*
+ * Table — class contract, no component. A real <table> for admin lists and
+ * data-heavy lists on desktop. It sits directly on the white page — not inside
+ * a grey panel.
+ *   .table-wrap > table.table (+ .table--compact, .table--stack)
+ *   .table__num on th/td: right-aligned tabular figures (money, counts, times)
+ *   .table__actions on th/td: a right-aligned cell for a row's button
+ *
+ * White header with muted 600 labels, hairline rows, no zebra, no outer box.
+ *
+ * .table--stack: below 600 px each row becomes a labelled block. Give every
+ * <td> a data-label="Column name"; the header row is hidden visually.
+ */
+@layer components {
+  .table-wrap {
+    /* Positioned, so visually hidden text inside cells is clipped with the
+       scrolling content instead of widening the page. */
+    position: relative;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+
+  .table caption {
+    padding: var(--space-3) var(--space-3) 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    text-align: start;
+    caption-side: bottom;
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-4) var(--space-3);
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    text-align: start;
+    vertical-align: middle;
+  }
+
+  .table thead th {
+    padding-block: var(--space-3);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+
+  .table tbody th {
+    font-weight: var(--weight-bold);
+  }
+
+  .table tbody tr[aria-selected="true"] {
+    background: var(--color-action-soft);
+  }
+
+  .table .table__num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* A trailing cell of row actions hugs the right edge. */
+  .table .table__actions {
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .table--compact {
+    font-size: var(--text-14);
+  }
+
+  .table--compact th,
+  .table--compact td {
+    padding-block: var(--space-2);
+  }
+
+  @media (max-width: 599.98px) {
+    .table--stack,
+    .table--stack tbody,
+    .table--stack tr,
+    .table--stack td,
+    .table--stack tbody th {
+      display: block;
+    }
+
+    .table--stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .table--stack tr {
+      padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .table--stack td,
+    .table--stack tbody th {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-1) 0;
+      border: 0;
+      text-align: end;
+    }
+
+    .table--stack td::before {
+      content: attr(data-label);
+      flex: none;
+      color: var(--color-text-muted);
+      font-size: var(--text-13);
+      text-align: start;
+    }
+
+    .table--stack td:not([data-label])::before {
+      content: none;
+    }
+
+    .table--stack tbody th {
+      display: block;
+      text-align: start;
+    }
+  }
+}

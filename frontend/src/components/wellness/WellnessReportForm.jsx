@@ -1,229 +1,68 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../Button.jsx";
 import { Input } from "../Input.jsx";
+import { Textarea } from "../Textarea.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
 import {
-  ActivityIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  BloodIcon,
-  CalendarIcon,
-  ClockIcon,
-  SaveIcon,
-  SendIcon,
-} from "../Icons.jsx";
+  CARE_ZONE_LABEL,
+  calendarDateKey,
+  careDateKey,
+  careNowInputValue,
+  formatCareDate,
+  toCareInputValue,
+  toDate,
+  toCareInstant,
+} from "../../lib/careTime.js";
+import {
+  MEAL_OPTIONS,
+  MEDICINE_OPTIONS,
+  MOOD_OPTIONS,
+  SUGAR_CONTEXT_OPTIONS,
+  UNIT_PRESSURE,
+  UNIT_SUGAR,
+  UNIT_WEIGHT,
+  assignmentTypeLabel,
+  formatBloodPressure,
+  formatBloodSugar,
+  formatWeight,
+  getElderlyName,
+  getReportFacts,
+} from "./reportLabels.js";
 
-const MOODS = ["excellent", "good", "okay", "low", "distressed"];
-const MEAL_STATUSES = ["full", "partial", "missed", "not-applicable"];
-const MEDICINE_STATUSES = [
-  "all-taken",
-  "partially-taken",
-  "missed",
-  "not-scheduled",
-  "unknown",
+/*
+ * Plain sentences a caregiver can add with one tap. Each is written into the
+ * observation exactly as shown, so a routine report needs no typing and the
+ * family reads the same words the caregiver tapped.
+ */
+const OBSERVATION_PHRASES = [
+  "No concerns today.",
+  "In good spirits.",
+  "Seemed tired.",
+  "Complained of pain.",
+  "Slept poorly.",
+  "Walked a little.",
 ];
-const BLOOD_SUGAR_CONTEXTS = ["fasting", "before-meal", "after-meal", "random", "unknown"];
-const REPORT_STEPS = [
-  "Visit",
-  "Daily care",
-  "Review",
-];
 
-/**
- * Displays the report visit date with a visible button for the native calendar.
- * @param {{value: string, error?: string, disabled?: boolean, onChange: Function}} props - Controlled date value and form behavior.
- * @returns {import("react").ReactElement} Accessible native visit-date field.
- * @sideEffects Opens the browser date picker or focuses the date input.
- */
-function ReportDateField({
-  value,
-  error,
-  disabled = false,
-  onChange,
-}) {
-  const inputReference = useRef(null);
-  const inputClassName = error
-    ? "input booking-date-input input--error"
-    : "input booking-date-input";
-
-  /**
-   * Opens the browser calendar when supported and otherwise focuses the input.
-   * @returns {void}
-   * @sideEffects Opens native browser UI or moves keyboard focus.
-   */
-  function openCalendar() {
-    const input = inputReference.current;
-
-    if (!input || disabled) {
-      return;
-    }
-
-    if (typeof input.showPicker === "function") {
-      input.showPicker();
-      return;
-    }
-
-    input.focus();
-  }
-
-  return (
-    <label className="field" htmlFor="report-visit-date">
-      <span>Visit date</span>
-      <span className="booking-date-field">
-        <input
-          ref={inputReference}
-          id="report-visit-date"
-          className={inputClassName}
-          name="visitDate"
-          type="date"
-          value={value}
-          disabled={disabled}
-          aria-invalid={Boolean(error)}
-          onChange={onChange}
-          required
-        />
-        <button
-          className="booking-calendar-button"
-          type="button"
-          aria-label="Open calendar for visit date"
-          disabled={disabled}
-          onClick={openCalendar}
-        >
-          <CalendarIcon size={19} />
-        </button>
-      </span>
-      {error && (
-        <small className="field__error">
-          {error}
-        </small>
-      )}
-    </label>
-  );
-}
-
-/**
- * Displays a report date-and-time input with a visible native picker button.
- * @param {{id: string, name: string, label: string, value: string, error?: string, disabled?: boolean, onChange: Function}} props - Controlled date-time field configuration.
- * @returns {import("react").ReactElement} Accessible native date-and-time field.
- * @sideEffects Opens the browser date-and-time picker or focuses the input.
- */
-function ReportDateTimeField({
-  id,
-  name,
-  label,
-  value,
-  error,
-  disabled = false,
-  onChange,
-}) {
-  const inputReference = useRef(null);
-  const inputClassName = error
-    ? "input booking-date-input input--error"
-    : "input booking-date-input";
-
-  /**
-   * Opens the browser date-and-time picker when supported.
-   * @returns {void}
-   * @sideEffects Opens native browser UI or moves keyboard focus.
-   */
-  function openDateTimePicker() {
-    const input = inputReference.current;
-
-    if (!input || disabled) {
-      return;
-    }
-
-    if (typeof input.showPicker === "function") {
-      input.showPicker();
-      return;
-    }
-
-    input.focus();
-  }
-
-  return (
-    <label className="field" htmlFor={id}>
-      <span>{label}</span>
-      <span className="booking-date-field">
-        <input
-          ref={inputReference}
-          id={id}
-          className={inputClassName}
-          name={name}
-          type="datetime-local"
-          value={value}
-          disabled={disabled}
-          aria-invalid={Boolean(error)}
-          onChange={onChange}
-        />
-        <button
-          className="booking-calendar-button"
-          type="button"
-          aria-label={"Open date and time picker for " + label}
-          disabled={disabled}
-          onClick={openDateTimePicker}
-        >
-          <ClockIcon size={19} />
-        </button>
-      </span>
-      {error && (
-        <small className="field__error">
-          {error}
-        </small>
-      )}
-    </label>
-  );
-}
-
-/**
- * Formats a stored date for a native date or datetime-local input in local time.
- * @param {string|Date|null} value - Stored ISO value.
- * @param {boolean} [includeTime=false] - Whether to include local hours and minutes.
- * @returns {string} Native-input value or an empty string.
- * @sideEffects None.
- */
-function toLocalInputValue(value, includeTime = false) {
-  if (!value) {
-    return "";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  let endPosition = 10;
-
-  if (includeTime) {
-    endPosition = 16;
-  }
-
-  // slice keeps only the part understood by native date and datetime-local inputs.
-  return offsetDate.toISOString().slice(0, endPosition);
-}
+const MORE_FIELDS = ["checkOutAt", "exerciseDurationMinutes", "caregiverNotes", "nextVisitDate"];
 
 /**
  * Produces a complete form-safe report value from an optional API report.
+ * Stored instants are shown as Bangladesh wall-clock times whatever zone the
+ * browser is in; a new report starts with check-in set to now.
  * @param {object|null} report - Existing report draft when editing.
  * @returns {Record<string, unknown>} Controlled form value with scalar vitals inputs.
- * @sideEffects Reads the current date when creating a new value.
+ * @sideEffects Reads the current time when creating a new value.
  */
 function toFormValue(report) {
   const source = report || {};
   const sourceVitals = source.vitals || {};
-  let visitDate = source.visitDate;
-
-  if (!visitDate) {
-    visitDate = new Date();
-  }
 
   return {
     careAssignmentId: source.careAssignmentId || "",
     elderlyProfileId: source.elderlyProfileId || "",
-    visitDate: toLocalInputValue(visitDate),
-    checkInAt: toLocalInputValue(source.checkInAt, true),
-    checkOutAt: toLocalInputValue(source.checkOutAt, true),
+    visitDate: source.visitDate ? calendarDateKey(source.visitDate) : careDateKey(),
+    checkInAt: report ? toCareInputValue(source.checkInAt) : careNowInputValue(),
+    checkOutAt: toCareInputValue(source.checkOutAt),
     mood: source.mood || "",
     mealStatus: source.mealStatus || "",
     mealNotes: source.mealNotes || "",
@@ -233,116 +72,205 @@ function toFormValue(report) {
       systolic: sourceVitals.systolic ?? "",
       diastolic: sourceVitals.diastolic ?? "",
       bloodSugar: sourceVitals.bloodSugar ?? "",
-      bloodSugarContext: sourceVitals.bloodSugarContext || "",
+      bloodSugarContext:
+        sourceVitals.bloodSugarContext && sourceVitals.bloodSugarContext !== "unknown"
+          ? sourceVitals.bloodSugarContext
+          : sourceVitals.bloodSugar != null && sourceVitals.bloodSugarContext === "unknown"
+            ? "unknown"
+            : "",
       weightKg: sourceVitals.weightKg ?? "",
-      measuredAt: toLocalInputValue(sourceVitals.measuredAt, true),
+      measuredAt: toCareInputValue(sourceVitals.measuredAt),
     },
     exerciseDurationMinutes: source.exerciseDurationMinutes ?? "",
     observations: source.observations || "",
     caregiverNotes: source.caregiverNotes || "",
-    nextVisitDate: toLocalInputValue(source.nextVisitDate, true),
+    nextVisitDate: toCareInputValue(source.nextVisitDate),
+  };
+}
+
+/** @param {unknown} value @returns {boolean} True when a reading field holds something. */
+function isFilled(value) {
+  return value !== "" && value !== null && value !== undefined;
+}
+
+/** @param {Record<string, unknown>} vitals @returns {boolean} True when any reading is entered. */
+function hasAnyReading(vitals) {
+  return isFilled(vitals.systolic) || isFilled(vitals.diastolic) || isFilled(vitals.bloodSugar) || isFilled(vitals.weightKg);
+}
+
+/** @param {Record<string, unknown>} value @returns {boolean} True when an "Add more" field holds something. */
+function hasAnyExtra(value) {
+  return Boolean(value.checkOutAt || value.caregiverNotes || value.nextVisitDate) || isFilled(value.exerciseDurationMinutes);
+}
+
+/**
+ * Turns the form value into the request body. The times the caregiver entered
+ * are Bangladesh wall-clock times, so each is sent with an explicit +06:00
+ * offset; the visit date is the day of the check-in.
+ * @param {Record<string, any>} value - Current form value.
+ * @returns {Record<string, unknown>} Body for `POST /wellness-reports` and `PUT /wellness-reports/:id`.
+ * @sideEffects None.
+ */
+function toPayload(value) {
+  const anyReading = hasAnyReading(value.vitals);
+
+  return {
+    ...value,
+    visitDate: value.checkInAt ? value.checkInAt.slice(0, 10) : value.visitDate,
+    checkInAt: toCareInstant(value.checkInAt),
+    checkOutAt: toCareInstant(value.checkOutAt),
+    nextVisitDate: toCareInstant(value.nextVisitDate),
+    vitals: {
+      ...value.vitals,
+      bloodSugarContext: isFilled(value.vitals.bloodSugar) ? value.vitals.bloodSugarContext : "",
+      measuredAt: anyReading ? toCareInstant(value.vitals.measuredAt) : "",
+    },
   };
 }
 
 /**
- * Converts enum-style values into readable select option labels.
- * @param {string} value - Hyphenated enum value.
- * @returns {string} Capitalized label.
+ * Says what still stops the report from being sent, in the caregiver's words.
+ * Mirrors the server's submission rules so the button never fails silently.
+ * @param {Record<string, any>} value - Current form value.
+ * @returns {string} One sentence, or "" when the report can be sent.
  * @sideEffects None.
  */
-function humanize(value) {
-  const text = value.replaceAll("-", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function getSendBlocker(value) {
+  const needed = [];
+
+  if (!value.careAssignmentId) needed.push("who the report is for");
+  if (!value.checkInAt) needed.push("check-in time");
+  if (!value.mood) needed.push("mood");
+  if (!value.mealStatus) needed.push("meals");
+  if (!value.medicineIntakeStatus) needed.push("medicine");
+  if (!value.observations.trim()) needed.push("an observation");
+
+  if (needed.length) {
+    return `Still needed: ${needed.join(", ")}.`;
+  }
+
+  const { vitals } = value;
+
+  if (isFilled(vitals.systolic) !== isFilled(vitals.diastolic)) {
+    return "Enter both blood pressure numbers.";
+  }
+
+  if (isFilled(vitals.bloodSugar) && !vitals.bloodSugarContext) {
+    return "Choose when the blood sugar was measured.";
+  }
+
+  if (hasAnyReading(vitals) && !vitals.measuredAt) {
+    return "Add the time the readings were taken.";
+  }
+
+  if (value.checkOutAt && value.checkOutAt <= value.checkInAt) {
+    return "Check-out must be after check-in.";
+  }
+
+  return "";
 }
 
 /**
- * Returns the visual class for one report-progress step.
- * @param {number} stepIndex - Step being rendered.
- * @param {number} currentStep - Currently open step.
- * @returns {string} Step button class name.
- * @sideEffects None.
+ * Picks the assignment a report is most likely for: the one named in the link,
+ * else one whose dates include today, else the first the server lists.
+ * @param {object[]} assignments - Reportable assignments (for one person, or all of them).
+ * @param {string} [preferredId] - Assignment named by the link that opened the editor.
+ * @returns {object|null} The assignment to start on.
+ * @sideEffects Reads the current time.
  */
-function getStepClassName(stepIndex, currentStep) {
-  if (stepIndex === currentStep) {
-    return "wellness-step wellness-step--active";
+function pickAssignment(assignments, preferredId = "") {
+  if (!assignments.length) {
+    return null;
   }
 
-  if (stepIndex < currentStep) {
-    return "wellness-step wellness-step--complete";
+  const preferred = preferredId ? assignments.find((item) => String(item.id) === String(preferredId)) : null;
+
+  if (preferred) {
+    return preferred;
   }
 
-  return "wellness-step";
+  const now = Date.now();
+  const current = assignments.find((item) => {
+    const start = toDate(item.startsAt);
+    const end = toDate(item.endsAt);
+    return start && start.getTime() <= now && (!end || end.getTime() >= now);
+  });
+
+  return current || assignments[0];
 }
 
 /**
- * Renders a labeled native select with shared validation presentation.
- * @param {{id: string, label: string, value: string, options: string[], error?: string, placeholder: string, onChange: Function}} props - Select configuration.
- * @returns {import("react").ReactElement} Accessible select field.
- * @sideEffects Invokes the supplied change handler.
+ * One chip per person, however many bookings they have with this caregiver.
+ * Two different people who share a name are told apart by their booking.
+ * @param {object[]} assignments - Reportable assignments from the API.
+ * @returns {{value: string, label: string}[]} One option per person, keyed by profile id.
+ * @sideEffects None.
  */
-function SelectField({ id, label, value, options, error, placeholder, onChange }) {
-  const inputClassName = error ? "input input--error" : "input";
+function toPeopleOptions(assignments) {
+  const people = [];
+
+  for (const assignment of assignments) {
+    const id = String(assignment.elderlyProfileId);
+
+    if (!people.some((person) => person.value === id)) {
+      people.push({ value: id, name: getElderlyName(assignment.elderly), assignment });
+    }
+  }
+
+  return people.map((person) => {
+    const isRepeated = people.filter((entry) => entry.name === person.name).length > 1;
+    const detail = [
+      assignmentTypeLabel(person.assignment.assignmentType),
+      formatCareDate(person.assignment.startsAt, { weekday: false }),
+    ].filter(Boolean).join(", from ");
+
+    return { value: person.value, label: isRepeated && detail ? `${person.name} · ${detail}` : person.name };
+  });
+}
+
+/**
+ * A number with its unit shown inside the field.
+ * @param {{label: string, unit: string, value: unknown, error?: string, hint?: string, inputMode?: string, disabled?: boolean, onChange: (value: string) => void}} props - Field settings.
+ * @returns {import("react").ReactElement} Labelled input with a unit suffix.
+ * @sideEffects Calls `onChange` with the typed text.
+ */
+function UnitField({ label, unit, value, error, hint, inputMode = "decimal", disabled = false, onChange }) {
+  const id = useId();
+  const describedBy = [`${id}-unit`, hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ");
 
   return (
-    <label className="field" htmlFor={id}>
-      <span>{label}</span>
-      <select
-        id={id}
-        className={inputClassName}
-        value={value}
-        onChange={onChange}
-        aria-invalid={Boolean(error)}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option value={option} key={option}>
-            {humanize(option)}
-          </option>
-        ))}
-      </select>
-      {error && (
-        <small className="field__error">
-          {error}
-        </small>
-      )}
-    </label>
+    <div className="field">
+      <label className="field__label" htmlFor={id}>{label}</label>
+      <span className="report-unit">
+        <input
+          id={id}
+          className="input report-unit__input"
+          type="text"
+          inputMode={inputMode}
+          autoComplete="off"
+          value={value}
+          disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          onChange={(event) => onChange(event.target.value.replace(",", ".").replace(/[^\d.]/g, ""))}
+        />
+        <span className="report-unit__unit" id={`${id}-unit`}>{unit}</span>
+      </span>
+      {hint && !error && <small className="field__hint" id={`${id}-hint`}>{hint}</small>}
+      {error && <small className="field__error" id={`${id}-error`}>{error}</small>}
+    </div>
   );
 }
 
 /**
- * Renders a short group of visible one-tap choices.
- * @param {{label: string, value: string, options: string[], error?: string, onChange: (value: string) => void}} props - Choice configuration and handler.
- * @returns {import("react").ReactElement} Accessible choice-button field.
- * @sideEffects Invokes the supplied change handler when a choice is pressed.
- */
-function ChoiceField({ label, value, options, error, onChange }) {
-  return (
-    <fieldset className="wellness-choice-field">
-      <legend>{label}</legend>
-      <div className="wellness-choice-list">
-        {options.map((option) => (
-          <button
-            type="button"
-            className={value === option ? "is-selected" : ""}
-            aria-pressed={value === option}
-            key={option}
-            onClick={() => {
-              onChange(option);
-            }}
-          >
-            {humanize(option)}
-          </button>
-        ))}
-      </div>
-      {error && <small className="field__error">{error}</small>}
-    </fieldset>
-  );
-}
-
-/**
- * Renders the structured caregiver wellness-report editor.
- * @param {{report?: object|null, assignments: object[], errors?: object, isBusy?: boolean, onSaveDraft: Function, onRequestSubmit: Function}} props - Existing report, available assignments, feedback, and persistence actions.
- * @returns {import("react").ReactElement} Multi-section controlled report form.
+ * Renders the caregiver's visit report as one screen.
+ *
+ * Routine report: three chips (mood, meals, medicine — never pre-selected),
+ * one observation phrase, then "Send report" and a confirmation. Readings,
+ * check-out and the hand-off note open on the same screen.
+ *
+ * @param {{report?: object|null, assignments: object[], errors?: object, isBusy?: boolean, initialAssignmentId?: string, onSaveDraft: (payload: object) => void, onRequestSubmit: (payload: object, context: {recipientName: string, familyName: string}) => void, onEdit?: () => void}} props - Existing draft, available assignments, server field messages, busy state, an optional assignment to start on, and the save / send callbacks. Both callbacks receive the request body with Bangladesh-zoned times. `onEdit` is called whenever the caregiver changes something, so the page can warn before unsaved work is lost.
+ * @returns {import("react").ReactElement} One-screen controlled report form.
  * @sideEffects Manages local form state and invokes draft or submission callbacks.
  */
 export function WellnessReportForm({
@@ -350,51 +278,74 @@ export function WellnessReportForm({
   assignments,
   errors = {},
   isBusy = false,
+  initialAssignmentId = "",
   onSaveDraft,
   onRequestSubmit,
+  onEdit,
 }) {
   const [value, setValue] = useState(() => toFormValue(report));
-  const [currentStep, setCurrentStep] = useState(0);
-  const [stepError, setStepError] = useState("");
+  const [isReadingsOpen, setIsReadingsOpen] = useState(() => hasAnyReading(toFormValue(report).vitals));
+  const [isMoreOpen, setIsMoreOpen] = useState(() => hasAnyExtra(toFormValue(report)));
+  const [errorFocusRequest, setErrorFocusRequest] = useState(0);
+  const formReference = useRef(null);
+  const diastolicReference = useRef(null);
+  const loadedReportId = useRef(report?._id || null);
+  const bloodPressureId = useId();
+  const checkOutId = useId();
 
+  // Re-read the server copy only when a different draft is opened. A save of
+  // the same draft must not overwrite what the caregiver has typed since.
   useEffect(() => {
-    setValue(toFormValue(report));
+    const nextId = report?._id || null;
+    const previousId = loadedReportId.current;
+    loadedReportId.current = nextId;
+
+    if (previousId && nextId && previousId !== nextId) {
+      const nextValue = toFormValue(report);
+      setValue(nextValue);
+      setIsReadingsOpen(hasAnyReading(nextValue.vitals));
+      setIsMoreOpen(hasAnyExtra(nextValue));
+    }
   }, [report]);
 
+  // Server field messages: open the section that owns the field, then (once
+  // that section has rendered open) bring the first one into view, so an error
+  // is never hidden inside a closed section.
   useEffect(() => {
-    const errorFields = Object.keys(errors);
+    const fields = Object.keys(errors).filter((field) => field !== "form");
 
-    if (!errorFields.length) {
+    if (!fields.length) {
       return;
     }
 
-    const visitFields = ["careAssignmentId", "elderlyProfileId", "visitDate", "checkInAt", "checkOutAt", "nextVisitDate"];
-    const dailyCareFields = [
-      "mood",
-      "mealStatus",
-      "mealNotes",
-      "exerciseDurationMinutes",
-      "observations",
-      "medicineIntakeStatus",
-      "medicineNotes",
-    ];
-    let errorStep = 2;
-
-    for (const field of errorFields) {
-      if (visitFields.includes(field)) {
-        errorStep = 0;
-        break;
-      }
-
-      if (dailyCareFields.includes(field) || field.startsWith("vitals.")) {
-        errorStep = 1;
-        break;
-      }
+    if (fields.some((field) => field.startsWith("vitals."))) {
+      setIsReadingsOpen(true);
     }
 
-    setCurrentStep(errorStep);
+    if (fields.some((field) => MORE_FIELDS.includes(field))) {
+      setIsMoreOpen(true);
+    }
+
+    setErrorFocusRequest((request) => request + 1);
   }, [errors]);
 
+  useEffect(() => {
+    if (!errorFocusRequest) {
+      return;
+    }
+
+    const invalid = formReference.current?.querySelector('[aria-invalid="true"]');
+
+    if (!invalid) {
+      return;
+    }
+
+    const target = invalid.matches("input, textarea, select") ? invalid : invalid.querySelector("input, textarea, select");
+    invalid.scrollIntoView({ block: "center" });
+    target?.focus({ preventScroll: true });
+  }, [errorFocusRequest]);
+
+  // A new report starts on the assignment named in the link, else today's, else the first.
   useEffect(() => {
     if (report || !assignments.length) {
       return;
@@ -405,7 +356,7 @@ export function WellnessReportForm({
         return current;
       }
 
-      const assignment = assignments[0];
+      const assignment = pickAssignment(assignments, initialAssignmentId);
 
       return {
         ...current,
@@ -413,11 +364,22 @@ export function WellnessReportForm({
         elderlyProfileId: assignment.elderlyProfileId,
       };
     });
-  }, [assignments, report]);
+  }, [assignments, initialAssignmentId, report]);
+
+  /**
+   * Applies a change the caregiver made and tells the page there is unsaved work.
+   * @param {(current: Record<string, any>) => Record<string, any>} updater - State updater.
+   * @returns {void}
+   * @sideEffects Updates local form state; calls `onEdit`.
+   */
+  function edit(updater) {
+    onEdit?.();
+    setValue(updater);
+  }
 
   /**
    * Updates one top-level controlled report field.
-   * @param {import("react").ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>} event - Changed form event.
+   * @param {import("react").ChangeEvent<HTMLInputElement|HTMLTextAreaElement>} event - Changed form event.
    * @returns {void}
    * @sideEffects Updates local report form state.
    */
@@ -425,54 +387,80 @@ export function WellnessReportForm({
     const fieldName = event.target.name;
     const fieldValue = event.target.value;
 
-    setValue((current) => {
-      return {
-        ...current,
-        [fieldName]: fieldValue,
-      };
-    });
+    edit((current) => ({ ...current, [fieldName]: fieldValue }));
   }
 
   /**
-   * Updates one nested vitals field.
+   * Sets one top-level field from a chip group.
+   * @param {string} fieldName - Report field.
+   * @returns {(fieldValue: string) => void} Change handler.
+   * @sideEffects Updates local report form state.
+   */
+  function setField(fieldName) {
+    return (fieldValue) => edit((current) => ({ ...current, [fieldName]: fieldValue }));
+  }
+
+  /**
+   * Updates one nested vitals field. The first reading entered stamps
+   * "measured at" with the current Bangladesh time.
    * @param {string} field - Vitals property name.
    * @param {string} nextValue - New controlled input value.
    * @returns {void}
    * @sideEffects Updates local report form state.
    */
   function handleVitalChange(field, nextValue) {
-    setValue((current) => ({
+    edit((current) => {
+      const vitals = { ...current.vitals, [field]: nextValue };
+
+      if (field !== "measuredAt" && field !== "bloodSugarContext" && nextValue !== "" && !current.vitals.measuredAt) {
+        vitals.measuredAt = careNowInputValue();
+      }
+
+      return { ...current, vitals };
+    });
+  }
+
+  /**
+   * Selects the person the report is for and synchronizes their assignment
+   * and elderly profile into the payload.
+   * @param {string} selectedProfileId - Chosen person's profile id.
+   * @returns {void}
+   * @sideEffects Updates assignment and elderly profile form state.
+   */
+  function handleRecipientChange(selectedProfileId) {
+    const assignment = pickAssignment(
+      assignments.filter((item) => String(item.elderlyProfileId) === String(selectedProfileId)),
+    );
+
+    edit((current) => ({
       ...current,
-      vitals: { ...current.vitals, [field]: nextValue },
+      careAssignmentId: assignment ? assignment.id : "",
+      elderlyProfileId: assignment ? assignment.elderlyProfileId : "",
     }));
   }
 
   /**
-   * Selects an assignment and synchronizes its elderly profile into the payload.
-   * @param {import("react").ChangeEvent<HTMLSelectElement>} event - Assignment selection event.
+   * Adds or removes ready-made sentences in the observation text.
+   * @param {string[]} nextPhrases - Phrases that should now be present.
    * @returns {void}
-   * @sideEffects Updates assignment, elderly profile, and suggested visit date form state.
+   * @sideEffects Updates the observation text.
    */
-  function handleAssignmentChange(event) {
-    const selectedAssignmentId = event.target.value;
+  function handlePhraseChange(nextPhrases) {
+    edit((current) => {
+      let text = current.observations;
 
-    // find returns the first assignment whose id matches the selected option.
-    const assignment = assignments.find((item) => {
-      return item.id === selectedAssignmentId;
-    });
+      for (const phrase of OBSERVATION_PHRASES) {
+        const isPresent = text.includes(phrase);
+        const isWanted = nextPhrases.includes(phrase);
 
-    setValue((current) => {
-      let elderlyProfileId = "";
-
-      if (assignment) {
-        elderlyProfileId = assignment.elderlyProfileId;
+        if (isWanted && !isPresent) {
+          text = [text.trim(), phrase].filter(Boolean).join(" ");
+        } else if (!isWanted && isPresent) {
+          text = text.replace(phrase, "").replace(/\s{2,}/g, " ").trim();
+        }
       }
 
-      return {
-        ...current,
-        careAssignmentId: selectedAssignmentId,
-        elderlyProfileId,
-      };
+      return { ...current, observations: text };
     });
   }
 
@@ -482,8 +470,26 @@ export function WellnessReportForm({
    * @sideEffects Invokes the parent draft-saving callback.
    */
   function handleSaveDraft() {
-    onSaveDraft(value);
+    onSaveDraft(toPayload(value));
   }
+
+  const selectedAssignment = assignments.find((item) => String(item.id) === String(value.careAssignmentId)) || null;
+  const recipientName = selectedAssignment
+    ? getElderlyName(selectedAssignment.elderly)
+    : report?.elderly
+      ? getElderlyName(report.elderly)
+      : "";
+  const familyName = selectedAssignment?.family?.name || "";
+  const sendLabel = familyName ? `Send report to ${familyName}` : "Send report";
+  const blocker = getSendBlocker(value);
+  const facts = getReportFacts(value);
+  const extraFacts = [formatBloodSugar(value.vitals), formatWeight(value.vitals)].filter(Boolean);
+  const summary = [...facts, ...extraFacts].join(" · ");
+  const selectedPhrases = OBSERVATION_PHRASES.filter((phrase) => value.observations.includes(phrase));
+  const anyReading = hasAnyReading(value.vitals);
+  const bloodPressureError = [...new Set([errors["vitals.systolic"], errors["vitals.diastolic"]].filter(Boolean))].join(" ");
+  const peopleOptions = toPeopleOptions(assignments);
+  const showRecipientChoice = peopleOptions.length > 1 && !report;
 
   /**
    * Prevents native navigation and forwards the current value for final confirmation.
@@ -493,367 +499,358 @@ export function WellnessReportForm({
    */
   function handleSubmit(event) {
     event.preventDefault();
-    onRequestSubmit(value);
-  }
 
-  /**
-   * Checks the required information for the currently visible report step.
-   * @returns {string} Readable problem or an empty string when the step is ready.
-   * @sideEffects None.
-   */
-  function validateCurrentStep() {
-    if (currentStep === 0) {
-      if (!value.careAssignmentId || !value.visitDate || !value.checkInAt) {
-        return "Choose an assigned visit and add the visit date and check-in time.";
-      }
-
-      if (value.checkOutAt && new Date(value.checkOutAt) <= new Date(value.checkInAt)) {
-        return "Check-out time must be after check-in time.";
-      }
-    }
-
-    if (currentStep === 1) {
-      if (
-        !value.mood
-        || !value.mealStatus
-        || !value.medicineIntakeStatus
-        || !value.observations.trim()
-      ) {
-        return "Choose mood, meals, and medicine status, then add a brief observation.";
-      }
-
-      const hasSystolic = value.vitals.systolic !== "";
-      const hasDiastolic = value.vitals.diastolic !== "";
-      const hasBloodSugar = value.vitals.bloodSugar !== "";
-      const hasWeight = value.vitals.weightKg !== "";
-      const hasAnyVitals = hasSystolic || hasBloodSugar || hasWeight;
-
-      if (hasSystolic !== hasDiastolic) {
-        return "Record both systolic and diastolic blood pressure values together.";
-      }
-
-      if (hasAnyVitals && !value.vitals.measuredAt) {
-        return "Add the time when the vital measurements were taken.";
-      }
-
-      if (hasBloodSugar && !value.vitals.bloodSugarContext) {
-        return "Choose when the blood sugar measurement was taken.";
-      }
-    }
-
-    return "";
-  }
-
-  /**
-   * Opens the next report step after checking the current information.
-   * @returns {void}
-   * @sideEffects Updates step navigation or displays a step error.
-   */
-  function openNextStep() {
-    const validationMessage = validateCurrentStep();
-
-    if (validationMessage) {
-      setStepError(validationMessage);
+    if (blocker || isBusy) {
       return;
     }
 
-    setStepError("");
-    setCurrentStep((current) => Math.min(current + 1, REPORT_STEPS.length - 1));
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
-  }
-
-  /**
-   * Returns to the previous report step.
-   * @returns {void}
-   * @sideEffects Updates step state and clears local step feedback.
-   */
-  function openPreviousStep() {
-    setStepError("");
-    setCurrentStep((current) => Math.max(current - 1, 0));
+    onRequestSubmit(toPayload(value), { recipientName, familyName });
   }
 
   return (
-    <form className="wellness-form" onSubmit={handleSubmit}>
-      <nav className="wellness-stepper" aria-label="Wellness report progress">
-        {REPORT_STEPS.map((step, index) => (
-          <button
-            type="button"
-            className={getStepClassName(index, currentStep)}
-            aria-current={index === currentStep ? "step" : undefined}
-            disabled={index > currentStep || isBusy}
-            key={step}
-            onClick={() => {
-              setCurrentStep(index);
-              setStepError("");
-            }}
-          >
-            <span>{index + 1}</span>
-            <strong>{step}</strong>
-          </button>
-        ))}
-      </nav>
-
-      <div className="wellness-step-status">
-        <span>Step {currentStep + 1} of {REPORT_STEPS.length}</span>
-        <strong>{REPORT_STEPS[currentStep]}</strong>
-      </div>
-
-      {currentStep === 0 && <section className="wellness-form-section">
-        <div className="wellness-form-section__heading"><span><ClockIcon /></span><div><h2>Visit details</h2><p>Connect this report to an assigned visit and record arrival information.</p></div></div>
-        <div className="form-grid">
-          {assignments.length === 1 ? (
-            <div className="wellness-assignment-summary field--wide">
-              <span>Reporting care for</span>
-              <strong>
-                {assignments[0].elderly.preferredName || assignments[0].elderly.fullName}
-              </strong>
-              <small>
-                {humanize(assignments[0].assignmentType)}
-                {" · "}
-                {new Date(assignments[0].startsAt).toLocaleDateString("en-GB")}
-              </small>
-            </div>
+    <form className="shell-reading report-form" ref={formReference} noValidate onSubmit={handleSubmit}>
+      <div className="report-form__body">
+        <div className="panel report-group">
+          {showRecipientChoice ? (
+            <ChoiceChips
+              legend={<span className="report-group__title">Who is this report for?</span>}
+              name="report-recipient"
+              value={String(value.elderlyProfileId || "")}
+              onChange={handleRecipientChange}
+              options={peopleOptions}
+              error={errors.careAssignmentId || errors.elderlyProfileId}
+              disabled={isBusy}
+            />
           ) : (
-            <label className="field field--wide" htmlFor="report-assignment">
-              <span>Assigned care visit</span>
-              <select
-                id="report-assignment"
-                className={errors.careAssignmentId ? "input input--error" : "input"}
-                value={value.careAssignmentId}
-                onChange={handleAssignmentChange}
-                disabled={Boolean(report)}
-              >
-                <option value="">Choose an assigned visit</option>
-                {assignments.map((assignment) => (
-                  <option value={assignment.id} key={assignment.id}>
-                    {assignment.elderly.preferredName || assignment.elderly.fullName}
-                    {" · "}
-                    {humanize(assignment.assignmentType)}
-                    {" · "}
-                    {new Date(assignment.startsAt).toLocaleDateString("en-GB")}
-                  </option>
-                ))}
-              </select>
-              {errors.careAssignmentId && (
-                <small className="field__error">{errors.careAssignmentId}</small>
+            <div className="report-recipient">
+              <span className="report-group__title">Report for</span>
+              <span className="report-recipient__name">{recipientName || "Care recipient"}</span>
+              {(errors.careAssignmentId || errors.elderlyProfileId) && (
+                <p className="field__error" role="alert">
+                  {errors.careAssignmentId || errors.elderlyProfileId}
+                </p>
               )}
-            </label>
+            </div>
           )}
-          <ReportDateField
-            value={value.visitDate}
-            error={errors.visitDate}
-            disabled={isBusy}
-            onChange={handleChange}
-          />
-          <ReportDateTimeField
-            id="report-check-in"
+        </div>
+
+        <div className="panel report-group">
+          <Input
             name="checkInAt"
-            label="Check-in date and time"
+            type="datetime-local"
+            label={<span className="report-group__title">Checked in</span>}
+            hint={`${CARE_ZONE_LABEL}. Change it if you arrived earlier.`}
             value={value.checkInAt}
-            error={errors.checkInAt}
+            error={errors.checkInAt || errors.visitDate}
             disabled={isBusy}
             onChange={handleChange}
+            fieldClassName="report-form__time"
           />
-          <ReportDateTimeField
-            id="report-check-out"
-            name="checkOutAt"
-            label="Check-out date and time"
-            value={value.checkOutAt}
-            error={errors.checkOutAt}
+        </div>
+
+        <div className="panel report-group">
+          <ChoiceChips
+            legend={<span className="report-group__title">Mood</span>}
+            name="report-mood"
+            value={value.mood}
+            onChange={setField("mood")}
+            options={MOOD_OPTIONS}
+            error={errors.mood}
+            disabled={isBusy}
+          />
+        </div>
+
+        <div className="panel report-group">
+          <ChoiceChips
+            legend={<span className="report-group__title">Meals</span>}
+            name="report-meals"
+            value={value.mealStatus}
+            onChange={setField("mealStatus")}
+            options={MEAL_OPTIONS}
+            error={errors.mealStatus}
+            disabled={isBusy}
+          />
+          {(value.mealStatus === "partial" || value.mealStatus === "missed" || value.mealNotes || errors.mealNotes) && (
+            <Textarea
+              name="mealNotes"
+              label="What happened with the meal?"
+              hint="Optional."
+              rows={2}
+              maxLength={500}
+              value={value.mealNotes}
+              error={errors.mealNotes}
+              disabled={isBusy}
+              onChange={handleChange}
+            />
+          )}
+        </div>
+
+        <div className="panel report-group">
+          <ChoiceChips
+            legend={<span className="report-group__title">Medicine</span>}
+            name="report-medicine"
+            value={value.medicineIntakeStatus}
+            onChange={setField("medicineIntakeStatus")}
+            options={MEDICINE_OPTIONS}
+            error={errors.medicineIntakeStatus}
+            disabled={isBusy}
+          />
+          {(value.medicineIntakeStatus === "partially-taken"
+            || value.medicineIntakeStatus === "missed"
+            || value.medicineNotes
+            || errors.medicineNotes) && (
+            <Textarea
+              name="medicineNotes"
+              label="What happened with the medicine?"
+              hint="Optional."
+              rows={2}
+              maxLength={500}
+              value={value.medicineNotes}
+              error={errors.medicineNotes}
+              disabled={isBusy}
+              onChange={handleChange}
+            />
+          )}
+        </div>
+
+        <div className="panel report-group">
+          <ChoiceChips
+            legend={<span className="report-group__title">What did you notice?</span>}
+            hint="Tap any that apply, or write your own below. The family reads these words."
+            name="report-phrases"
+            multiple
+            value={selectedPhrases}
+            onChange={handlePhraseChange}
+            options={OBSERVATION_PHRASES}
+            disabled={isBusy}
+          />
+          <Textarea
+            name="observations"
+            label="Observation"
+            rows={3}
+            maxLength={2000}
+            value={value.observations}
+            error={errors.observations}
             disabled={isBusy}
             onChange={handleChange}
           />
         </div>
+
         <details
-          className="progressive-details wellness-extra-details"
-          defaultOpen={Boolean(value.nextVisitDate || errors.nextVisitDate)}
+          className="panel report-more"
+          open={isReadingsOpen}
+          onToggle={(event) => setIsReadingsOpen(event.currentTarget.open)}
         >
-          <summary>Add a future visit date</summary>
-          <div className="progressive-details__content">
+          <summary className="report-more__summary">
+            <span className="report-more__label">
+              {anyReading ? "Readings" : "Add readings"}
+              <span className="report-more__hint">
+                {anyReading ? [formatBloodPressure(value.vitals), ...extraFacts].filter(Boolean).join(" · ") || "Not complete yet" : "Blood pressure, blood sugar, weight"}
+              </span>
+            </span>
+          </summary>
+          <div className="report-more__content">
+            <fieldset
+              className="report-pressure"
+              aria-invalid={bloodPressureError ? true : undefined}
+              aria-describedby={`${bloodPressureId}-hint`}
+            >
+              <legend className="report-pressure__legend">Blood pressure</legend>
+              <div className="report-pressure__pair">
+                <input
+                  className="input report-pressure__input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={3}
+                  aria-label="Systolic, the upper number"
+                  aria-invalid={errors["vitals.systolic"] ? true : undefined}
+                  value={value.vitals.systolic}
+                  disabled={isBusy}
+                  onChange={(event) => handleVitalChange("systolic", event.target.value.replace(/\D/g, ""))}
+                  onKeyDown={(event) => {
+                    if (event.key === "/" || event.key === " ") {
+                      event.preventDefault();
+                      diastolicReference.current?.focus();
+                    }
+                  }}
+                />
+                <span className="report-pressure__slash" aria-hidden="true">/</span>
+                <input
+                  ref={diastolicReference}
+                  className="input report-pressure__input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={3}
+                  aria-label="Diastolic, the lower number"
+                  aria-invalid={errors["vitals.diastolic"] ? true : undefined}
+                  value={value.vitals.diastolic}
+                  disabled={isBusy}
+                  onChange={(event) => handleVitalChange("diastolic", event.target.value.replace(/\D/g, ""))}
+                />
+                <span className="report-pressure__unit">{UNIT_PRESSURE}</span>
+              </div>
+              {bloodPressureError ? (
+                <p className="field__error" id={`${bloodPressureId}-hint`}>{bloodPressureError}</p>
+              ) : (
+                <p className="field__hint" id={`${bloodPressureId}-hint`}>Upper number, then lower — for example 128 / 82.</p>
+              )}
+            </fieldset>
+
+            <UnitField
+              label="Blood sugar"
+              unit={UNIT_SUGAR}
+              value={value.vitals.bloodSugar}
+              error={errors["vitals.bloodSugar"]}
+              disabled={isBusy}
+              onChange={(next) => handleVitalChange("bloodSugar", next)}
+            />
+            {(isFilled(value.vitals.bloodSugar) || errors["vitals.bloodSugarContext"]) && (
+              <ChoiceChips
+                legend="When was the blood sugar measured?"
+                name="report-sugar-context"
+                value={value.vitals.bloodSugarContext}
+                onChange={(next) => handleVitalChange("bloodSugarContext", next)}
+                options={SUGAR_CONTEXT_OPTIONS}
+                error={errors["vitals.bloodSugarContext"]}
+                disabled={isBusy}
+              />
+            )}
+            <UnitField
+              label="Weight"
+              unit={UNIT_WEIGHT}
+              value={value.vitals.weightKg}
+              error={errors["vitals.weightKg"]}
+              disabled={isBusy}
+              onChange={(next) => handleVitalChange("weightKg", next)}
+            />
+
+            {(anyReading || value.vitals.measuredAt || errors["vitals.measuredAt"]) && (
+              <Input
+                type="datetime-local"
+                label="Readings taken at"
+                hint={CARE_ZONE_LABEL}
+                value={value.vitals.measuredAt}
+                error={errors["vitals.measuredAt"]}
+                disabled={isBusy}
+                onChange={(event) => handleVitalChange("measuredAt", event.target.value)}
+                fieldClassName="report-form__time"
+              />
+            )}
+          </div>
+        </details>
+
+        <details
+          className="panel report-more"
+          open={isMoreOpen}
+          onToggle={(event) => setIsMoreOpen(event.currentTarget.open)}
+        >
+          <summary className="report-more__summary">
+            <span className="report-more__label">
+              Add more
+              <span className="report-more__hint">Check-out, exercise, hand-off note</span>
+            </span>
+          </summary>
+          <div className="report-more__content">
+            <div className="field">
+              <label className="field__label" htmlFor={`${checkOutId}-input`}>Checked out</label>
+              <div className="report-checkout">
+                <input
+                  id={`${checkOutId}-input`}
+                  className="input report-checkout__input"
+                  name="checkOutAt"
+                  type="datetime-local"
+                  value={value.checkOutAt}
+                  disabled={isBusy}
+                  aria-invalid={errors.checkOutAt ? true : undefined}
+                  aria-describedby={`${checkOutId}-hint`}
+                  onChange={handleChange}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  aria-label="Set check-out to now"
+                  disabled={isBusy}
+                  onClick={() => edit((current) => ({ ...current, checkOutAt: careNowInputValue() }))}
+                >
+                  Now
+                </Button>
+              </div>
+              {errors.checkOutAt ? (
+                <small className="field__error" id={`${checkOutId}-hint`}>{errors.checkOutAt}</small>
+              ) : (
+                <small className="field__hint" id={`${checkOutId}-hint`}>{CARE_ZONE_LABEL}</small>
+              )}
+            </div>
+            <UnitField
+              label="Exercise"
+              unit="minutes"
+              inputMode="numeric"
+              value={value.exerciseDurationMinutes}
+              error={errors.exerciseDurationMinutes}
+              disabled={isBusy}
+              onChange={(next) => setField("exerciseDurationMinutes")(next.replace(/\D/g, ""))}
+            />
+            <Textarea
+              name="caregiverNotes"
+              label="Hand-off note"
+              hint="Optional. Anything the family or the next caregiver should follow up."
+              rows={3}
+              maxLength={1500}
+              value={value.caregiverNotes}
+              error={errors.caregiverNotes}
+              disabled={isBusy}
+              onChange={handleChange}
+            />
             <Input
-              id="report-next-visit"
               name="nextVisitDate"
               type="datetime-local"
               label="Next visit"
+              hint={`Optional. ${CARE_ZONE_LABEL}.`}
               value={value.nextVisitDate}
-              onChange={handleChange}
               error={errors.nextVisitDate}
-            />
-          </div>
-        </details>
-      </section>}
-
-      {currentStep === 1 && <section className="wellness-form-section">
-        <div className="wellness-form-section__heading">
-          <span><ActivityIcon /></span>
-          <div>
-            <h2>Daily care check-in</h2>
-            <p>Use the quick choices, then add one short observation.</p>
-          </div>
-        </div>
-        <div className="wellness-quick-grid">
-          <ChoiceField
-            label="Mood"
-            value={value.mood}
-            options={MOODS}
-            error={errors.mood}
-            onChange={(mood) => {
-              setValue((current) => ({ ...current, mood }));
-            }}
-          />
-          <ChoiceField
-            label="Meals"
-            value={value.mealStatus}
-            options={MEAL_STATUSES}
-            error={errors.mealStatus}
-            onChange={(mealStatus) => {
-              setValue((current) => ({ ...current, mealStatus }));
-            }}
-          />
-          <ChoiceField
-            label="Medicine"
-            value={value.medicineIntakeStatus}
-            options={MEDICINE_STATUSES}
-            error={errors.medicineIntakeStatus}
-            onChange={(medicineIntakeStatus) => {
-              setValue((current) => ({ ...current, medicineIntakeStatus }));
-            }}
-          />
-        </div>
-        <label className="field" htmlFor="report-observations">
-          <span>What did you notice today?</span>
-          <textarea
-            id="report-observations"
-            name="observations"
-            className={errors.observations ? "input textarea input--error" : "input textarea"}
-            value={value.observations}
-            onChange={handleChange}
-            placeholder="For example: alert, comfortable, and walking normally."
-            required
-          />
-          {errors.observations && (
-            <small className="field__error">{errors.observations}</small>
-          )}
-        </label>
-        {(value.mealStatus === "partial" || value.mealStatus === "missed") && (
-          <label className="field" htmlFor="report-meal-notes">
-            <span>What happened with the meal?</span>
-            <textarea
-              id="report-meal-notes"
-              name="mealNotes"
-              className="input textarea"
-              value={value.mealNotes}
+              disabled={isBusy}
               onChange={handleChange}
+              fieldClassName="report-form__time"
             />
-          </label>
-        )}
-        {(value.medicineIntakeStatus === "partially-taken"
-          || value.medicineIntakeStatus === "missed") && (
-          <label className="field" htmlFor="report-medicine-notes">
-            <span>What happened with the medicine?</span>
-            <textarea
-              id="report-medicine-notes"
-              name="medicineNotes"
-              className="input textarea"
-              value={value.medicineNotes}
-              onChange={handleChange}
-            />
-          </label>
-        )}
-        <details
-          className="progressive-details wellness-extra-details"
-          defaultOpen={Boolean(
-            value.exerciseDurationMinutes
-            || value.vitals.systolic
-            || value.vitals.diastolic
-            || value.vitals.bloodSugar
-            || value.vitals.weightKg
-            || errors["vitals.systolic"]
-            || errors["vitals.diastolic"]
-            || errors["vitals.bloodSugar"]
-            || errors["vitals.weightKg"]
-          )}
-        >
-          <summary>Add exercise or vital measurements</summary>
-          <div className="progressive-details__content">
-            <div className="form-grid wellness-vitals-grid">
-              <Input id="report-exercise" name="exerciseDurationMinutes" type="number" min="0" max="600" label="Exercise duration (minutes)" value={value.exerciseDurationMinutes} onChange={handleChange} error={errors.exerciseDurationMinutes} />
-              <Input id="report-systolic" type="number" min="50" max="260" label="Systolic (mmHg)" value={value.vitals.systolic} onChange={(event) => handleVitalChange("systolic", event.target.value)} error={errors["vitals.systolic"]} />
-              <Input id="report-diastolic" type="number" min="30" max="180" label="Diastolic (mmHg)" value={value.vitals.diastolic} onChange={(event) => handleVitalChange("diastolic", event.target.value)} error={errors["vitals.diastolic"]} />
-              <Input id="report-blood-sugar" type="number" min="20" max="600" step="0.1" label="Blood sugar (mg/dL)" value={value.vitals.bloodSugar} onChange={(event) => handleVitalChange("bloodSugar", event.target.value)} error={errors["vitals.bloodSugar"]} />
-              <SelectField id="report-sugar-context" label="Blood sugar context" value={value.vitals.bloodSugarContext} options={BLOOD_SUGAR_CONTEXTS} placeholder="Choose measurement context" error={errors["vitals.bloodSugarContext"]} onChange={(event) => handleVitalChange("bloodSugarContext", event.target.value)} />
-              <Input id="report-weight" type="number" min="20" max="300" step="0.1" label="Weight (kg)" value={value.vitals.weightKg} onChange={(event) => handleVitalChange("weightKg", event.target.value)} error={errors["vitals.weightKg"]} />
-              <Input id="report-measured-at" type="datetime-local" label="Measurements taken at" value={value.vitals.measuredAt} onChange={(event) => handleVitalChange("measuredAt", event.target.value)} error={errors["vitals.measuredAt"]} />
-            </div>
           </div>
         </details>
-      </section>}
+      </div>
 
-      {currentStep === 2 && <section className="wellness-form-section">
-        <div className="wellness-form-section__heading"><span><BloodIcon /></span><div><h2>Caregiver handoff</h2><p>Add useful context for the family or the next care visit.</p></div></div>
-        <div className="wellness-review-summary">
-          <h3>Report summary</h3>
-          <div><span>Visit date</span><strong>{value.visitDate || "Not added"}</strong></div>
-          <div><span>Mood</span><strong>{value.mood ? humanize(value.mood) : "Not added"}</strong></div>
-          <div><span>Meal</span><strong>{value.mealStatus ? humanize(value.mealStatus) : "Not added"}</strong></div>
-          <div><span>Medicine</span><strong>{value.medicineIntakeStatus ? humanize(value.medicineIntakeStatus) : "Not added"}</strong></div>
-          <div><span>Observations</span><strong>{value.observations || "Not added"}</strong></div>
-        </div>
-        <details
-          className="progressive-details wellness-extra-details"
-          defaultOpen={Boolean(value.caregiverNotes)}
-        >
-          <summary>Add a handoff note</summary>
-          <div className="progressive-details__content">
-            <label className="field" htmlFor="report-caregiver-notes">
-              <span>Handoff note</span>
-              <textarea
-                id="report-caregiver-notes"
-                name="caregiverNotes"
-                className="input textarea"
-                value={value.caregiverNotes}
-                onChange={handleChange}
-                placeholder="Instructions or follow-up information for the family."
-              />
-            </label>
-          </div>
-        </details>
-      </section>}
-
-      {stepError && <div className="alert alert--error">{stepError}</div>}
-      {errors.form && <div className="alert alert--error">{errors.form}</div>}
-      <div className="wellness-form-actions">
-        <Button
-          type="button"
-          variant="secondary"
-          isLoading={isBusy}
-          onClick={handleSaveDraft}
-        >
-          <SaveIcon size={18} />
-          Save draft
-        </Button>
-        <span className="wellness-form-actions__navigation">
-          {currentStep > 0 && (
-            <Button type="button" variant="secondary" disabled={isBusy} onClick={openPreviousStep}>
-              <ArrowLeftIcon size={18} />
-              Back
-            </Button>
-          )}
-          {currentStep < REPORT_STEPS.length - 1 ? (
-            <Button type="button" disabled={isBusy} onClick={openNextStep}>
-              Next
-              <ArrowRightIcon size={18} />
-            </Button>
+      <div className="shell-actionbar report-actionbar">
+        {errors.form && (
+          <div className="alert alert--error report-actionbar__alert" role="alert">{errors.form}</div>
+        )}
+        <p className="report-actionbar__summary" id="report-send-status">
+          {blocker ? (
+            <span className="report-actionbar__missing">{blocker}</span>
           ) : (
-            <Button type="submit" isLoading={isBusy}>
-              <SendIcon size={18} />
-              Submit report
-            </Button>
+            <>
+              <span className="sr-only">Ready to send. </span>
+              {recipientName && <span className="report-actionbar__for">For {recipientName} · </span>}
+              {summary}
+            </>
           )}
-        </span>
+        </p>
+        <div className="report-actionbar__buttons">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={isBusy || !value.careAssignmentId}
+            onClick={handleSaveDraft}
+          >
+            Save draft
+          </Button>
+          <Button
+            type="submit"
+            className="report-actionbar__send"
+            disabled={Boolean(blocker) || isBusy}
+            aria-describedby="report-send-status"
+          >
+            {sendLabel}
+          </Button>
+        </div>
       </div>
     </form>
   );

@@ -1,31 +1,83 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../Button.jsx";
-import { BridgeLoader } from "../BridgeLoader.jsx";
+import { Input } from "../Input.jsx";
 import { Modal } from "../Modal.jsx";
-import { CalendarIcon, CheckIcon, ClockIcon } from "../Icons.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
+import { LoadState, SkeletonText } from "../ui/LoadState.jsx";
+import { Money } from "../ui/Money.jsx";
+import { VisitTime } from "../ui/VisitTime.jsx";
+import { PremiumRequiredNotice } from "../subscription/PremiumFeatureGate.jsx";
+import { getRecipientName, useRecipient } from "../../context/RecipientContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import {
+  careDateKey,
+  formatCalendarDate,
+  formatLocalTime,
+  formatLocalTimeRange,
+  formatSlot,
+  isViewerInCareZone,
+  slotToInstants,
+} from "../../lib/careTime.js";
+import { plural } from "../../lib/format.js";
 import { bookingService } from "../../services/bookingService.js";
 import { elderlyProfileService } from "../../services/elderlyProfileService.js";
 import { normalizeApiError } from "../../services/api.js";
+import { apiMessage } from "./apiMessage.js";
+import {
+  addDays,
+  availabilityPattern,
+  nextAvailableSlots,
+  pluralWeekday,
+  serviceLabel,
+  shortName,
+  weeklyPattern,
+} from "./bookingFormat.js";
 
 const BOOKING_TYPES = [
   {
     value: "one-time",
-    label: "One-time visit",
-    description: "Care on one selected day",
+    label: "One visit",
+    description: "Care on one day.",
   },
   {
     value: "scheduled",
-    label: "Scheduled weekly care",
-    description: "Repeat selected weekdays",
+    label: "Weekly",
+    description: "The same times every week, for up to 12 weeks.",
   },
   {
     value: "long-term",
-    label: "Long-term weekly care",
-    description: "At least four weeks",
+    label: "Long-term",
+    description: "The same times every week, for four weeks to a year.",
   },
 ];
+
+/*
+ * End-date choices, in weeks. The end date is the start date plus
+ * (weeks × 7 − 1) days, so the inclusive span is exactly 28, 56 or 84 days:
+ * inside the server's 2–84 day rule for weekly care and its 28–366 day rule
+ * for long-term care (backend/middleware/validateBooking.js).
+ */
+const DURATION_CHOICES = {
+  scheduled: [
+    { weeks: 4, label: "4 weeks" },
+    { weeks: 8, label: "8 weeks" },
+    { weeks: 12, label: "12 weeks" },
+  ],
+  "long-term": [
+    { weeks: 4, label: "4 weeks" },
+    { weeks: 8, label: "8 weeks" },
+    { weeks: 12, label: "12 weeks" },
+    { weeks: 26, label: "6 months" },
+    { weeks: 52, label: "1 year" },
+  ],
+};
+
+/* Inclusive span limits in days, as the server enforces them. */
+const SPAN_LIMITS = {
+  scheduled: { min: 2, max: 84, rule: "Weekly care can run from 2 days to 12 weeks." },
+  "long-term": { min: 28, max: 366, rule: "Long-term care runs from 4 weeks to one year." },
+};
 
 const WEEKDAYS = [
   "sunday",
@@ -38,6 +90,10 @@ const WEEKDAYS = [
 ];
 
 const ACTIVE_BOOKING_STATUSES = ["pending", "accepted", "confirmed"];
+const BOOKING_PERMISSIONS = ["owner", "editor"];
+const CUSTOM_CHOICE = "custom";
+const NEXT_SLOT_COUNT = 6;
+const START_DATE_COUNT = 3;
 
 /**
  * Returns the lowercase weekday for a date-input value.
@@ -55,16 +111,13 @@ function dayForDate(value) {
 }
 
 /**
- * Returns today's local calendar date for a native date input.
+ * Returns today's calendar date in Bangladesh, where the visit happens and
+ * where the server decides what "in the past" means.
  * @returns {string} Date in YYYY-MM-DD format.
  * @sideEffects Reads the device clock.
  */
 function today() {
-  const value = new Date();
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
+  return careDateKey();
 }
 
 /**
@@ -84,42 +137,13 @@ function weekdaysInRange(start, end) {
   const cursor = new Date(start + "T00:00:00Z");
   const last = new Date(end + "T00:00:00Z");
 
-  while (cursor <= last) {
+  while (cursor <= last && result.size < 7) {
     const dateValue = cursor.toISOString().slice(0, 10);
     result.add(dayForDate(dateValue));
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 
   return result;
-}
-
-/**
- * Converts a stored lowercase weekday into a readable label.
- * @param {string} day - Stored caregiver availability weekday.
- * @returns {string} Weekday with its first letter capitalized.
- * @sideEffects None.
- */
-function formatWeekday(day) {
-  if (!day) {
-    return "Day unavailable";
-  }
-
-  return day.charAt(0).toUpperCase() + day.slice(1);
-}
-
-/**
- * Formats a booking occurrence date for display.
- * @param {string|Date} value - Stored occurrence date.
- * @returns {string} Human-readable date.
- * @sideEffects None.
- */
-function formatDate(value) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
 }
 
 /**
@@ -217,75 +241,74 @@ function getSelectedOccurrenceDates(form, slots) {
 }
 
 /**
- * Displays a date input with a button that opens the browser calendar.
- * @param {{label: import("react").ReactNode, value: string, min: string, disabled: boolean, onChange: Function}} props - Date-field label, limits, state, and handler.
- * @returns {import("react").ReactElement} Accessible native date field.
- * @sideEffects Opens browser calendar UI and calls the change handler.
+ * The viewer's own clock for a Bangladesh-time slot ("10 pm–2 am Thu"), or ""
+ * when their clock already reads the same as Bangladesh's.
+ * @param {string} date - Calendar date of the visit, YYYY-MM-DD.
+ * @param {string} timeSlot - "HH:mm-HH:mm" in Bangladesh time.
+ * @returns {string} Local range, with the weekday when the viewer's day differs.
+ * @sideEffects Reads the device time zone.
  */
-function BookingDateField({ label, value, min, disabled, onChange }) {
-  const inputReference = useRef(null);
+function localRangeText(date, timeSlot) {
+  const instants = slotToInstants(date, timeSlot);
 
-  /**
-   * Opens the native calendar or focuses the date input as a fallback.
-   * @returns {void}
-   * @sideEffects Opens browser UI or moves keyboard focus.
-   */
-  function openCalendar() {
-    const input = inputReference.current;
-
-    if (!input || disabled) {
-      return;
-    }
-
-    if (typeof input.showPicker === "function") {
-      input.showPicker();
-      return;
-    }
-
-    input.focus();
+  if (!instants || isViewerInCareZone(instants.start)) {
+    return "";
   }
 
+  const localDay = formatLocalTime(instants.start).split(" ").slice(2).join(" ");
+  return formatLocalTimeRange(instants.start, instants.end) + (localDay ? " " + localDay : "");
+}
+
+/**
+ * The face of one time choice: what it is, its Bangladesh time, and the
+ * viewer's own time underneath.
+ * @param {{title: import("react").ReactNode, date: string, timeSlot: string, note?: string}} props - Heading (a date or a weekday), the date used to work out the viewer's time, the slot, and an optional remark.
+ * @returns {import("react").ReactElement} Chip content.
+ * @sideEffects None.
+ */
+function SlotFace({ title, date, timeSlot, note }) {
+  const local = localRangeText(date, timeSlot);
+
   return (
-    <label className="field">
-      <span>{label}</span>
-      <span className="booking-date-field">
-        <input
-          ref={inputReference}
-          className="input booking-date-input"
-          type="date"
-          min={min}
-          value={value}
-          disabled={disabled}
-          onChange={onChange}
-          required
-        />
-        <button
-          className="booking-calendar-button"
-          type="button"
-          aria-label={"Open calendar for " + label}
-          disabled={disabled}
-          onClick={openCalendar}
-        >
-          <CalendarIcon size={19} />
-        </button>
+    <span className="booking-slot">
+      <span className="booking-slot__title">{title}</span>
+      <span className="booking-slot__time">
+        <VisitTime date={date} slot={timeSlot} part="time" zoneLabel="none" />
       </span>
-    </label>
+      {local && <span className="booking-slot__local">{local} for you</span>}
+      {note && <span className="booking-slot__local">{note}</span>}
+    </span>
   );
 }
 
 /**
- * Lets a family review existing care dates and request a caregiver schedule.
- * @param {{caregiver: object|null, onClose: () => void}} props - Selected caregiver and close handler.
- * @returns {import("react").ReactElement} Caregiver booking dialog.
+ * Lets a family request a caregiver's time on one sheet: who, how often, which
+ * service, and the next times the caregiver works that the family has free.
+ * @param {{caregiver: object|null, onClose: () => void, initialServiceType?: string}} props - Selected caregiver, close handler, and a service the family has already chosen (the directory filter), which is then not asked again.
+ * @returns {import("react").ReactElement} Caregiver booking sheet.
  * @sideEffects Loads profiles and bookings, then may create a booking.
  */
-export function CaregiverBookingModal({ caregiver, onClose }) {
+export function CaregiverBookingModal({ caregiver, onClose, initialServiceType = "" }) {
   const { showToast } = useToast();
+  const navigate = useNavigate();
+  const { current: currentRecipient } = useRecipient();
+  const formId = useId();
+  const currentRecipientIdRef = useRef("");
+  const initialServiceRef = useRef("");
   const [profiles, setProfiles] = useState([]);
   const [familyBookings, setFamilyBookings] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [premiumRequired, setPremiumRequired] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [dateMode, setDateMode] = useState("chips");
+  const [endMode, setEndMode] = useState("chips");
+  const [durationWeeks, setDurationWeeks] = useState(0);
+  const [takenTimes, setTakenTimes] = useState([]);
   const [form, setForm] = useState({
     elderlyProfileId: "",
     bookingType: "one-time",
@@ -295,6 +318,9 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
     selectedSlots: {},
   });
 
+  currentRecipientIdRef.current = currentRecipient?._id || "";
+  initialServiceRef.current = initialServiceType;
+
   useEffect(() => {
     let cancelled = false;
 
@@ -302,15 +328,36 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
       return undefined;
     }
 
+    // A service is filled in only when it is already known: the caregiver
+    // offers exactly one, or the family filtered the directory by one.
+    const supported = caregiver.supportedServiceTypes || [];
+    let knownService = "";
+
+    if (supported.length === 0) {
+      knownService = "companionship";
+    } else if (supported.length === 1) {
+      knownService = supported[0];
+    } else if (supported.includes(initialServiceRef.current)) {
+      knownService = initialServiceRef.current;
+    }
+
     setForm({
       elderlyProfileId: "",
       bookingType: "one-time",
-      serviceType: caregiver.supportedServiceTypes?.[0] || "companionship",
+      serviceType: knownService,
       startDate: "",
       endDate: "",
       selectedSlots: {},
     });
     setError("");
+    setFieldErrors({});
+    setPremiumRequired(false);
+    setTouched(false);
+    setDateMode("chips");
+    setEndMode("chips");
+    setDurationWeeks(0);
+    setTakenTimes([]);
+    setLoadError(null);
     setLoadingData(true);
 
     /**
@@ -329,19 +376,26 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
           return;
         }
 
-        const profileResult = results[0].profiles || [];
+        // Only an owner or editor of a profile may book for that parent.
+        const profileResult = (results[0].profiles || []).filter(function canBookFor(profile) {
+          const permission = profile.familyAccess?.permission;
+          return !permission || BOOKING_PERMISSIONS.includes(permission);
+        });
         const bookingResult = results[1].bookings || [];
+        const preferred = profileResult.find(function isCurrentRecipient(profile) {
+          return profile._id === currentRecipientIdRef.current;
+        });
         setProfiles(profileResult);
         setFamilyBookings(bookingResult);
-        setForm(function selectFirstProfile(current) {
+        setForm(function selectKnownProfile(current) {
           return {
             ...current,
-            elderlyProfileId: profileResult[0]?._id || "",
+            elderlyProfileId: (preferred || profileResult[0])?._id || "",
           };
         });
       } catch (requestError) {
         if (!cancelled) {
-          setError(normalizeApiError(requestError).message);
+          setLoadError(requestError);
         }
       } finally {
         if (!cancelled) {
@@ -355,7 +409,9 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
     return function stopStateUpdates() {
       cancelled = true;
     };
-  }, [caregiver]);
+  }, [caregiver, loadAttempt]);
+
+  const availability = caregiver?.availability;
 
   const upcomingVisits = useMemo(function buildUpcomingVisits() {
     return collectUpcomingVisits(familyBookings);
@@ -372,19 +428,68 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
   }, [upcomingVisits]);
 
   const visibleSlots = useMemo(function findVisibleSlots() {
-    const availability = caregiver?.availability || [];
+    const allSlots = availability || [];
 
     if (form.bookingType === "one-time") {
-      return availability.filter(function matchesSelectedDate(slot) {
+      return allSlots.filter(function matchesSelectedDate(slot) {
         return slot.day === dayForDate(form.startDate);
       });
     }
 
     const weekdays = weekdaysInRange(form.startDate, form.endDate);
-    return availability.filter(function occursInRange(slot) {
+    return allSlots.filter(function occursInRange(slot) {
       return weekdays.has(slot.day);
     });
-  }, [caregiver, form.bookingType, form.startDate, form.endDate]);
+  }, [availability, form.bookingType, form.startDate, form.endDate]);
+
+  // The next times the caregiver works on days the family has nothing booked.
+  // Times the server has refused in this sitting (the caregiver is already
+  // booked then) are left out as well.
+  const nextOptions = useMemo(function findNextOptions() {
+    return nextAvailableSlots(availability, {
+      count: NEXT_SLOT_COUNT + takenTimes.length,
+      excludeDates: bookedDateSet,
+    })
+      .filter(function isNotTaken(option) {
+        return !takenTimes.includes(option.date + "|" + option.timeSlot);
+      })
+      .slice(0, NEXT_SLOT_COUNT);
+  }, [availability, bookedDateSet, takenTimes]);
+
+  // The next few days the caregiver works, as start dates for weekly care.
+  const startOptions = useMemo(function findStartOptions() {
+    const dates = [];
+
+    for (const option of nextAvailableSlots(availability, { count: 21 })) {
+      if (!dates.includes(option.date)) {
+        dates.push(option.date);
+      }
+
+      if (dates.length >= START_DATE_COUNT) {
+        break;
+      }
+    }
+
+    return dates;
+  }, [availability]);
+
+  // For weekly care: the booked dates inside the chosen period, by weekday.
+  const bookedByWeekday = useMemo(function findBookedWeekdays() {
+    const result = new Map();
+
+    if (form.bookingType === "one-time" || !form.startDate || !form.endDate) {
+      return result;
+    }
+
+    for (const date of bookedDateSet) {
+      if (date >= form.startDate && date <= form.endDate) {
+        const day = dayForDate(date);
+        result.set(day, [...(result.get(day) || []), date]);
+      }
+    }
+
+    return result;
+  }, [bookedDateSet, form.bookingType, form.startDate, form.endDate]);
 
   const slots = [];
 
@@ -407,10 +512,12 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
     }
   }
 
+  const isOneTime = form.bookingType === "one-time";
   const hasConflict = conflictingDates.length > 0;
-  const hasRequiredDates = form.bookingType === "one-time" || form.endDate;
+  const hasRequiredDates = isOneTime || form.endDate;
   const isValid = Boolean(
     form.elderlyProfileId
+    && form.serviceType
     && form.startDate
     && slots.length
     && hasRequiredDates
@@ -426,6 +533,30 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
     if (!submitting) {
       onClose();
     }
+  }
+
+  /**
+   * Forgets the messages that belonged to the previous attempt.
+   * @param {string[]} [names] - Field messages to clear; all when omitted.
+   * @returns {void}
+   * @sideEffects Updates error state and marks the form as changed.
+   */
+  function clearMessages(names) {
+    setError("");
+    setTouched(true);
+    setFieldErrors(function dropFieldErrors(current) {
+      if (!names) {
+        return {};
+      }
+
+      const next = { ...current };
+
+      for (const name of names) {
+        delete next[name];
+      }
+
+      return next;
+    });
   }
 
   /**
@@ -452,7 +583,7 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
 
       return nextForm;
     });
-    setError("");
+    clearMessages([field, "slots"]);
   }
 
   /**
@@ -489,20 +620,163 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
         selectedSlots: selected,
       };
     });
+    clearMessages(["slots"]);
   }
 
   /**
-   * Removes every selected weekly slot.
+   * Switches between one visit, weekly and long-term care. The dates start
+   * again, because each kind asks for them differently.
+   * @param {string} value - Booking type.
    * @returns {void}
-   * @sideEffects Clears selected slots from form state.
+   * @sideEffects Updates form and date-entry state.
    */
-  function clearSlots() {
-    setForm(function clearCurrentSlots(current) {
+  function chooseBookingType(value) {
+    updateField("bookingType", value);
+    setForm(function clearDates(current) {
       return {
         ...current,
+        startDate: "",
+        endDate: "",
         selectedSlots: {},
       };
     });
+    setDateMode("chips");
+    setEndMode("chips");
+    setDurationWeeks(0);
+    clearMessages(["bookingType", "startDate", "endDate", "slots"]);
+  }
+
+  /**
+   * One visit: picks a date and its time together from the next free times,
+   * or switches to entering another date.
+   * @param {string} value - "YYYY-MM-DD|HH:mm-HH:mm", or the custom marker.
+   * @returns {void}
+   * @sideEffects Updates form state.
+   */
+  function chooseNextTime(value) {
+    if (value === CUSTOM_CHOICE) {
+      setDateMode("custom");
+      updateField("startDate", "");
+      return;
+    }
+
+    const option = nextOptions.find(function matchesValue(entry) {
+      return entry.date + "|" + entry.timeSlot === value;
+    });
+
+    if (!option) {
+      return;
+    }
+
+    setDateMode("chips");
+    updateField("startDate", option.date);
+    toggleSlot(option);
+  }
+
+  /**
+   * Sets the start date. For one visit, when the caregiver works exactly one
+   * slot that day it is chosen at once; for weekly care a chosen length keeps
+   * its end date in step.
+   * @param {string} value - Date in YYYY-MM-DD format.
+   * @returns {void}
+   * @sideEffects Updates form state.
+   */
+  function changeStartDate(value) {
+    updateField("startDate", value);
+
+    if (form.bookingType === "one-time") {
+      const matches = (availability || []).filter(function worksThatDay(slot) {
+        return value && slot.day === dayForDate(value);
+      });
+
+      if (matches.length === 1) {
+        toggleSlot(matches[0]);
+      }
+
+      return;
+    }
+
+    if (endMode === "chips" && durationWeeks) {
+      updateField("endDate", value ? addDays(value, durationWeeks * 7 - 1) : "");
+    }
+  }
+
+  /**
+   * Weekly care: picks a start date from the caregiver's next working days,
+   * or switches to entering another date.
+   * @param {string} value - Date in YYYY-MM-DD format, or the custom marker.
+   * @returns {void}
+   * @sideEffects Updates form state.
+   */
+  function chooseStartDate(value) {
+    if (value === CUSTOM_CHOICE) {
+      setDateMode("custom");
+      changeStartDate("");
+      return;
+    }
+
+    setDateMode("chips");
+    changeStartDate(value);
+  }
+
+  /**
+   * Weekly care: sets how long it runs, as a number of weeks from the start
+   * date, or switches to entering the last day.
+   * @param {string} value - Number of weeks, or the custom marker.
+   * @returns {void}
+   * @sideEffects Updates form state.
+   */
+  function chooseDuration(value) {
+    if (value === CUSTOM_CHOICE) {
+      setEndMode("custom");
+      setDurationWeeks(0);
+      updateField("endDate", "");
+      return;
+    }
+
+    const weeks = Number(value);
+    setEndMode("chips");
+    setDurationWeeks(weeks);
+    updateField("endDate", form.startDate ? addDays(form.startDate, weeks * 7 - 1) : "");
+  }
+
+  /**
+   * Weekly care: applies a change to the chosen weekly times.
+   * @param {string[]} values - Chosen "weekday|HH:mm-HH:mm" values after the press.
+   * @returns {void}
+   * @sideEffects Updates the selected schedule.
+   */
+  function chooseWeeklySlots(values) {
+    const before = Object.entries(form.selectedSlots).map(function toValue(entry) {
+      return entry[0] + "|" + entry[1];
+    });
+    const changed = values.find(function isNew(value) {
+      return !before.includes(value);
+    }) || before.find(function isGone(value) {
+      return !values.includes(value);
+    });
+    const slot = visibleSlots.find(function matchesChanged(entry) {
+      return entry.day + "|" + entry.startTime + "-" + entry.endTime === changed;
+    });
+
+    if (slot) {
+      toggleSlot(slot);
+    }
+  }
+
+  /**
+   * Reloads the family's bookings after the server reported a clash, so the
+   * times on offer reflect what is really booked.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the bookings API and updates modal state.
+   */
+  async function refreshFamilyBookings() {
+    try {
+      const result = await bookingService.listMyBookings();
+      setFamilyBookings(result.bookings || []);
+    } catch {
+      // The clash message already explains the problem; the list is a refinement.
+    }
   }
 
   /**
@@ -520,6 +794,8 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
 
     setSubmitting(true);
     setError("");
+    setFieldErrors({});
+    setPremiumRequired(false);
 
     try {
       await bookingService.createBooking({
@@ -533,303 +809,480 @@ export function CaregiverBookingModal({ caregiver, onClose }) {
           : form.endDate,
         slots,
       });
-      showToast("Booking request sent successfully.", "success");
+      showToast(
+        "Request sent to " + caregiver.name + ". You will be told when it is accepted or declined.",
+        "success",
+        {
+          action: {
+            label: "View in Visits",
+            onClick: function openBookings() {
+              navigate("/bookings");
+            },
+          },
+        },
+      );
       onClose();
     } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
+      const normalized = normalizeApiError(requestError);
+      const details = normalized.details || {};
+
+      if (details.code === "PREMIUM_REQUIRED") {
+        setPremiumRequired(true);
+      } else {
+        const messages = {};
+
+        for (const name of Object.keys(details)) {
+          if (typeof details[name] === "string") {
+            messages[name] = details[name];
+          }
+        }
+
+        setFieldErrors(messages);
+        setError(normalized.message);
+
+        // A clash, or a timeout after which the request may have gone through:
+        // read the bookings again before another attempt.
+        if (normalized.status === 409 || normalized.code === "timeout") {
+          refreshFamilyBookings();
+        }
+
+        // One visit that clashed: that time is taken, so it is withdrawn from
+        // the choices and another one is asked for.
+        if (normalized.status === 409 && form.bookingType === "one-time" && slots.length === 1) {
+          const refused = form.startDate + "|" + slots[0].startTime + "-" + slots[0].endTime;
+          setTakenTimes(function addTaken(current) {
+            return current.includes(refused) ? current : [...current, refused];
+          });
+
+          if (dateMode === "chips") {
+            setForm(function clearRefusedTime(current) {
+              return {
+                ...current,
+                startDate: "",
+                selectedSlots: {},
+              };
+            });
+          }
+        }
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
+  const supportedServices = caregiver?.supportedServiceTypes || [];
+  const selectedProfile = profiles.find(function isSelected(profile) {
+    return profile._id === form.elderlyProfileId;
+  });
+  const recipientName = selectedProfile ? getRecipientName(selectedProfile) : "";
+  const selectedType = BOOKING_TYPES.find(function isSelectedType(type) {
+    return type.value === form.bookingType;
+  });
+  const firstName = shortName(caregiver?.name, "The caregiver");
+  const workingPattern = availabilityPattern(availability).join("; ");
+  const viewerSeesOwnTime = !isViewerInCareZone();
+  const selectedEntry = Object.entries(form.selectedSlots)[0];
+  const firstVisitDate = selectedOccurrenceDates[0] || "";
+  const firstVisitSlot = firstVisitDate ? form.selectedSlots[dayForDate(firstVisitDate)] : "";
+  const spanLimits = SPAN_LIMITS[form.bookingType];
+  const placedErrors = ["elderlyProfileId", "serviceType", "startDate", "endDate", "slots"];
+  const otherMessages = Object.keys(fieldErrors)
+    .filter(function isNotPlaced(name) {
+      return !placedErrors.includes(name);
+    })
+    .map(function toMessage(name) {
+      return fieldErrors[name];
+    });
+
+  let missing = "";
+
+  if (!form.elderlyProfileId) {
+    missing = "Choose who the care is for.";
+  } else if (!form.serviceType) {
+    missing = "Choose a service.";
+  } else if (isOneTime && !form.startDate) {
+    missing = dateMode === "custom" ? "Choose a date." : "Choose a time.";
+  } else if (!form.startDate) {
+    missing = "Choose a start date.";
+  } else if (!hasRequiredDates) {
+    missing = "Choose how long the care runs.";
+  } else if (!slots.length) {
+    missing = isOneTime ? "Choose a time on that date." : "Choose at least one weekly time.";
+  } else if (hasConflict) {
+    missing = "Choose dates on which your family has no care booked yet.";
+  }
+
+  let submitLabel = "Send request";
+
+  if (isValid && isOneTime && selectedEntry) {
+    submitLabel = "Request " + formatCalendarDate(form.startDate) + ", " + formatSlot(selectedEntry[1]);
+  } else if (isValid && firstVisitDate) {
+    submitLabel = "Request " + plural(selectedOccurrenceDates.length, "visit") + " from " + formatCalendarDate(firstVisitDate);
+  }
+
+  const oneTimeValue = dateMode === "custom"
+    ? CUSTOM_CHOICE
+    : form.startDate && selectedEntry
+      ? form.startDate + "|" + selectedEntry[1]
+      : "";
+  const loadStatus = loadingData ? "loading" : loadError ? "error" : "ready";
+  const isFormReady = Boolean(caregiver) && loadStatus === "ready" && profiles.length > 0;
+
   return (
     <Modal
       isOpen={Boolean(caregiver)}
+      variant="sheet"
       title={"Book " + (caregiver?.name || "caregiver")}
-      className="modal--booking"
+      className="booking-sheet"
+      dirty={touched && !submitting}
       onClose={close}
+      footer={isFormReady ? (
+        <>
+          <div className="booking-sheet__summary">
+            {premiumRequired && (
+              <PremiumRequiredNotice featureName="Booking a caregiver" returnTo="/caregivers" />
+            )}
+            {error && (
+              <div className="alert alert--error" role="alert">
+                <div>
+                  {error}
+                  {otherMessages.map(function renderMessage(message) {
+                    return <span className="booking-sheet__line" key={message}>{message}</span>;
+                  })}
+                </div>
+              </div>
+            )}
+            {isValid ? (
+              <p className="booking-sheet__recap">
+                <strong className="booking-sheet__what">
+                  {serviceLabel(form.serviceType)} for {recipientName}
+                </strong>
+                <span className="booking-sheet__line">
+                  {isOneTime ? (
+                    <VisitTime date={form.startDate} slot={selectedEntry[1]} showLocal />
+                  ) : (
+                    <>
+                      {weeklyPattern(slots.map(function toEntry(slot) {
+                        return { day: slot.weekday, timeSlot: slot.startTime + "-" + slot.endTime };
+                      })).join("; ")}
+                      {" · "}
+                      <VisitTime kind="date" value={form.startDate} weekday={false} />
+                      {" to "}
+                      <VisitTime kind="date" value={form.endDate} weekday={false} />
+                      {" · first visit "}
+                      <VisitTime date={firstVisitDate} slot={firstVisitSlot} showLocal />
+                    </>
+                  )}
+                </span>
+              </p>
+            ) : (
+              <p className="field__hint" id={formId + "-missing"}>{missing}</p>
+            )}
+          </div>
+          <Button
+            type="submit"
+            form={formId}
+            className="booking-sheet__submit"
+            isLoading={submitting}
+            disabled={!isValid || loadingData}
+            aria-describedby={isValid ? undefined : formId + "-missing"}
+          >
+            {submitLabel}
+          </Button>
+        </>
+      ) : undefined}
     >
       {caregiver && (
-        <form onSubmit={submit} className="booking-form">
-          <section className="booking-context-card">
-            <div className="booking-context-card__heading">
-              <span className="feature-icon feature-icon--small">
-                <CalendarIcon size={19} />
-              </span>
+        <LoadState
+          status={loadStatus}
+          error={loadError ? apiMessage(loadError) : undefined}
+          errorTitle="Your parents and bookings did not load"
+          loadingLabel="Loading your parents and bookings"
+          skeleton={<SkeletonText lines={5} />}
+          onRetry={function retryLoad() {
+            setLoadAttempt(function nextAttempt(attempt) {
+              return attempt + 1;
+            });
+          }}
+        >
+          {profiles.length === 0 ? (
+            <div className="alert alert--info">
               <div>
-                <strong>Weekly availability</strong>
-                <p>Choose dates that match these working hours.</p>
+                <strong className="alert__title">Add a parent first</strong>
+                A booking is always for one of your parents, and you can book for a parent whose
+                profile you own or may edit. <Link to="/elderly-profiles">Open parents</Link>
               </div>
-            </div>
-            {caregiver.availability?.length ? (
-              <div className="booking-availability-chips">
-                {caregiver.availability.map(function renderAvailability(slot, index) {
-                  return (
-                    <div
-                      className="booking-availability-chip"
-                      key={slot.day + "-" + slot.startTime + "-" + slot.endTime + "-" + index}
-                    >
-                      <strong>{formatWeekday(slot.day)}</strong>
-                      <span>
-                        <ClockIcon size={14} />
-                        {slot.startTime} - {slot.endTime}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="booking-context-card__empty">
-                This caregiver has not provided weekly availability yet.
-              </p>
-            )}
-          </section>
-
-          <section className="family-booked-dates" aria-labelledby="booked-care-heading">
-            <div className="family-booked-dates__heading">
-              <div>
-                <strong id="booked-care-heading">Your upcoming booked care</strong>
-                <p>These dates cannot be booked again.</p>
-              </div>
-              <Link to="/bookings" onClick={close}>View all</Link>
-            </div>
-            {loadingData ? (
-              <BridgeLoader
-                compact
-                label="Connecting your care calendar"
-              />
-            ) : upcomingVisits.length ? (
-              <div className="family-booked-dates__list">
-                {upcomingVisits.slice(0, 3).map(function renderVisit(visit) {
-                  return (
-                    <div
-                      className="family-booked-date"
-                      key={visit.bookingId + "-" + visit.date + "-" + visit.timeSlot}
-                    >
-                      <span className="family-booked-date__day">
-                        <strong>{formatDate(visit.date)}</strong>
-                        <small>{visit.timeSlot}</small>
-                      </span>
-                      <span className="family-booked-date__care">
-                        {visit.caregiverName} for {visit.elderlyName}
-                      </span>
-                      <span className={"status-badge status-badge--" + visit.status}>
-                        {visit.status}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="family-booked-dates__empty">
-                You have no upcoming active bookings.
-              </p>
-            )}
-          </section>
-
-          {profiles.length === 1 ? (
-            <div className="booking-recipient-summary">
-              <span>Care recipient</span>
-              <strong>
-                {profiles[0].personalInformation.preferredName
-                  || profiles[0].personalInformation.fullName}
-              </strong>
             </div>
           ) : (
-            <label className="field">
-              <span>Care recipient</span>
-              <select
-                className="input"
-                value={form.elderlyProfileId}
-                disabled={loadingData || submitting}
-                onChange={function changeProfile(event) {
-                  updateField("elderlyProfileId", event.target.value);
-                }}
-                required
-              >
-                <option value="">Select an elderly profile</option>
-                {profiles.map(function renderProfile(profile) {
-                  const information = profile.personalInformation;
-                  return (
-                    <option key={profile._id} value={profile._id}>
-                      {information.preferredName || information.fullName}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
+            <form id={formId} className="booking-form" noValidate onSubmit={submit}>
+              <p className="booking-form__intro">
+                {typeof caregiver.hourlyRate === "number" && (
+                  <>
+                    <Money amount={caregiver.hourlyRate} /> per hour ·{" "}
+                  </>
+                )}
+                Times are Bangladesh time
+                {viewerSeesOwnTime ? ", with your own time underneath." : "."}
+              </p>
 
-          <fieldset className="booking-choice-group">
-            <legend>How often is care needed?</legend>
-            <div className="booking-choice-list booking-choice-list--types">
-              {BOOKING_TYPES.map(function renderType(type) {
-                const selected = form.bookingType === type.value;
-                return (
-                  <button
-                    type="button"
-                    className={selected ? "is-selected" : ""}
-                    aria-pressed={selected}
-                    disabled={submitting}
-                    key={type.value}
-                    onClick={function chooseBookingType() {
-                      updateField("bookingType", type.value);
-                    }}
-                  >
-                    <strong>{type.label}</strong>
-                    <span>{type.description}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
+              {profiles.length > 1 && (
+                <ChoiceChips
+                  legend="Who is the care for?"
+                  name={formId + "-recipient"}
+                  value={form.elderlyProfileId}
+                  disabled={submitting}
+                  error={fieldErrors.elderlyProfileId}
+                  onChange={function changeProfile(value) {
+                    updateField("elderlyProfileId", value);
+                  }}
+                  options={profiles.map(function toOption(profile) {
+                    return { value: profile._id, label: getRecipientName(profile) };
+                  })}
+                />
+              )}
 
-          <fieldset className="booking-choice-group">
-            <legend>Choose a service</legend>
-            <div className="booking-choice-list">
-              {caregiver.supportedServiceTypes?.map(function renderService(type) {
-                const selected = form.serviceType === type;
-                return (
-                  <button
-                    type="button"
-                    className={selected ? "is-selected" : ""}
-                    aria-pressed={selected}
-                    disabled={submitting}
-                    key={type}
-                    onClick={function chooseService() {
-                      updateField("serviceType", type);
-                    }}
-                  >
-                    {type.replaceAll("-", " ")}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
-          <div className="form-grid booking-form__grid booking-date-grid">
-            <BookingDateField
-              label="Start date"
-              min={today()}
-              value={form.startDate}
-              disabled={submitting}
-              onChange={function changeStartDate(event) {
-                updateField("startDate", event.target.value);
-              }}
-            />
-            {form.bookingType !== "one-time" && (
-              <BookingDateField
-                label={form.bookingType === "long-term"
-                  ? "End date (minimum 28 days)"
-                  : "End date"}
-                min={form.startDate || today()}
-                value={form.endDate}
+              <ChoiceChips
+                legend="How often?"
+                name={formId + "-type"}
+                variant="segmented"
+                value={form.bookingType}
                 disabled={submitting}
-                onChange={function changeEndDate(event) {
-                  updateField("endDate", event.target.value);
-                }}
-              />
-            )}
-          </div>
-
-          <section className="booking-slots">
-            <div className="booking-slots__heading">
-              <strong>Available slots</strong>
-              <span>
-                {form.bookingType === "one-time"
-                  ? "Matches the selected date"
-                  : "Repeats weekly in the date range"}
-              </span>
-            </div>
-            {!form.startDate || (form.bookingType !== "one-time" && !form.endDate) ? (
-              <div className="empty-state">
-                Choose the complete date range to see matching slots.
-              </div>
-            ) : visibleSlots.length ? (
-              <div className="booking-slot-grid">
-                {visibleSlots.map(function renderSlot(slot) {
-                  const value = slot.startTime + "-" + slot.endTime;
-                  const selected = form.selectedSlots[slot.day] === value;
-                  return (
-                    <button
-                      type="button"
-                      className={"booking-slot " + (selected ? "booking-slot--selected" : "")}
-                      aria-pressed={selected}
-                      disabled={submitting}
-                      key={slot.day + "-" + value}
-                      onClick={function chooseSlot() {
-                        toggleSlot(slot);
-                      }}
-                    >
-                      <span>{formatWeekday(slot.day)}</span>
-                      <span>
-                        <ClockIcon size={16} />
-                        {slot.startTime} - {slot.endTime}
-                      </span>
-                      {selected && <CheckIcon size={17} />}
-                    </button>
-                  );
+                hint={selectedType?.description}
+                onChange={chooseBookingType}
+                options={BOOKING_TYPES.map(function toOption(type) {
+                  return { value: type.value, label: type.label };
                 })}
-              </div>
-            ) : (
-              <div className="empty-state">
-                No availability occurs inside this date range.
-              </div>
-            )}
-          </section>
+              />
 
-          <section className="selected-schedule">
-            <div>
-              <strong>Selected schedule</strong>
-              <button
-                type="button"
-                disabled={!slots.length || submitting}
-                onClick={clearSlots}
-              >
-                Clear slots
-              </button>
-            </div>
-            {slots.length ? slots.map(function renderSelectedSlot(slot) {
-              return (
-                <p key={slot.weekday}>
-                  <CheckIcon size={15} />
-                  <span>{formatWeekday(slot.weekday)}</span>
-                  {slot.startTime} - {slot.endTime}, from {form.startDate} to {form.bookingType === "one-time"
-                    ? form.startDate
-                    : form.endDate}
-                </p>
-              );
-            }) : (
-              <p>No slots selected yet.</p>
-            )}
-          </section>
+              {supportedServices.length > 1 && (
+                <ChoiceChips
+                  legend="Which service?"
+                  name={formId + "-service"}
+                  value={form.serviceType}
+                  disabled={submitting}
+                  error={fieldErrors.serviceType}
+                  onChange={function chooseService(value) {
+                    updateField("serviceType", value);
+                  }}
+                  options={supportedServices.map(function toOption(type) {
+                    return { value: type, label: serviceLabel(type) };
+                  })}
+                />
+              )}
 
-          {hasConflict && (
-            <div className="alert alert--error" role="alert">
-              You already have booked care on {conflictingDates.map(formatDate).join(", ")}.
-              Choose a different date or date range.
-            </div>
+              {isOneTime ? (
+                <>
+                  <ChoiceChips
+                    legend="When?"
+                    name={formId + "-when"}
+                    value={oneTimeValue}
+                    disabled={submitting}
+                    error={dateMode === "chips" ? fieldErrors.startDate || fieldErrors.slots : undefined}
+                    hint={nextOptions.length
+                      ? `The next times ${firstName} works on days your family has no care booked.`
+                      : `${firstName} has no free time in the next two months on days your family has nothing booked. Try another date.`}
+                    onChange={chooseNextTime}
+                    options={[
+                      ...nextOptions.map(function toOption(option) {
+                        return {
+                          value: option.date + "|" + option.timeSlot,
+                          label: (
+                            <SlotFace
+                              title={<VisitTime kind="date" value={option.date} />}
+                              date={option.date}
+                              timeSlot={option.timeSlot}
+                            />
+                          ),
+                        };
+                      }),
+                      { value: CUSTOM_CHOICE, label: "Another date…" },
+                    ]}
+                  />
+
+                  {dateMode === "custom" && (
+                    <>
+                      <Input
+                        label="Date of the visit"
+                        type="date"
+                        min={today()}
+                        value={form.startDate}
+                        disabled={submitting}
+                        error={fieldErrors.startDate}
+                        hint={workingPattern ? `${firstName} works ${workingPattern}, Bangladesh time.` : undefined}
+                        autoFocus
+                        onChange={function changeDate(event) {
+                          changeStartDate(event.target.value);
+                        }}
+                      />
+                      {form.startDate && (
+                        visibleSlots.length ? (
+                          <ChoiceChips
+                            legend="Time on that date"
+                            name={formId + "-slot"}
+                            value={selectedEntry ? selectedEntry[0] + "|" + selectedEntry[1] : ""}
+                            disabled={submitting}
+                            error={fieldErrors.slots}
+                            onChange={function chooseSlot(value) {
+                              const slot = visibleSlots.find(function matchesSlot(entry) {
+                                return entry.day + "|" + entry.startTime + "-" + entry.endTime === value;
+                              });
+
+                              if (slot) {
+                                toggleSlot(slot);
+                              }
+                            }}
+                            options={visibleSlots.map(function toOption(slot) {
+                              const timeSlot = slot.startTime + "-" + slot.endTime;
+                              return {
+                                value: slot.day + "|" + timeSlot,
+                                label: (
+                                  <SlotFace
+                                    title={<VisitTime kind="date" value={form.startDate} />}
+                                    date={form.startDate}
+                                    timeSlot={timeSlot}
+                                  />
+                                ),
+                              };
+                            })}
+                          />
+                        ) : (
+                          <p className="booking-form__note" role="status">
+                            {firstName} does not work on {pluralWeekday(dayForDate(form.startDate))}. Choose
+                            another date.
+                          </p>
+                        )
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <ChoiceChips
+                    legend="Starting"
+                    name={formId + "-start"}
+                    value={dateMode === "custom" ? CUSTOM_CHOICE : form.startDate}
+                    disabled={submitting}
+                    error={dateMode === "chips" ? fieldErrors.startDate : undefined}
+                    onChange={chooseStartDate}
+                    options={[
+                      ...startOptions.map(function toOption(date) {
+                        return { value: date, label: formatCalendarDate(date) };
+                      }),
+                      { value: CUSTOM_CHOICE, label: "Another date…" },
+                    ]}
+                  />
+                  {dateMode === "custom" && (
+                    <Input
+                      label="First day"
+                      type="date"
+                      min={today()}
+                      value={form.startDate}
+                      disabled={submitting}
+                      error={fieldErrors.startDate}
+                      autoFocus
+                      onChange={function changeDate(event) {
+                        changeStartDate(event.target.value);
+                      }}
+                    />
+                  )}
+
+                  <ChoiceChips
+                    legend="For how long?"
+                    name={formId + "-length"}
+                    value={endMode === "custom" ? CUSTOM_CHOICE : durationWeeks ? String(durationWeeks) : ""}
+                    disabled={submitting}
+                    error={endMode === "chips" ? fieldErrors.endDate : undefined}
+                    hint={endMode === "chips" && form.startDate && form.endDate
+                      ? `The last day is ${formatCalendarDate(form.endDate)}.`
+                      : undefined}
+                    onChange={chooseDuration}
+                    options={[
+                      ...DURATION_CHOICES[form.bookingType].map(function toOption(choice) {
+                        return { value: String(choice.weeks), label: choice.label };
+                      }),
+                      { value: CUSTOM_CHOICE, label: "Another end date…" },
+                    ]}
+                  />
+                  {endMode === "custom" && (
+                    <Input
+                      label="Last day"
+                      type="date"
+                      min={form.startDate ? addDays(form.startDate, spanLimits.min - 1) : today()}
+                      max={form.startDate ? addDays(form.startDate, spanLimits.max - 1) : undefined}
+                      value={form.endDate}
+                      disabled={submitting}
+                      error={fieldErrors.endDate}
+                      hint={spanLimits.rule}
+                      autoFocus
+                      onChange={function changeEndDate(event) {
+                        updateField("endDate", event.target.value);
+                      }}
+                    />
+                  )}
+
+                  {form.startDate && form.endDate ? (
+                    visibleSlots.length ? (
+                      <ChoiceChips
+                        legend="Which times each week?"
+                        name={formId + "-weekly"}
+                        multiple
+                        value={Object.entries(form.selectedSlots).map(function toValue(entry) {
+                          return entry[0] + "|" + entry[1];
+                        })}
+                        disabled={submitting}
+                        error={fieldErrors.slots}
+                        hint={bookedByWeekday.size
+                          ? "A day that cannot be chosen already has care booked for your family in this period. Only one booking a day is possible for the whole family."
+                          : "One time for each weekday."}
+                        onChange={chooseWeeklySlots}
+                        options={visibleSlots.map(function toOption(slot) {
+                          const timeSlot = slot.startTime + "-" + slot.endTime;
+                          const booked = bookedByWeekday.get(slot.day) || [];
+                          const sampleDate = getSelectedOccurrenceDates(form, [{ weekday: slot.day }])[0] || form.startDate;
+                          return {
+                            value: slot.day + "|" + timeSlot,
+                            disabled: booked.length > 0,
+                            label: (
+                              <SlotFace
+                                title={pluralWeekday(slot.day)}
+                                date={sampleDate}
+                                timeSlot={timeSlot}
+                                note={booked.length ? "Already booked" : undefined}
+                              />
+                            ),
+                          };
+                        })}
+                      />
+                    ) : (
+                      <p className="booking-form__note" role="status">
+                        {firstName} does not work on any day in this period
+                        {workingPattern ? ` (${workingPattern})` : ""}. Choose a longer period.
+                      </p>
+                    )
+                  ) : (
+                    <p className="booking-form__note">
+                      Choose a start date and a length to see {firstName}&apos;s weekly times.
+                    </p>
+                  )}
+                </>
+              )}
+
+              {hasConflict && (
+                <div className="alert alert--error" role="alert">
+                  <div>
+                    Your family already has care booked on{" "}
+                    {conflictingDates.slice(0, 4).map(function formatConflict(date) {
+                      return formatCalendarDate(date);
+                    }).join(", ")}
+                    {conflictingDates.length > 4 ? ` and ${conflictingDates.length - 4} more` : ""}. Only one
+                    booking a day is possible for the whole family, whichever parent it is for. Choose a
+                    different date.
+                  </div>
+                </div>
+              )}
+            </form>
           )}
-          {error && <div className="alert alert--error">{error}</div>}
-          <div className="modal-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={submitting}
-              onClick={close}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              isLoading={submitting}
-              disabled={!isValid || loadingData}
-            >
-              <CheckIcon size={16} />
-              Confirm booking
-            </Button>
-          </div>
-        </form>
+        </LoadState>
       )}
     </Modal>
   );

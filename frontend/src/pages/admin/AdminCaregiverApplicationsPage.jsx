@@ -1,113 +1,234 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  APPLICATION_STATUS_LABELS,
+  AdminSearch,
+  AdminTableSkeleton,
+  AdminTimestamp,
+  AdminToolbar,
+} from "../../components/admin/AdminParts.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
-import { ArrowRightIcon, BriefcaseIcon, RefreshIcon, SearchIcon } from "../../components/Icons.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
-import { normalizeApiError } from "../../services/api.js";
 
-const STATUS_OPTIONS = ["submitted", "approved", "rejected", "draft", "all"];
+const STATUS_TABS = [
+  { id: "submitted", label: "Awaiting review" },
+  { id: "approved", label: "Approved" },
+  { id: "rejected", label: "Returned" },
+  { id: "draft", label: "Draft" },
+  { id: "suspended", label: "Suspended", onlyWhenPresent: true },
+  { id: "all", label: "All" },
+];
+
+const EMPTY_COPY = {
+  submitted: {
+    title: "No applications are waiting",
+    body: "When a caregiver submits an application it appears here, oldest first.",
+  },
+  approved: { title: "No approved caregivers yet", body: "Caregivers you approve are listed here." },
+  rejected: {
+    title: "No applications have been returned",
+    body: "Applications you return for changes stay here until the caregiver resubmits.",
+  },
+  draft: { title: "No drafts", body: "Applications a caregiver has started but not submitted appear here." },
+  suspended: { title: "No suspended caregivers", body: "" },
+  all: { title: "No caregiver applications yet", body: "Applications appear here once caregivers sign up." },
+};
 
 /**
- * Formats an application timestamp for the admin queue.
- * @param {string|Date|null} value - Stored application timestamp.
- * @returns {string} Localized date or `Not submitted` when absent.
- * @sideEffects None.
- */
-function formatDate(value) {
-  if (!value) return "Not submitted";
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
-}
-
-/**
- * Converts a machine application status into a readable label.
- * @param {string} status - Caregiver application status.
- * @returns {string} Title-cased status text.
- * @sideEffects None.
- */
-function formatStatus(status) {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-/**
- * Renders the administrator caregiver application queue and filters.
+ * Renders the caregiver application queue: status tabs with counts, live search
+ * and a table whose rows open the review page.
  * @param {void} _unused - This page accepts no props.
  * @returns {import("react").ReactElement} Searchable application queue.
- * @sideEffects Loads caregiver applications whenever the status filter changes.
+ * @sideEffects Loads every caregiver application once; the tab and search live in the URL.
  */
 export function AdminCaregiverApplicationsPage() {
-  const [status, setStatus] = useState("submitted");
-  const [applications, setApplications] = useState([]);
-  const [search, setSearch] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // One request for every status: the tabs can then carry counts and switch without a reload.
+  const applications = useAsync(
+    async () => (await adminService.listCaregiverApplications("all")).applications || [],
+    [],
+    { isEmpty: () => false },
+  );
 
-  /**
-   * Loads applications matching the selected review status.
-   * @param {string} selectedStatus - Status sent to the admin list API.
-   * @returns {Promise<void>}
-   * @sideEffects Calls the API and replaces queue state.
-   */
-  async function loadApplications(selectedStatus) {
-    setIsLoading(true);
-    setError("");
-    try {
-      const data = await adminService.listCaregiverApplications(selectedStatus);
-      setApplications(data.applications);
-    } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
-    } finally {
-      setIsLoading(false);
+  const requestedStatus = searchParams.get("status") || "submitted";
+  const status = STATUS_TABS.some((tab) => tab.id === requestedStatus) ? requestedStatus : "submitted";
+  const search = searchParams.get("q") || "";
+
+  function updateParams(changes) {
+    const next = new URLSearchParams(searchParams);
+
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
     }
+
+    setSearchParams(next, { replace: true });
   }
 
-  useEffect(() => {
-    loadApplications(status);
-  }, [status]);
+  const all = applications.data || [];
+  const counts = { all: all.length };
+  for (const application of all) {
+    counts[application.applicationStatus] = (counts[application.applicationStatus] || 0) + 1;
+  }
 
   const normalizedSearch = search.trim().toLowerCase();
-  const visibleApplications = applications.filter((application) => {
+  const inTab = all.filter((application) => status === "all" || application.applicationStatus === status);
+  const visible = inTab.filter((application) => {
     if (!normalizedSearch) return true;
     return [application.user?.name, application.user?.email, application.phone, application.serviceArea]
       .filter(Boolean)
-      .some((value) => value.toLowerCase().includes(normalizedSearch));
+      .some((value) => String(value).toLowerCase().includes(normalizedSearch));
   });
+
+  // A review queue is worked oldest first; the API returns newest first.
+  if (status === "submitted") {
+    visible.sort((left, right) => new Date(left.submittedAt || 0) - new Date(right.submittedAt || 0));
+  }
+
+  const tabs = STATUS_TABS.filter((tab) => !tab.onlyWhenPresent || counts[tab.id] > 0 || status === tab.id);
+  const isReady = applications.status === "ready";
+
+  function openApplication(event, application) {
+    // The name is a real link (keyboard, new tab); a click anywhere else on the row follows it too.
+    if (event.target.closest("a, button")) return;
+    if (window.getSelection()?.toString()) return;
+    navigate(`/admin/caregivers/${application._id}`);
+  }
 
   return (
     <>
-      <div className="admin-heading">
-        <div><span className="eyebrow">Care network</span><h1>Caregiver applications</h1><p>Review credentials and professional details before granting platform access.</p></div>
-        <Button variant="secondary" onClick={() => loadApplications(status)} isLoading={isLoading}><RefreshIcon size={18} /> Refresh data</Button>
-      </div>
-      <Card className="caregiver-review-panel">
-        <div className="review-toolbar">
-          <div className="review-status-tabs" aria-label="Filter caregiver applications">
-            {STATUS_OPTIONS.map((option) => <button className={status === option ? "review-status-tab review-status-tab--active" : "review-status-tab"} type="button" onClick={() => setStatus(option)} key={option}>{formatStatus(option)}</button>)}
-          </div>
-          <label className="admin-search">
-            <SearchIcon size={18} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search caregiver applications" placeholder="Search caregiver, email, or area" />
-          </label>
-        </div>
-        {error && <div className="alert alert--error">{error}</div>}
-        {isLoading ? <div className="page-loader-inline"><span className="spinner" /> Loading applications</div> : (
-          <div className="caregiver-review-list">
-            {!visibleApplications.length && <div className="empty-state"><BriefcaseIcon /><h2>No matching applications</h2><p>There are no caregiver records for this filter yet.</p></div>}
-            {visibleApplications.map((application) => (
-              <Link className="caregiver-review-row" to={`/admin/caregivers/${application._id}`} key={application._id}>
-                <span className="profile-avatar">{application.user?.name?.[0] || "C"}</span>
-                <span className="caregiver-review-row__identity"><strong>{application.user?.name || "Caregiver account"}</strong><small>{application.user?.email}</small></span>
-                <span><small>Experience</small><strong>{application.yearsOfExperience ?? 0} years</strong></span>
-                <span><small>Service area</small><strong>{application.serviceArea || "Not provided"}</strong></span>
-                <span className={`status-badge status-badge--${application.applicationStatus}`}>{formatStatus(application.applicationStatus)}</span>
-                <time dateTime={application.submittedAt || application.updatedAt}>{formatDate(application.submittedAt)}</time>
-                <ArrowRightIcon size={18} />
-              </Link>
-            ))}
+      <PageHeader
+        title="Caregiver applications"
+        meta="Check each caregiver's details and document before they can take bookings."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => applications.reload({ silent: true })}
+            isLoading={applications.refreshing}
+            disabled={applications.status === "loading"}
+          >
+            Refresh
+          </Button>
+        }
+      >
+        <nav className="tabs" aria-label="Applications by status">
+          {tabs.map((tab) => (
+            <Link
+              key={tab.id}
+              className="tabs__tab"
+              to={`?${new URLSearchParams({ status: tab.id, ...(search ? { q: search } : {}) })}`}
+              replace
+              aria-current={status === tab.id ? "page" : undefined}
+            >
+              {tab.label}
+              {isReady && <span className="tabular">{counts[tab.id] || 0}</span>}
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
+
+      <AdminToolbar
+        label="Search applications"
+        count={isReady ? (normalizedSearch ? `${visible.length} of ${plural(inTab.length, "application")}` : plural(visible.length, "application")) : null}
+      >
+        <AdminSearch
+          label="Search by name, email, phone or area"
+          value={search}
+          onChange={(value) => updateParams({ q: value })}
+        />
+        {search && (
+          <Button variant="ghost" onClick={() => updateParams({ q: "" })}>
+            Clear search
+          </Button>
+        )}
+      </AdminToolbar>
+
+      <LoadState
+        status={applications.status === "ready" && visible.length === 0 ? "empty" : applications.status}
+        error={applications.error}
+        onRetry={applications.reload}
+        errorTitle="The applications did not load"
+        loadingLabel="Loading applications"
+        skeleton={<AdminTableSkeleton />}
+        empty={
+          normalizedSearch
+            ? {
+                title: `No application matches “${search.trim()}”`,
+                body: "Search looks at the name, email, phone and service area within this tab.",
+                action: (
+                  <Button variant="secondary" onClick={() => updateParams({ q: "" })}>
+                    Clear search
+                  </Button>
+                ),
+              }
+            : EMPTY_COPY[status]
+        }
+      >
+        {() => (
+          <div className="table-wrap">
+            <table className="table table--compact table--stack">
+              <thead>
+                <tr>
+                  <th scope="col">Caregiver</th>
+                  <th scope="col">Email</th>
+                  <th scope="col" className="table__num">
+                    Experience
+                  </th>
+                  <th scope="col">Service area</th>
+                  <th scope="col">Submitted</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((application) => (
+                  <tr
+                    className="admin-row--link"
+                    key={application._id}
+                    onClick={(event) => openApplication(event, application)}
+                  >
+                    <th scope="row">
+                      <Link className="admin-row-link" to={`/admin/caregivers/${application._id}`}>
+                        {application.user?.name || "Caregiver account"}
+                      </Link>
+                    </th>
+                    <td data-label="Email" className="admin-td-wrap">
+                      <span className="admin-cell">
+                        <span>{application.user?.email || "No email"}</span>
+                        {application.phone && <span className="admin-cell__sub">{application.phone}</span>}
+                      </span>
+                    </td>
+                    <td data-label="Experience" className="table__num">
+                      {application.yearsOfExperience === null || application.yearsOfExperience === undefined ? (
+                        <span className="admin-muted">Not given</span>
+                      ) : (
+                        plural(application.yearsOfExperience, "year")
+                      )}
+                    </td>
+                    <td data-label="Service area" className="admin-td-wrap">
+                      {application.serviceArea || <span className="admin-muted">Not given</span>}
+                    </td>
+                    <td data-label="Submitted">
+                      <AdminTimestamp value={application.submittedAt} fallback="Not submitted" />
+                    </td>
+                    <td data-label="Status">
+                      <StatusTag
+                        status={application.applicationStatus}
+                        domain="application"
+                        label={APPLICATION_STATUS_LABELS[application.applicationStatus]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </Card>
+      </LoadState>
     </>
   );
 }
-

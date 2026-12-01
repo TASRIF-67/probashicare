@@ -1,14 +1,10 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { AppHeader } from "../../components/AppHeader.jsx";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
 import { Input } from "../../components/Input.jsx";
-import {
-  BadgeCheckIcon,
-  SaveIcon,
-  ShieldCheckIcon,
-  UserIcon,
-} from "../../components/Icons.jsx";
+import { ThemeToggle } from "../../components/ThemeToggle.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { normalizeApiError } from "../../services/api.js";
@@ -17,11 +13,13 @@ import { authService } from "../../services/authService.js";
 /**
  * Lets a signed-in family owner update their name and verified email identity.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Family account settings form and security guidance.
+ * @returns {import("react").ReactElement} Family account settings: details edited in place, appearance and sign out.
  * @sideEffects Updates account data, may send a verification email, and may end the session.
  */
 export function FamilyAccountPage() {
-  const { user, clearSession, refreshUser } = useAuth();
+  const { user: sessionUser, clearSession, refreshUser, logout } = useAuth();
+  // While signing out the session user disappears a moment before this page does.
+  const user = sessionUser || { name: "", email: "" };
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -31,8 +29,11 @@ export function FamilyAccountPage() {
   });
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  const [editing, setEditing] = useState("");
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const emailChanged = form.email.trim().toLowerCase() !== user.email;
+  const nameChanged = form.name.trim() !== user.name;
 
   /**
    * Updates one controlled account form field.
@@ -58,6 +59,37 @@ export function FamilyAccountPage() {
         form: "",
       };
     });
+  }
+
+  /**
+   * Opens one detail for editing in place; anything half-edited elsewhere is put back.
+   * @param {"name"|"email"} field - Detail to edit.
+   * @returns {void}
+   * @sideEffects Resets the form to the saved account and opens the row.
+   */
+  function startEditing(field) {
+    setForm({
+      name: user.name,
+      email: user.email,
+      currentPassword: "",
+    });
+    setErrors({});
+    setEditing(field);
+  }
+
+  /**
+   * Leaves editing without saving.
+   * @returns {void}
+   * @sideEffects Restores the saved values and closes the row.
+   */
+  function cancelEditing() {
+    setForm({
+      name: user.name,
+      email: user.email,
+      currentPassword: "",
+    });
+    setErrors({});
+    setEditing("");
   }
 
   /**
@@ -97,131 +129,219 @@ export function FamilyAccountPage() {
           currentPassword: "",
         };
       });
+      setEditing("");
       showToast(result.message, "success");
     } catch (error) {
       const normalized = normalizeApiError(error);
+      const details = normalized.details || {};
       setErrors({
-        ...(normalized.details || {}),
-        form: normalized.message,
+        ...details,
+        // The general sentence is shown only when no field carries the reason.
+        form: details.name || details.email || details.currentPassword ? "" : normalized.message,
       });
     } finally {
       setIsSaving(false);
     }
   }
 
+  /**
+   * Ends the session on this device.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the sign-out API; the route guard then shows the sign-in page.
+   */
+  async function signOut() {
+    setIsSigningOut(true);
+    await logout();
+  }
+
+  const nameMissing = editing === "name" && !form.name.trim() ? "Enter your name." : "";
+  let emailMissing = "";
+
+  if (editing === "email") {
+    if (!form.email.trim()) {
+      emailMissing = "Enter the new email address.";
+    } else if (!emailChanged) {
+      emailMissing = "Enter an address different from the current one.";
+    } else if (!form.currentPassword) {
+      emailMissing = "Enter your current password to confirm the change.";
+    }
+  }
+
   return (
-    <main>
-      <AppHeader />
-      <div className="feature-page family-account-page">
-        <div className="family-account-heading">
-          <span className="family-account-heading__icon" aria-hidden="true">
-            <UserIcon size={25} />
-          </span>
-          <div>
-            <span className="eyebrow">Family owner account</span>
-            <h1>Account information</h1>
-            <p>
-              Keep your family-space identity current and protect changes to
-              the email used for signing in.
-            </p>
-          </div>
-        </div>
+    <>
+      <PageHeader title="Account" meta="Your own details for signing in to ProbashiCare." />
 
-        <div className="family-account-layout">
-          <form className="form-section family-account-form" onSubmit={handleSubmit}>
-            <div className="section-heading">
-              <div>
-                <h2>Personal details</h2>
-                <p>Your name is shown as the family account owner.</p>
-              </div>
-              <span className="status-badge status-badge--approved">
-                <BadgeCheckIcon size={15} /> Verified
-              </span>
-            </div>
+      <div className="account-page">
+        <section className="panel account-section" aria-labelledby="account-details-title">
+          <h2 id="account-details-title" className="block__title">Your details</h2>
 
-            {errors.form && (
-              <div className="alert alert--error" role="alert">
-                {errors.form}
-              </div>
-            )}
-
-            <div className="form-grid">
-              <Input
-                id="account-name"
-                name="name"
-                label="Account owner name"
-                autoComplete="name"
-                value={form.name}
-                error={errors.name}
-                onChange={handleChange}
-                required
-              />
-              <Input
-                id="account-email"
-                name="email"
-                type="email"
-                label="Sign-in email"
-                autoComplete="email"
-                value={form.email}
-                error={errors.email}
-                hint="Changing this address requires email verification."
-                onChange={handleChange}
-                required
-              />
-              {emailChanged && (
-                <Input
-                  id="account-current-password"
-                  name="currentPassword"
-                  type="password"
-                  label="Current password"
-                  autoComplete="current-password"
-                  value={form.currentPassword}
-                  error={errors.currentPassword}
-                  hint="Required to confirm that you own this account."
-                  showPasswordToggle
-                  onChange={handleChange}
-                  required
-                />
+          <div className="account-rows">
+            <div className="account-row">
+              {editing === "name" ? (
+                <form className="account-edit" noValidate onSubmit={handleSubmit}>
+                  {errors.form && (
+                    <div className="alert alert--error" role="alert">{errors.form}</div>
+                  )}
+                  <Input
+                    id="account-name"
+                    name="name"
+                    label="Name"
+                    autoComplete="name"
+                    value={form.name}
+                    error={errors.name}
+                    hint="Shown to caregivers as the family member who made a booking."
+                    autoFocus
+                    onChange={handleChange}
+                    required
+                  />
+                  <div className="account-edit__actions">
+                    <Button type="submit" isLoading={isSaving} disabled={Boolean(nameMissing) || !nameChanged}>
+                      Save name
+                    </Button>
+                    <Button type="button" variant="ghost" disabled={isSaving} onClick={cancelEditing}>
+                      Cancel
+                    </Button>
+                    {nameMissing && <span className="field__hint">{nameMissing}</span>}
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="account-row__main">
+                    <span className="account-row__label">Name</span>
+                    <span className="account-row__value">{user.name}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="account-row__edit account-row__edit--quiet"
+                    disabled={isSaving}
+                    onClick={() => startEditing("name")}
+                  >
+                    Edit<span className="sr-only"> name</span>
+                  </Button>
+                </>
               )}
             </div>
 
-            {emailChanged && (
-              <div className="family-account-verification-note">
-                <ShieldCheckIcon size={21} />
-                <div>
-                  <strong>A new verification is required</strong>
-                  <p>
-                    Saving signs you out and sends a one-time link to the new
-                    address. You can sign in again after opening that link.
-                  </p>
-                </div>
-              </div>
-            )}
+            <div className="account-row">
+              {editing === "email" ? (
+                <form className="account-edit" noValidate onSubmit={handleSubmit}>
+                  {errors.form && (
+                    <div className="alert alert--error" role="alert">{errors.form}</div>
+                  )}
+                  <Input
+                    id="account-email"
+                    name="email"
+                    type="email"
+                    label="New sign-in email"
+                    autoComplete="email"
+                    inputMode="email"
+                    value={form.email}
+                    error={errors.email}
+                    autoFocus
+                    onChange={handleChange}
+                    required
+                  />
+                  <Input
+                    id="account-current-password"
+                    name="currentPassword"
+                    type="password"
+                    label="Current password"
+                    autoComplete="current-password"
+                    value={form.currentPassword}
+                    error={errors.currentPassword}
+                    hint="Confirms that this account is yours."
+                    showPasswordToggle
+                    onChange={handleChange}
+                    required
+                  />
+                  <div className="alert alert--info">
+                    <div>
+                      <strong className="alert__title">Saving signs you out</strong>
+                      A one-time link is sent to the new address, and you can sign in again after
+                      opening it. The link lasts 24 hours, and the old address cannot confirm the
+                      change.
+                    </div>
+                  </div>
+                  <div className="account-edit__actions">
+                    <Button type="submit" isLoading={isSaving} disabled={Boolean(emailMissing)}>
+                      Change email and sign out
+                    </Button>
+                    <Button type="button" variant="ghost" disabled={isSaving} onClick={cancelEditing}>
+                      Cancel
+                    </Button>
+                    {emailMissing && <span className="field__hint">{emailMissing}</span>}
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="account-row__main">
+                    <span className="account-row__label">Sign-in email</span>
+                    <span className="account-row__value account-row__value--break">{user.email}</span>
+                    <span className="account-row__meta">
+                      <StatusTag status={user.isVerified === false ? "unverified" : "verified"} domain="account" />
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="account-row__edit account-row__edit--quiet"
+                    disabled={isSaving}
+                    onClick={() => startEditing("email")}
+                  >
+                    Change<span className="sr-only"> sign-in email</span>
+                  </Button>
+                </>
+              )}
+            </div>
 
-            <div className="form-actions">
-              <Button type="submit" isLoading={isSaving}>
-                <SaveIcon size={18} /> Save account
+            <div className="account-row">
+              <div className="account-row__main">
+                <span className="account-row__label">Password</span>
+                <span className="account-row__value account-row__value--plain">Reset it with a link sent to your email.</span>
+              </div>
+              <Link className="button button--ghost account-row__edit account-row__edit--quiet" to="/forgot-password">
+                Reset<span className="sr-only"> password</span>
+              </Link>
+            </div>
+
+          </div>
+        </section>
+
+        <section className="panel account-section" aria-labelledby="account-appearance-title">
+          <h2 id="account-appearance-title" className="block__title">Appearance</h2>
+          <div className="account-rows">
+            <div className="account-row">
+              <div className="account-row__main">
+                <span className="account-row__label">Theme</span>
+                <span className="account-row__value account-row__value--plain">Kept on this device.</span>
+              </div>
+              <ThemeToggle showLabel className="account-row__edit account-row__edit--quiet" />
+            </div>
+          </div>
+        </section>
+
+        <section className="panel account-section" aria-labelledby="account-session-title">
+          <h2 id="account-session-title" className="block__title">This device</h2>
+          <div className="account-rows">
+            <div className="account-row">
+              <div className="account-row__main">
+                <span className="account-row__label">Signed in as</span>
+                <span className="account-row__value account-row__value--break">{user.email}</span>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                className="account-row__edit"
+                isLoading={isSigningOut}
+                onClick={signOut}
+              >
+                Sign out
               </Button>
             </div>
-          </form>
-
-          <aside className="family-account-security" aria-label="Account security information">
-            <span aria-hidden="true">
-              <ShieldCheckIcon size={24} />
-            </span>
-            <h2>Protected email changes</h2>
-            <p>
-              Your current password confirms the request. ProbashiCare then
-              pauses account access until the new address is verified.
-            </p>
-            <ul>
-              <li>The previous address cannot verify the change.</li>
-              <li>The verification link expires after 24 hours.</li>
-              <li>Name-only changes do not sign you out.</li>
-            </ul>
-          </aside>
-        </div>
+          </div>
+        </section>
       </div>
-    </main>
+    </>
   );
 }

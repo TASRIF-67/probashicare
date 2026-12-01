@@ -1,54 +1,77 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 const ThemeContext = createContext(null);
+const THEME_STORAGE_KEY = "probashicare-theme";
 
 /**
- * Provides persisted light/dark state and the current role-surface accent.
+ * Reads the theme already applied to the document by the inline script in `index.html`.
+ * @returns {"light"|"dark"} Active theme.
+ * @sideEffects None.
+ */
+function readInitialTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+/**
+ * Applies a theme to the document and remembers it.
+ * @param {"light"|"dark"} theme - Theme to apply.
+ * @returns {void}
+ * @sideEffects Mutates the root `data-theme` attribute and localStorage.
+ */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Private browsing can refuse storage; the theme still applies for this visit.
+  }
+}
+
+/**
+ * Provides the persisted light/dark preference. There is no per-role accent:
+ * every role uses the same action colour and the shell names the role in text.
  * @param {{children: import("react").ReactNode}} props - Descendant application tree.
  * @returns {import("react").ReactElement} Theme context provider.
- * @sideEffects Reads localStorage during initialization and updates DOM/localStorage on toggle.
+ * @sideEffects Updates the root `data-theme` attribute and localStorage when the theme changes.
  */
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "light");
-  const [accentMode, setAccentMode] = useState(() => {
-    const location = new URL(window.location.href);
-    return location.pathname.startsWith("/caregiver") || location.searchParams.get("mode") === "caregiver"
-      ? "caregiver"
-      : "family";
-  });
+  const [theme, setThemeState] = useState(readInitialTheme);
 
   /**
-   * Switches the active theme and persists the preference.
+   * Selects a theme and persists the preference.
+   * @param {"light"|"dark"} nextTheme - Requested theme.
+   * @returns {void}
+   * @sideEffects Mutates the root data attribute and localStorage.
+   */
+  const setTheme = useCallback((nextTheme) => {
+    const safeTheme = nextTheme === "dark" ? "dark" : "light";
+    applyTheme(safeTheme);
+    setThemeState(safeTheme);
+  }, []);
+
+  /**
+   * Switches between light and dark.
    * @param {void} _unused - This function accepts no arguments.
    * @returns {void}
    * @sideEffects Mutates the root data attribute and localStorage.
    */
-  function toggleTheme() {
-    setTheme((current) => {
-      const next = current === "light" ? "dark" : "light";
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem("probashicare-theme", next);
-      return next;
-    });
-  }
+  const toggleTheme = useCallback(() => {
+    setTheme(readInitialTheme() === "light" ? "dark" : "light");
+  }, [setTheme]);
 
   const value = useMemo(
-    () => ({ theme, toggleTheme, accentMode, setAccentMode }),
-    [theme, accentMode],
+    () => ({ theme, setTheme, toggleTheme }),
+    [theme, setTheme, toggleTheme],
   );
-  return (
-    <ThemeContext.Provider value={value}>
-      <div className={accentMode === "caregiver" ? "caregiver-theme" : "family-theme"}>
-        {children}
-      </div>
-    </ThemeContext.Provider>
-  );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 /**
  * Reads theme state from the nearest ThemeProvider.
  * @param {void} _unused - This hook accepts no arguments.
- * @returns {{theme: string, toggleTheme: () => void, accentMode: "family"|"caregiver", setAccentMode: (mode: "family"|"caregiver") => void}} Theme and role-surface accent controls.
+ * @returns {{theme: "light"|"dark", setTheme: (theme: "light"|"dark") => void, toggleTheme: () => void}} Theme state and controls.
  * @sideEffects None.
  */
 export function useTheme() {

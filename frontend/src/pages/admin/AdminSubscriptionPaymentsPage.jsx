@@ -1,202 +1,201 @@
-﻿import { useEffect, useState } from "react";
-import { Card } from "../../components/Card.jsx";
-import { MoneyIcon, SearchIcon } from "../../components/Icons.jsx";
+﻿import { useState } from "react";
+import { AdminBusinessAnalytics } from "../../components/admin/AdminBusinessAnalytics.jsx";
+import {
+  AdminCell,
+  AdminFilterChips,
+  AdminSearch,
+  AdminTableSkeleton,
+  AdminTimestamp,
+  AdminToolbar,
+  useDebouncedValue,
+} from "../../components/admin/AdminParts.jsx";
+import { Button } from "../../components/Button.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { Money } from "../../components/ui/Money.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { humanize, plural } from "../../lib/format.js";
+import { getStatusLabel } from "../../lib/statusMap.js";
 import { adminService } from "../../services/adminService.js";
-import { normalizeApiError } from "../../services/api.js";
 
-const STATUS_OPTIONS = ["all", "pending", "completed", "failed", "cancelled", "refunded"];
-
-/**
- * Formats a transaction timestamp for admin display.
- * @param {string|Date|null} value - Stored payment timestamp.
- * @returns {string} Local date and time or Not available.
- * @sideEffects None.
- */
-function formatDateTime(value) {
-  if (!value) {
-    return "Not available";
-  }
-
-  return new Date(value).toLocaleString();
-}
+const ROWS_PER_PAGE = 20;
+const STATUS_OPTIONS = ["all", "pending", "completed", "failed", "cancelled", "refunded"].map((value) => ({
+  value,
+  label: value === "all" ? "All" : getStatusLabel("payment", value),
+}));
 
 /**
- * Displays all simulated subscription transactions to an administrator.
- * @returns {import("react").ReactElement} Filterable transaction history page.
- * @sideEffects Loads Admin-only transaction data when filters change.
+ * Displays subscription payments to an administrator: a summary, then every
+ * payment attempt with its references, family, plan, time, status and amount.
+ * @returns {import("react").ReactElement} Summary and filterable payments table.
+ * @sideEffects Loads Admin-only payment data when the filters or page change.
  */
 export function AdminSubscriptionPaymentsPage() {
   const [status, setStatus] = useState("all");
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [state, setState] = useState({
-    loading: true,
-    payments: [],
-    pagination: null,
-    error: "",
-  });
+  const search = useDebouncedValue(searchInput.trim());
 
-  useEffect(() => {
-    let isActive = true;
+  const request = useAsync(
+    () =>
+      adminService.listSubscriptionPayments({
+        status,
+        search,
+        page,
+        limit: ROWS_PER_PAGE,
+      }),
+    [status, search, page],
+    { isEmpty: (data) => !data?.payments?.length },
+  );
 
-    /**
-     * Loads transactions for the currently selected filters.
-     * @returns {Promise<void>}
-     * @sideEffects Calls the Admin API and updates page state.
-     */
-    async function loadPayments() {
-      setState((current) => ({
-        ...current,
-        loading: true,
-        error: "",
-      }));
-
-      try {
-        const data = await adminService.listSubscriptionPayments({
-          status,
-          search,
-          page,
-          limit: 3,
-        });
-
-        if (isActive) {
-          setState({
-            loading: false,
-            payments: data.payments,
-            pagination: data.pagination,
-            error: "",
-          });
-        }
-      } catch (error) {
-        if (isActive) {
-          setState({
-            loading: false,
-            payments: [],
-            pagination: null,
-            error: normalizeApiError(error).message,
-          });
-        }
-      }
-    }
-
-    loadPayments();
-
-    return () => {
-      isActive = false;
-    };
-  }, [page, search, status]);
-
-  /**
-   * Applies the entered transaction ID search.
-   * @param {import("react").FormEvent<HTMLFormElement>} event - Search form submission.
-   * @returns {void}
-   * @sideEffects Prevents navigation and updates the applied search filter.
-   */
-  function submitSearch(event) {
-    event.preventDefault();
+  function changeStatus(nextStatus) {
     setPage(1);
-    setSearch(searchInput.trim());
+    setStatus(nextStatus);
   }
+
+  function changeSearch(value) {
+    setPage(1);
+    setSearchInput(value);
+  }
+
+  function clearFilters() {
+    setPage(1);
+    setStatus("all");
+    setSearchInput("");
+  }
+
+  const hasFilters = status !== "all" || Boolean(searchInput);
+  const pagination = request.data?.pagination;
 
   return (
     <>
-      <div className="admin-heading">
+      <PageHeader
+        title="Payments"
+        meta="Subscription payments from families. These are sandbox payments: no real money moves."
+      />
+
+      <AdminBusinessAnalytics>
+      <section className="admin-payments" aria-labelledby="admin-payments-title">
+        <h2 className="admin-section-title" id="admin-payments-title">
+          All payments
+        </h2>
         <div>
-          <span className="eyebrow">Business reporting</span>
-          <h1>Subscription transactions</h1>
-          <p>Audit every simulated payment attempt and its final status.</p>
-        </div>
-        <span className="status-badge">Simulation only</span>
-      </div>
-
-      <Card className="admin-payment-filters">
-        <label className="field">
-          <span>Payment status</span>
-          <select
-            className="input"
-            value={status}
-            onChange={(event) => {
-              setPage(1);
-              setStatus(event.target.value);
-            }}
+          <AdminToolbar
+            label="Search and filter payments"
+            count={pagination ? plural(pagination.total, "payment") + (hasFilters ? " match" : "") : null}
           >
-            {STATUS_OPTIONS.map((option) => (
-              <option value={option} key={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </label>
-        <form onSubmit={submitSearch}>
-          <label className="field">
-            <span>Transaction ID</span>
-            <div className="input-with-icon">
-              <SearchIcon size={17} />
-              <input
-                className="input"
-                value={searchInput}
-                placeholder="DEV-..."
-                onChange={(event) => {
-                  setSearchInput(event.target.value);
-                }}
-              />
-            </div>
-          </label>
-        </form>
-      </Card>
+            <AdminSearch
+              label="Search by transaction reference"
+              value={searchInput}
+              onChange={changeSearch}
+            />
+            <AdminFilterChips
+              label="Filter by payment status"
+              name="payment-status"
+              value={status}
+              onChange={changeStatus}
+              options={STATUS_OPTIONS}
+            />
+            {hasFilters && (
+              <Button variant="ghost" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )}
+          </AdminToolbar>
 
-      {state.error && <div className="alert alert--error">{state.error}</div>}
-      {state.loading && <div className="page-loader-inline"><span className="spinner" /> Loading transactions</div>}
-
-      {!state.loading && !state.payments.length && (
-        <Card className="overview-empty">
-          <MoneyIcon />
-          <strong>No matching transactions</strong>
-          <span>New simulated payment attempts will appear here.</span>
-        </Card>
-      )}
-
-      <div className="admin-payment-list">
-        {state.payments.map((payment) => (
-          <Card className="admin-payment-row" key={payment._id}>
-            <div>
-              <strong>{payment.transactionReference}</strong>
-              <small>{payment.confirmationReference || "No completion confirmation"}</small>
-            </div>
-            <div>
-              <strong>{payment.family?.name || "Deleted family account"}</strong>
-              <small>{payment.family?.email || "Email unavailable"}</small>
-            </div>
-            <div>
-              <strong>{payment.planSnapshot.name}</strong>
-              <small>{payment.paymentMethod.replaceAll("_", " ")}</small>
-            </div>
-            <strong>BDT {payment.amount.toLocaleString()}</strong>
-            <span className={"status-badge status-badge--" + payment.status}>
-              {payment.status}
-            </span>
-            <time>{formatDateTime(payment.completedAt || payment.createdAt)}</time>
-          </Card>
-        ))}
-      </div>
-
-      {state.pagination && (
-        <>
-          <Pagination
-            page={state.pagination.page}
-            pages={state.pagination.pages}
-            total={state.pagination.total}
-            label="transactions"
-            disabled={state.loading}
-            onPageChange={setPage}
-          />
-          <p className="admin-payment-total">
-            Showing {state.payments.length} transaction{state.payments.length === 1 ? "" : "s"} on this page.
-          </p>
-        </>
-      )}
+          <LoadState
+            status={request.status}
+            error={request.error}
+            onRetry={request.reload}
+            errorTitle="The payments did not load"
+            loadingLabel="Loading payments"
+            skeleton={<AdminTableSkeleton />}
+            empty={
+              hasFilters
+                ? {
+                    title: "No payment matches these filters",
+                    body: "Search looks at the transaction reference only, not the family's name or email.",
+                    action: (
+                      <Button variant="secondary" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    ),
+                  }
+                : { title: "No payments yet", body: "Each payment attempt appears here as soon as a family starts one." }
+            }
+          >
+            {() => (
+              <div className="admin-list">
+                <div className="table-wrap">
+                  <table className="table table--compact table--stack">
+                    <thead>
+                      <tr>
+                        <th scope="col">Family</th>
+                        <th scope="col">Plan</th>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="table__num">
+                          Amount
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {request.data.payments.map((payment) => (
+                        <tr key={payment._id}>
+                          <th scope="row">
+                            <AdminCell
+                              title={payment.family?.name || "Deleted family account"}
+                              sub={payment.family?.email || "Email no longer available"}
+                            />
+                          </th>
+                          <td data-label="Plan">
+                            <span className="admin-cell">
+                              <span>{payment.planSnapshot?.name || "Plan not recorded"}</span>
+                              <span className="admin-cell__sub">
+                                {payment.provider === "stripe" ? "Stripe sandbox" : humanize(payment.paymentMethod)}
+                              </span>
+                            </span>
+                          </td>
+                          <td data-label="Reference" className="admin-td-wrap">
+                            <span className="admin-cell">
+                              <span className="admin-mono">{payment.transactionReference}</span>
+                              {payment.confirmationReference ? (
+                                <span className="admin-cell__sub admin-mono">{payment.confirmationReference}</span>
+                              ) : (
+                                <span className="admin-cell__sub">No confirmation reference</span>
+                              )}
+                            </span>
+                          </td>
+                          <td data-label="Date">
+                            <AdminTimestamp value={payment.completedAt || payment.createdAt} />
+                          </td>
+                          <td data-label="Status">
+                            <StatusTag status={payment.status} domain="payment" />
+                          </td>
+                          <td data-label="Amount" className="table__num">
+                            <Money amount={payment.amount} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  page={pagination.page}
+                  pages={pagination.pages}
+                  total={pagination.total}
+                  label="payments"
+                  onPageChange={setPage}
+                />
+              </div>
+            )}
+          </LoadState>
+        </div>
+      </section>
+      </AdminBusinessAnalytics>
     </>
   );
 }

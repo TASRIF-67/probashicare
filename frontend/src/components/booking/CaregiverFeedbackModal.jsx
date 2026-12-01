@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "../Button.jsx";
-import {
-  FlagIcon,
-  MessageIcon,
-  ShieldCheckIcon,
-  StarIcon,
-} from "../Icons.jsx";
 import { Modal } from "../Modal.jsx";
+import { Textarea } from "../Textarea.jsx";
+import { CareNote } from "../ui/CareNote.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
+import { ConfirmDialog } from "../ui/ConfirmDialog.jsx";
+import { StatusTag } from "../ui/StatusTag.jsx";
+import { VisitTime } from "../ui/VisitTime.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
-import { normalizeApiError } from "../../services/api.js";
+import { formatViewerDate } from "../../lib/format.js";
 import { caregiverFeedbackService } from "../../services/caregiverFeedbackService.js";
+import { apiMessage } from "./apiMessage.js";
+import { RatingStars } from "./RatingStars.jsx";
+import { serviceLabel } from "./bookingFormat.js";
 
 const COMPLAINT_CATEGORIES = [
   {
@@ -41,31 +44,27 @@ const COMPLAINT_CATEGORIES = [
     label: "Other",
   },
 ];
-const STAR_VALUES = [1, 2, 3, 4, 5];
+const RATING_OPTIONS = [
+  { value: "1", label: "1 · Poor" },
+  { value: "2", label: "2 · Fair" },
+  { value: "3", label: "3 · Good" },
+  { value: "4", label: "4 · Very good" },
+  { value: "5", label: "5 · Excellent" },
+];
+const MODE_OPTIONS = [
+  { value: "review", label: "Review" },
+  { value: "complaint", label: "Private complaint" },
+];
+const MIN_COMPLAINT_LENGTH = 20;
 
 /**
- * Converts a stored hyphenated value into readable text.
- * @param {string} value - Stored category or status value.
- * @returns {string} Capitalized readable text.
+ * Returns the label of a stored complaint category.
+ * @param {string} value - Stored category value.
+ * @returns {string} Readable label.
  * @sideEffects None.
  */
-function humanize(value) {
-  const text = String(value || "").replaceAll("-", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * Returns an accessible label for one rating button.
- * @param {number} value - Star number from one to five.
- * @returns {string} Singular or plural star label.
- * @sideEffects None.
- */
-function getStarLabel(value) {
-  if (value === 1) {
-    return "1 star";
-  }
-
-  return value + " stars";
+function categoryLabel(value) {
+  return COMPLAINT_CATEGORIES.find((option) => option.value === value)?.label || serviceLabel(value);
 }
 
 /**
@@ -81,41 +80,52 @@ export function CaregiverFeedbackModal({
   onSaved,
 }) {
   const { showToast } = useToast();
+  const formId = useId();
   const [mode, setMode] = useState(initialMode);
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState("");
-  const [category, setCategory] = useState("care-quality");
+  const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmingReview, setIsConfirmingReview] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
     setRating(0);
     setFeedback("");
-    setCategory("care-quality");
+    setCategory("");
     setDescription("");
     setError("");
     setIsSubmitting(false);
+    setIsConfirmingReview(false);
   }, [booking?._id, initialMode]);
 
   if (!booking) {
     return null;
   }
 
+  const caregiverName = booking.caregiver?.name || "Caregiver";
   const hasReview = Boolean(booking.review);
   const hasComplaint = Boolean(booking.complaint);
-  let title = "Rate completed care";
+  const isReviewForm = mode === "review" && !hasReview;
+  const isComplaintForm = mode === "complaint" && !hasComplaint;
+  const trimmedDescription = description.trim();
+  const isDirty = !isSubmitting && (
+    (!hasReview && (rating > 0 || feedback.trim() !== ""))
+    || (!hasComplaint && (category !== "" || trimmedDescription !== ""))
+  );
+  let title = "Rate the care from " + caregiverName;
 
   if (mode === "complaint") {
-    title = hasComplaint ? "Complaint status" : "Report a private concern";
+    title = hasComplaint ? "Your complaint" : "Report a concern privately";
   } else if (hasReview) {
-    title = "Your caregiver feedback";
+    title = "Your review of " + caregiverName;
   }
 
   /**
-   * Selects a star rating.
-   * @param {number} value - Star value selected by the family.
+   * Selects a rating.
+   * @param {number} value - Rating from 1 to 5 chosen by the family.
    * @returns {void}
    * @sideEffects Updates local form state and clears feedback errors.
    */
@@ -125,36 +135,43 @@ export function CaregiverFeedbackModal({
   }
 
   /**
-   * Opens the rating section in the same dialog.
+   * Switches between the review and the private complaint in the same dialog;
+   * what was typed in either is kept.
+   * @param {"review"|"complaint"} value - Section to show.
    * @returns {void}
    * @sideEffects Changes local dialog mode.
    */
-  function showReviewForm() {
-    setMode("review");
+  function showMode(value) {
+    setMode(value);
     setError("");
   }
 
   /**
-   * Opens the private complaint section in the same dialog.
+   * Checks the rating, then asks for confirmation: a review cannot be changed.
+   * @param {import("react").FormEvent<HTMLFormElement>} event - Review form submission.
    * @returns {void}
-   * @sideEffects Changes local dialog mode.
+   * @sideEffects Prevents navigation; opens the confirmation or shows the error.
    */
-  function showComplaintForm() {
-    setMode("complaint");
+  function requestReview(event) {
+    event.preventDefault();
+
+    if (rating < 1 || rating > 5) {
+      setError("Choose a rating from 1 to 5.");
+      return;
+    }
+
     setError("");
+    setIsConfirmingReview(true);
   }
 
   /**
    * Submits a verified review for the selected completed booking.
-   * @param {import("react").FormEvent<HTMLFormElement>} event - Review form submission.
    * @returns {Promise<void>}
-   * @sideEffects Prevents navigation, calls the API, refreshes parent data, and shows a toast.
+   * @sideEffects Calls the API, refreshes parent data, and shows a toast.
    */
-  async function submitReview(event) {
-    event.preventDefault();
-
+  async function submitReview() {
     if (rating < 1 || rating > 5) {
-      setError("Choose a rating from 1 to 5 stars.");
+      setError("Choose a rating from 1 to 5.");
       return;
     }
 
@@ -170,9 +187,11 @@ export function CaregiverFeedbackModal({
         },
       );
       showToast(result.message, "success");
+      setIsConfirmingReview(false);
       await onSaved(result);
     } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
+      setError(apiMessage(requestError));
+      setIsConfirmingReview(false);
       setIsSubmitting(false);
     }
   }
@@ -185,9 +204,13 @@ export function CaregiverFeedbackModal({
    */
   async function submitComplaint(event) {
     event.preventDefault();
-    const trimmedDescription = description.trim();
 
-    if (trimmedDescription.length < 20) {
+    if (!category) {
+      setError("Choose what the concern is about.");
+      return;
+    }
+
+    if (trimmedDescription.length < MIN_COMPLAINT_LENGTH) {
       setError("Explain the concern using at least 20 characters.");
       return;
     }
@@ -203,216 +226,211 @@ export function CaregiverFeedbackModal({
           description: trimmedDescription,
         },
       );
-      showToast(result.message, "success");
+      showToast(result.message + " You will be notified when an administrator responds.", "success");
       await onSaved(result);
     } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
+      setError(apiMessage(requestError));
       setIsSubmitting(false);
     }
   }
 
   let content;
+  let footer;
+  let complaintMissing = "";
+
+  if (isComplaintForm) {
+    if (!category) {
+      complaintMissing = "Choose what the concern is about.";
+    } else if (trimmedDescription.length < MIN_COMPLAINT_LENGTH) {
+      complaintMissing = trimmedDescription.length
+        ? `Add ${MIN_COMPLAINT_LENGTH - trimmedDescription.length} more characters so an administrator can look into it.`
+        : "Describe what happened, in at least 20 characters.";
+    }
+  }
 
   if (mode === "review" && hasReview) {
     content = (
       <div className="feedback-existing">
-        <div className="feedback-existing__rating" aria-label={getStarLabel(booking.review.rating)}>
-          {STAR_VALUES.map((starValue) => {
-            const className = starValue <= booking.review.rating
-              ? "feedback-star feedback-star--selected"
-              : "feedback-star";
-
-            return <StarIcon className={className} key={starValue} />;
-          })}
-        </div>
-        <strong>Thank you for sharing verified feedback.</strong>
-        <p>
-          {booking.review.feedback || "You submitted a rating without written feedback."}
-        </p>
-        <small>
-          The caregiver sees this anonymously. Administrators retain booking
-          attribution for moderation.
-        </small>
-      </div>
-    );
-  } else if (mode === "complaint" && hasComplaint) {
-    content = (
-      <div className="feedback-existing complaint-status-panel">
-        <span className={"status-badge status-badge--" + booking.complaint.status}>
-          {humanize(booking.complaint.status)}
-        </span>
-        <strong>{humanize(booking.complaint.category)}</strong>
-        <p>{booking.complaint.description}</p>
-        {booking.complaint.adminResponse && (
-          <div>
-            <small>Administrator response</small>
-            <p>{booking.complaint.adminResponse}</p>
+        <RatingStars value={booking.review.rating} className="feedback-existing__rating" />
+        {booking.review.feedback ? (
+          <CareNote text={booking.review.feedback} author="You" />
+        ) : (
+          <p className="feedback-note">You gave a rating without written words.</p>
+        )}
+        {booking.review.moderationStatus === "hidden" && (
+          <div className="alert alert--info">
+            An administrator has hidden this review, so the caregiver and other families do not see it.
           </div>
         )}
+        <p className="feedback-note">
+          The caregiver sees this without your name or your parent&apos;s name. Administrators can see
+          which booking it came from. A review cannot be changed or removed.
+        </p>
       </div>
     );
+    footer = <Button type="button" variant="secondary" onClick={onClose}>Close</Button>;
+  } else if (mode === "complaint" && hasComplaint) {
+    content = (
+      <div className="feedback-existing">
+        <div className="feedback-existing__status">
+          <StatusTag status={booking.complaint.status} domain="complaint" />
+          <span className="feedback-note">
+            {categoryLabel(booking.complaint.category)}
+            {booking.complaint.createdAt && " · sent " + formatViewerDate(booking.complaint.createdAt)}
+            {booking.complaint.resolvedAt && " · resolved " + formatViewerDate(booking.complaint.resolvedAt)}
+          </span>
+        </div>
+        <CareNote text={booking.complaint.description} author="You" />
+        {booking.complaint.adminResponse ? (
+          <div className="feedback-response">
+            <h3 className="feedback-response__title">Administrator&apos;s response</h3>
+            <p>{booking.complaint.adminResponse}</p>
+          </div>
+        ) : (
+          <p className="feedback-note">
+            No response yet. You will be notified when an administrator responds.
+          </p>
+        )}
+        <p className="feedback-note">
+          Complaints are private. Only administrators see them; they are never published as a review.
+        </p>
+      </div>
+    );
+    footer = <Button type="button" variant="secondary" onClick={onClose}>Close</Button>;
   } else if (mode === "complaint") {
     content = (
-      <form className="feedback-form" onSubmit={submitComplaint}>
-        <div className="feedback-privacy-note">
-          <ShieldCheckIcon />
-          <p>
-            Complaints are private. They are sent to administrators and are not
-            published as caregiver feedback.
-          </p>
+      <form id={formId} className="feedback-form" noValidate onSubmit={submitComplaint}>
+        <div className="alert alert--info">
+          Complaints are private. They are sent to administrators and are not published as caregiver
+          feedback.
         </div>
-        <label className="field">
-          <span>Concern category</span>
-          <select
-            className="input"
-            value={category}
-            disabled={isSubmitting}
-            onChange={(event) => {
-              setCategory(event.target.value);
-            }}
-          >
-            {COMPLAINT_CATEGORIES.map((option) => {
-              return (
-                <option value={option.value} key={option.value}>
-                  {option.label}
-                </option>
-              );
-            })}
-          </select>
-        </label>
-        <label className="field">
-          <span>What happened?</span>
-          <textarea
-            className="input textarea"
-            value={description}
-            minLength={20}
-            maxLength={2000}
-            rows={6}
-            disabled={isSubmitting}
-            placeholder="Give administrators enough detail to investigate the completed care."
-            onChange={(event) => {
-              setDescription(event.target.value);
-            }}
-          />
-          <small className="field__hint">{description.length}/2000 characters</small>
-        </label>
-        {error && <div className="alert alert--error">{error}</div>}
-        <div className="modal-actions">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" isLoading={isSubmitting}>
-            <FlagIcon size={16} />
-            Send privately
-          </Button>
-        </div>
+        <ChoiceChips
+          legend="What is the concern about?"
+          name={formId + "-category"}
+          value={category}
+          disabled={isSubmitting}
+          required
+          onChange={(value) => {
+            setCategory(value);
+            setError("");
+          }}
+          options={COMPLAINT_CATEGORIES}
+        />
+        <Textarea
+          label="What happened?"
+          value={description}
+          maxLength={2000}
+          rows={5}
+          disabled={isSubmitting}
+          hint={`Give enough detail for an administrator to look into it. At least 20 characters · ${description.length} of 2,000 used.`}
+          onChange={(event) => {
+            setDescription(event.target.value);
+            setError("");
+          }}
+        />
+        {error && <div className="alert alert--error" role="alert">{error}</div>}
       </form>
+    );
+    footer = (
+      <>
+        {complaintMissing && <p className="field__hint feedback-footer__hint">{complaintMissing}</p>}
+        <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
+          Not now
+        </Button>
+        <Button type="submit" form={formId} isLoading={isSubmitting} disabled={Boolean(complaintMissing)}>
+          Send complaint privately
+        </Button>
+      </>
     );
   } else {
     content = (
-      <form className="feedback-form" onSubmit={submitReview}>
-        <div className="feedback-rating-question">
-          <strong>How was the completed care?</strong>
-          <span>
-            Your name and the care recipient are hidden from the caregiver.
-          </span>
-        </div>
-        <div className="feedback-star-picker" role="group" aria-label="Caregiver rating">
-          {STAR_VALUES.map((value) => {
-            const className = value <= rating
-              ? "feedback-star-button feedback-star-button--selected"
-              : "feedback-star-button";
-
-            return (
-              <button
-                type="button"
-                className={className}
-                aria-label={getStarLabel(value)}
-                aria-pressed={rating === value}
-                disabled={isSubmitting}
-                key={value}
-                onClick={() => {
-                  chooseRating(value);
-                }}
-              >
-                <StarIcon />
-                <span>{value}</span>
-              </button>
-            );
-          })}
-        </div>
-        <label className="field">
-          <span>Written feedback <small>Optional</small></span>
-          <textarea
-            className="input textarea"
-            value={feedback}
-            maxLength={1500}
-            rows={5}
-            disabled={isSubmitting}
-            placeholder="Share what went well or what could be improved."
-            onChange={(event) => {
-              setFeedback(event.target.value);
-            }}
-          />
-          <small className="field__hint">{feedback.length}/1500 characters</small>
-        </label>
-        {error && <div className="alert alert--error">{error}</div>}
-        <div className="modal-actions">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Maybe later
-          </Button>
-          <Button type="submit" isLoading={isSubmitting}>
-            <MessageIcon size={16} />
-            Submit feedback
-          </Button>
-        </div>
+      <form id={formId} className="feedback-form" noValidate onSubmit={requestReview}>
+        <ChoiceChips
+          legend="How was the care? Rate it from 1 to 5"
+          name={formId + "-rating"}
+          value={rating ? String(rating) : ""}
+          disabled={isSubmitting}
+          required
+          error={error || undefined}
+          onChange={(value) => chooseRating(Number(value))}
+          options={RATING_OPTIONS}
+        />
+        <Textarea
+          label="Add a few words (optional)"
+          value={feedback}
+          maxLength={1500}
+          rows={4}
+          disabled={isSubmitting}
+          hint={`What went well, or what could be better. ${feedback.length} of 1,500 used.`}
+          onChange={(event) => {
+            setFeedback(event.target.value);
+          }}
+        />
+        <p className="feedback-note">
+          The caregiver sees your rating and words without your name or your parent&apos;s name.
+          Administrators can see which booking it came from. A review cannot be changed or removed after
+          you post it.
+        </p>
       </form>
+    );
+    footer = (
+      <>
+        {!rating && <p className="field__hint feedback-footer__hint">Choose a rating to post your review.</p>}
+        <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
+          Not now
+        </Button>
+        <Button type="submit" form={formId} isLoading={isSubmitting} disabled={!rating}>
+          {rating ? `Post review: ${rating} of 5` : "Post review"}
+        </Button>
+      </>
     );
   }
 
   return (
-    <Modal
-      isOpen={Boolean(booking)}
-      title={title}
-      className="caregiver-feedback-modal"
-      onClose={onClose}
-    >
-      <div className="feedback-booking-summary">
-        <span className="profile-avatar">
-          {(booking.caregiver?.name || "C")[0]}
-        </span>
-        <div>
-          <strong>{booking.caregiver?.name || "Caregiver"}</strong>
-          <span>
-            {humanize(booking.serviceType)}
-            {" · "}
-            {booking.elderlyProfile?.name || "Care recipient"}
-          </span>
-        </div>
-      </div>
+    <>
+      <Modal
+        isOpen={Boolean(booking)}
+        variant="sheet"
+        title={title}
+        dirty={isDirty}
+        footer={footer}
+        onClose={isSubmitting ? () => {} : onClose}
+      >
+        <p className="feedback-summary">
+          {serviceLabel(booking.serviceType)} for {booking.elderlyProfile?.name || "your parent"}
+          {booking.completedAt && (
+            <>
+              {" · completed "}
+              <VisitTime value={booking.completedAt} part="date" />
+            </>
+          )}
+        </p>
 
-      <nav className="feedback-mode-tabs" aria-label="Feedback options">
-        <button
-          type="button"
-          className={mode === "review" ? "is-active" : ""}
-          aria-pressed={mode === "review"}
-          onClick={showReviewForm}
-        >
-          <StarIcon size={16} />
-          Rating and feedback
-        </button>
-        <button
-          type="button"
-          className={mode === "complaint" ? "is-active" : ""}
-          aria-pressed={mode === "complaint"}
-          onClick={showComplaintForm}
-        >
-          <FlagIcon size={16} />
-          Private complaint
-        </button>
-      </nav>
+        <ChoiceChips
+          legend="Review or private complaint"
+          hideLegend
+          variant="segmented"
+          name={formId + "-mode"}
+          className="feedback-mode"
+          value={mode}
+          disabled={isSubmitting}
+          onChange={showMode}
+          options={MODE_OPTIONS}
+        />
 
-      {content}
-    </Modal>
+        {content}
+      </Modal>
+
+      <ConfirmDialog
+        open={isConfirmingReview && isReviewForm}
+        title="Post this review?"
+        body={`${rating} of 5 for ${caregiverName}${feedback.trim() ? ", with your words" : ""}. It is shown to the caregiver without your name, and it cannot be changed or removed afterwards.`}
+        confirmLabel="Post review"
+        cancelLabel="Keep editing"
+        busy={isSubmitting}
+        onConfirm={submitReview}
+        onCancel={() => setIsConfirmingReview(false)}
+      />
+    </>
   );
 }

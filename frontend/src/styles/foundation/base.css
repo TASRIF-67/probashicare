@@ -1,0 +1,210 @@
+/*
+ * Base — page defaults and sensible styles for bare elements, so markup that has
+ * not been migrated to a primitive still looks orderly. Element selectors only.
+ */
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-family: var(--font-ui);
+    line-height: var(--leading-body);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    overflow-wrap: break-word;
+  }
+
+  /* Admin density: 14 px body. Controls shrink through --control-height. */
+  [data-density="compact"] {
+    font-size: var(--text-14);
+  }
+
+  /*
+   * Headings: the same family as the text, normal size, bold (700). The page
+   * title is 24 px; a panel title is 16 px.
+   */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: var(--weight-display);
+    line-height: var(--leading-display);
+    letter-spacing: 0;
+    text-wrap: balance;
+    color: var(--color-text);
+  }
+
+  h1 {
+    font-size: var(--text-24);
+  }
+
+  h2 {
+    font-size: var(--text-18);
+  }
+
+  h3 {
+    font-size: var(--text-16);
+  }
+
+  h4, h5, h6 {
+    font-size: var(--text-15);
+  }
+
+  /* A heading in Bengali needs room for its conjuncts. */
+  :where(h1, h2, h3, h4, h5, h6):lang(bn) {
+    line-height: 1.4;
+  }
+
+  p + p {
+    margin-top: var(--space-3);
+  }
+
+  strong, b {
+    font-weight: var(--weight-bold);
+  }
+
+  small {
+    font-size: var(--text-13);
+  }
+
+  /* Links are teal and underlined. */
+  a {
+    color: var(--color-action);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    color: var(--color-action-pressed);
+  }
+
+  /* <mark> renders as plain text (the browser default is a yellow fill). */
+  mark {
+    background: none;
+    color: inherit;
+  }
+
+  ul, ol {
+    margin: 0;
+    padding-inline-start: var(--space-5);
+  }
+
+  li + li {
+    margin-top: var(--space-1);
+  }
+
+  dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+  }
+
+  hr {
+    height: 0;
+    margin: var(--space-4) 0;
+    border: 0;
+    border-top: var(--rule-hair);
+  }
+
+  code, kbd, samp, pre {
+    font-family: var(--font-mono);
+  }
+
+  /* A bare table is readable; .table adds the full treatment. */
+  table {
+    width: 100%;
+  }
+
+  th {
+    text-align: start;
+    font-weight: var(--weight-bold);
+  }
+
+  th, td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: var(--rule-hair);
+    vertical-align: top;
+  }
+
+  legend {
+    margin-bottom: var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+
+  details {
+    border-top: var(--rule-hair);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--control-height);
+    font-weight: var(--weight-bold);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "";
+    flex: none;
+    width: var(--space-5);
+    height: var(--space-5);
+    background: var(--icon-chevron-down) center / contain no-repeat;
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+
+  details[open] > summary::after {
+    transform: rotate(180deg);
+  }
+
+  /* Native checkbox and radio keep their semantics and take the action colour. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    flex: none;
+    width: var(--space-5);
+    height: var(--space-5);
+    margin: 0;
+    accent-color: var(--color-action);
+  }
+
+  input[type="range"],
+  progress {
+    accent-color: var(--color-action);
+  }
+
+  ::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: var(--color-action-soft);
+    color: var(--color-text);
+  }
+
+  /* One focus treatment for everything focusable. */
+  :focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  /* <main tabindex="-1"> and dialog containers receive programmatic focus only. */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+}

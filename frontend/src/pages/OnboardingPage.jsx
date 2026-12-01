@@ -1,30 +1,21 @@
-import { Link } from "react-router-dom";
-import { AppHeader } from "../components/AppHeader.jsx";
-import { Card } from "../components/Card.jsx";
+import { CreateProfileScreen } from "../components/elderly/CreateProfileScreen.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { ArrowRightIcon, UserPlusIcon } from "../components/Icons.jsx";
 
 /**
- * Presents the handoff into the upcoming Elderly Health Profile module.
+ * A new family's first screen: add the parent they care for, then Today.
+ * There is no interstitial; the welcome is the heading of the form itself.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Family onboarding prompt.
- * @sideEffects Navigates to elderly profile creation when selected.
+ * @returns {import("react").ReactElement} The one-screen create form with a welcome heading.
+ * @sideEffects See `CreateProfileScreen`.
  */
 export function OnboardingPage() {
   const { user } = useAuth();
+  const firstName = String(user?.name || "").trim().split(/\s+/)[0];
+
   return (
-    <main>
-      <AppHeader />
-      <div className="onboarding">
-        <span className="eyebrow">Welcome, {user.name}</span>
-        <h1>Who will you be caring for?</h1>
-        <p>Start by creating an elderly profile. You will be able to add more family members later.</p>
-        <Card className="onboarding-card">
-          <div className="profile-placeholder"><UserPlusIcon size={25} /></div>
-          <div><h2>Create an elderly profile</h2><p>Add essential details, health context, and care preferences in the next step.</p></div>
-          <Link className="button button--primary" to="/elderly-profiles/new">Get started <ArrowRightIcon size={18} /></Link>
-        </Card>
-      </div>
-    </main>
+    <CreateProfileScreen
+      title="Who are you caring for?"
+      meta={`${firstName ? `Welcome, ${firstName}. ` : ""}Add your parent's basic details to begin. Medicines, health conditions and emergency contacts can be added later from their profile.`}
+    />
   );
 }

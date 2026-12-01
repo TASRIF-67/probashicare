@@ -5,7 +5,8 @@ import { FamilyBookingReservation } from "../models/FamilyBookingReservation.js"
 import { syncCareAssignmentFromBooking } from "../services/careAssignmentService.js";
 import { createNotification } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
-import { buildReservationDocuments, dateKey, parseTimeSlot } from "../utils/bookingSchedule.js";
+import { buildReservationDocuments, hasOccurrenceEnded } from "../utils/bookingSchedule.js";
+import { careStartOfToday } from "../utils/careTime.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
 import { CaregiverComplaint } from "../models/CaregiverComplaint.js";
 import { env } from "../config/env.js";
@@ -302,7 +303,7 @@ export async function listMyBookings(request, response) {
 export async function cancelMyBooking(request, response) {
   if (!mongoose.isValidObjectId(request.params.bookingId)) throw new ApiError(404, "Booking not found.");
   const now = new Date();
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const today = careStartOfToday(now);
   const session = await mongoose.startSession();
   let booking;
   await session.withTransaction(async () => {
@@ -357,11 +358,7 @@ export async function updateCaregiverBookingStatus(request, response) {
   if (status === "completed" && !env.allowEarlyBookingCompletion) {
     const finalOccurrence = existing.occurrences?.at(-1);
     if (!finalOccurrence) throw new ApiError(409, "This legacy booking must be migrated before completion.");
-    const now = new Date();
-    const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const endMinutes = parseTimeSlot(finalOccurrence.timeSlot).end;
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-    if (dateKey(finalOccurrence.date) > localToday || (dateKey(finalOccurrence.date) === localToday && currentMinutes < endMinutes)) throw new ApiError(409, "A booking can be completed only after its final visit ends.");
+    if (!hasOccurrenceEnded(finalOccurrence)) throw new ApiError(409, "A booking can be completed only after its final visit ends.");
   }
   const session = await mongoose.startSession();
   let booking;

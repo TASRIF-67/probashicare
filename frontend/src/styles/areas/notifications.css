@@ -1,0 +1,163 @@
+/*
+ * Area stylesheet: notifications
+ * Owned by the notifications area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ *   .notif-filter            All / Unread chips under the page header
+ *   .notif-list              the page's list: one grey panel per day, then pagination
+ *   .notif-day               one day (the shared `panel`) and its hairline rows
+ *   .notif-item              one notification: a tinted icon square for its kind,
+ *                            the link (which covers the whole row), and the
+ *                            per-row actions above it on the right
+ *   State: [data-unread="true"] on the row, shown by the shared teal `unread`
+ *   dot, a bolder title and hidden "Unread" text.
+ */
+@layer areas {
+  .notif-filter {
+    margin-bottom: var(--space-5);
+  }
+
+  .notif-list {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+    max-width: 52rem;
+  }
+
+  .notif-day {
+    min-width: 0;
+  }
+
+  .notif-day__items {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .notif-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .notif-item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .notif-item:last-child {
+    padding-bottom: 0;
+  }
+
+  /* Read items keep their icon, in neutral grey; unread ones keep the teal tint. */
+  .notif-item__icon {
+    --tile-bg: var(--color-neutral-soft);
+    --tile-fg: var(--color-text-muted);
+  }
+
+  .notif-item[data-unread="true"] .notif-item__icon {
+    --tile-bg: var(--color-action-soft);
+    --tile-fg: var(--color-accent);
+  }
+
+  .notif-item__link {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* The link's hit area is the whole row; the actions come later in the DOM and
+     are positioned, so they stay above it without a z-index. */
+  .notif-item__link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .notif-item__link:focus-visible {
+    outline: none;
+  }
+
+  .notif-item__link:focus-visible::after {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .notif-item__title {
+    color: var(--color-text);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .notif-item[data-unread="true"] .notif-item__title {
+    font-weight: var(--weight-bold);
+  }
+
+  .notif-item__dot {
+    margin-inline-end: var(--space-2);
+    vertical-align: 0.08em;
+  }
+
+  @media (hover: hover) {
+    .notif-item__link:hover .notif-item__title {
+      color: var(--color-action);
+    }
+  }
+
+  .notif-item__message {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .notif-item__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    line-height: var(--leading-body);
+  }
+
+  /* The separator trails its item, so a wrapped line never starts with a dot. */
+  .notif-item__meta > *:not(:last-child)::after {
+    content: "·";
+    margin-inline-start: var(--space-2);
+  }
+
+  .notif-item__actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  /* Phones: the actions sit under the text, so the text keeps the full width. */
+  @media (max-width: 599.98px) {
+    .notif-item__actions {
+      grid-column: 2 / -1;
+      justify-content: flex-start;
+      margin-top: var(--space-1);
+    }
+  }
+
+  /* Row actions are secondary to the row itself: same control, quieter type. */
+  .notif-item__quiet {
+    font-size: var(--text-14);
+  }
+}

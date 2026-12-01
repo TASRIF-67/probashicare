@@ -1,0 +1,1008 @@
+/*
+ * Signed-in application shell (family, caregiver, admin) and the bare layout.
+ * Owner: shell. Emitted by src/layouts/* and src/components/shell/*.
+ * Look: the owner's chosen style (CHOSEN-STYLE.md) — a white page, a light grey
+ * sidebar, teal as the one brand hue (the current item sits on the teal tint),
+ * rounded shapes, pill counts, soft shadows on overlays only.
+ *
+ *   .shell[data-role][data-density][data-width][data-tabbar]
+ *     .shell-skip                       skip link → #main
+ *     .shell-sidebar                    ≥ 900 px: grey, 240 px, icon + label links
+ *     .shell-topbar                     < 900 px: white, wordmark · switcher · bell
+ *     .shell-subnav                     < 900 px, sub-tabs of the current bottom tab
+ *     main.shell-main#main > .shell-page
+ *     .shell-tabbar                     < 900 px, fixed, white, icon + label tabs
+ *
+ * Which of sidebar / top bar / tab bar is shown is decided here, by width only.
+ * State comes from ARIA attributes ([aria-current], [aria-expanded], [aria-checked]).
+ *
+ * Page-level helpers for area owners (use as classes on your own elements):
+ *   .shell-columns > .shell-columns-main + .shell-columns-rail   wide panel + narrower panel, side by side from 1200 px
+ *   .shell-reading                                               640 px measure (letters, forms)
+ *   .shell-actionbar                                             sticky bottom action row that clears the tab bar
+ * and two custom properties available anywhere inside .shell:
+ *   --shell-bottom-offset   height covered by the fixed tab bar (0 when hidden or on desktop)
+ *   --shell-bottom-inset    device safe area to pad when the tab bar is hidden
+ */
+@layer layout {
+  /* ── Frame ─────────────────────────────────────────────────────────────── */
+
+  /* On :root because the More sheet renders in a portal outside .shell. */
+  :root {
+    /* A size the scale has no step for, derived from the steps on either side. */
+    --shell-text-13: calc((var(--text-12) + var(--text-14)) / 2);
+    /* "About 240 px" (248): room for an icon, the longest label ("Caregiver
+       applications") and its count on one line, whatever the token says. */
+    --shell-sidebar-width: max(var(--width-sidebar), calc(var(--space-16) * 3 + var(--space-12) + var(--space-2)));
+    /* A comfortable 44 px navigation row; 40 px at compact density. */
+    --shell-nav-height: calc(var(--target-compact) + var(--space-1));
+    --shell-hairline: 1px solid var(--color-border);
+  }
+
+  [data-density="compact"] {
+    --shell-nav-height: var(--target-compact);
+  }
+
+  .shell {
+    --shell-bottom-offset: calc(var(--height-tabbar) + env(safe-area-inset-bottom, 0px));
+    --shell-bottom-inset: 0px;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "topbar"
+      "subnav"
+      "main";
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-text);
+  }
+
+  .shell[data-tabbar="off"] {
+    --shell-bottom-offset: 0px;
+    --shell-bottom-inset: env(safe-area-inset-bottom, 0px);
+  }
+
+  .shell-main {
+    grid-area: main;
+    min-width: 0;
+    padding:
+      var(--space-4)
+      var(--page-gutter)
+      calc(var(--space-10) + var(--shell-bottom-offset, 0px) + var(--shell-bottom-inset, 0px));
+  }
+
+  .shell-page {
+    width: 100%;
+    max-width: var(--width-page);
+    margin-inline: auto;
+  }
+
+  .shell[data-width="full"] .shell-page {
+    max-width: none;
+  }
+
+  .shell-sidebar {
+    display: none;
+  }
+
+  @media (min-width: 900px) {
+    .shell,
+    .shell[data-tabbar="off"] {
+      --shell-bottom-offset: 0px;
+      --shell-bottom-inset: 0px;
+
+      grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: "sidebar main";
+    }
+
+    .shell-main {
+      padding: var(--space-6) var(--space-8) var(--space-12);
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .shell-main {
+      padding-inline: var(--space-10);
+    }
+  }
+
+  /* ── Skip link ─────────────────────────────────────────────────────────── */
+
+  .shell-skip {
+    position: fixed;
+    top: var(--space-2);
+    inset-inline-start: var(--space-2);
+    z-index: var(--z-skip);
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-full);
+    background: var(--color-action);
+    color: var(--color-text-on-action);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    transform: translateY(calc(-100% - var(--space-4)));
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .shell-skip:focus {
+    transform: none;
+  }
+
+  /* ── Wordmark and role label ───────────────────────────────────────────── */
+
+  .shell-brand {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  /* The role is named in words; no role recolours the interface. */
+  .shell-role {
+    color: var(--color-text-muted);
+    font-size: var(--shell-text-13);
+    line-height: var(--leading-tight);
+    white-space: nowrap;
+  }
+
+  /* ── Count: unread notifications, applications awaiting review ─────────── */
+
+  /* A teal pill with white numerals. */
+  .shell-count {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--space-5);
+    height: var(--space-5);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-action);
+    color: var(--color-text-on-action);
+    font-size: var(--text-12);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  /* ── Sidebar (≥ 900 px): light grey, hairline on the right ─────────────── */
+
+  @media (min-width: 900px) {
+    .shell-sidebar {
+      grid-area: sidebar;
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-self: start;
+      min-width: 0;
+      height: 100vh;
+      height: 100dvh;
+      padding-top: var(--space-5);
+      border-inline-end: var(--shell-hairline);
+      background: var(--color-sunken);
+    }
+  }
+
+  .sidebar-header {
+    flex: none;
+    padding: 0 var(--space-6) var(--space-4);
+  }
+
+  /* Wordmark on one line, the role under it. */
+  .sidebar-header .shell-brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .sidebar-switcher {
+    flex: none;
+    padding: 0 var(--space-3) var(--space-4);
+  }
+
+  .sidebar-nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 var(--space-3) var(--space-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sidebar-group + .sidebar-group {
+    margin-top: var(--space-3);
+  }
+
+  .sidebar-group-label {
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    color: var(--color-text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--shell-text-13);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
+  }
+
+  .sidebar-list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sidebar-list > li {
+    margin: 0;
+  }
+
+  /* Icon + label. */
+  .sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--shell-nav-height);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    text-decoration: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  /* Compact density (admin): tighter gutters so "Caregiver applications" and its
+     count stay on one line. */
+  .shell[data-density="compact"] .sidebar-nav {
+    padding-inline: var(--space-2);
+  }
+
+  .shell[data-density="compact"] .sidebar-link {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .shell[data-density="compact"] .sidebar-group-label {
+    padding-inline: var(--space-2);
+  }
+
+  /* Hover: a slightly darker grey than the sidebar's own. */
+  .sidebar-link:hover {
+    background: var(--color-neutral-soft);
+    color: var(--color-text);
+  }
+
+  /* The current page: the teal tint, with the label and icon in teal. */
+  .sidebar-link[aria-current="page"] {
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-weight: var(--weight-strong);
+  }
+
+  .sidebar-link-icon {
+    flex: none;
+  }
+
+  .sidebar-link-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sidebar-footer {
+    display: grid;
+    flex: none;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-4);
+  }
+
+  .sidebar-account {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding-inline-start: var(--space-3);
+  }
+
+  .sidebar-account-identity {
+    display: grid;
+    flex: 1;
+    align-content: center;
+    min-width: 0;
+    min-height: var(--shell-nav-height);
+    color: var(--color-text);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    text-decoration: none;
+  }
+
+  a.sidebar-account-identity:hover {
+    color: var(--color-text);
+  }
+
+  a.sidebar-account-identity:hover .sidebar-account-name {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .sidebar-account-name,
+  .sidebar-account-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-account-name {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+  }
+
+  .sidebar-account-identity[aria-current="page"] .sidebar-account-name {
+    color: var(--color-text-on-soft);
+  }
+
+  .sidebar-account-detail {
+    color: var(--color-text-muted);
+    font-size: var(--shell-text-13);
+  }
+
+  /* Icon-only buttons that open a menu. */
+  .sidebar-account-toggle,
+  .shell-recipient-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--target-compact);
+    height: var(--target-compact);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .sidebar-account-toggle:hover,
+  .sidebar-account-toggle[aria-expanded="true"],
+  .shell-recipient-toggle:hover,
+  .shell-recipient-toggle[aria-expanded="true"] {
+    background: var(--color-neutral-soft);
+    color: var(--color-text);
+  }
+
+  /* ── Parent switcher ───────────────────────────────────────────────────── */
+
+  .shell-recipient {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .shell-recipient-name {
+    display: grid;
+    flex: 0 1 auto;
+    align-content: center;
+    min-width: 0;
+    min-height: var(--target-compact);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .shell-recipient-name:hover {
+    color: var(--color-text);
+  }
+
+  .shell-recipient-name:hover .shell-recipient-text {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .shell-recipient-caption {
+    color: var(--color-text-muted);
+    font-size: var(--text-12);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+  }
+
+  /* A parent's name may be Bangla: generous line-height, never clipped vertically. */
+  .shell-recipient-text {
+    overflow: hidden;
+    font-size: var(--text-body);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* In the sidebar: one white rounded control on the grey ground — name | chevron. */
+  .sidebar-switcher .shell-recipient {
+    justify-content: space-between;
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border: var(--shell-hairline);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .sidebar-switcher .shell-recipient-name {
+    flex: 1;
+  }
+
+  /* In the top bar: the name alone, then the chevron. */
+  .topbar-actions .shell-recipient-caption {
+    display: none;
+  }
+
+  .topbar-actions .shell-recipient-name {
+    min-height: var(--target-min);
+  }
+
+  .topbar-actions .shell-recipient-text {
+    font-weight: var(--weight-strong);
+  }
+
+  .topbar-actions .shell-recipient-toggle {
+    height: var(--target-min);
+  }
+
+  /* ── Menu (parent switcher, account): white, rounded, a soft shadow ────── */
+
+  .shell-menu {
+    display: contents;
+  }
+
+  .shell-menu-panel {
+    position: absolute;
+    z-index: var(--z-overlay);
+    display: grid;
+    gap: var(--space-1);
+    width: max-content;
+    min-width: min(100%, calc(var(--space-16) * 3));
+    max-width: min(calc(var(--space-16) * 5), calc(100vw - 2 * var(--page-gutter)));
+    padding: var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+    animation: pc-fade-in var(--duration-fast) var(--ease-standard);
+  }
+
+  .shell-menu-panel[data-placement="below-start"] {
+    top: calc(100% + var(--space-2));
+    inset-inline-start: 0;
+    min-width: 100%;
+  }
+
+  .shell-menu-panel[data-placement="below-end"] {
+    top: calc(100% + var(--space-2));
+    inset-inline-end: 0;
+  }
+
+  .shell-menu-panel[data-placement="above-end"] {
+    bottom: calc(100% + var(--space-2));
+    inset-inline-end: 0;
+    min-width: 100%;
+  }
+
+  .topbar-actions .shell-menu-panel {
+    min-width: calc(var(--space-16) * 4);
+  }
+
+  /* In the sidebar a menu spans the row it opens from. */
+  .shell-sidebar .shell-menu-panel {
+    inset-inline: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .shell-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: var(--shell-nav-height);
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    text-align: start;
+    text-decoration: none;
+  }
+
+  .shell-menu-item:hover,
+  .shell-menu-item:focus-visible {
+    background: var(--color-sunken);
+    color: var(--color-text);
+  }
+
+  .shell-menu-item[aria-checked="true"] {
+    color: var(--color-text-on-soft);
+    font-weight: var(--weight-strong);
+  }
+
+  .shell-menu-item-text {
+    display: grid;
+    min-width: 0;
+  }
+
+  .shell-menu-item-detail {
+    color: var(--color-text-muted);
+    font-size: var(--shell-text-13);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+  }
+
+  .shell-menu-item-detail::first-letter {
+    text-transform: uppercase;
+  }
+
+  /* ── Top bar (< 900 px): white, hairline below ─────────────────────────── */
+
+  .shell-topbar {
+    grid-area: topbar;
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: calc(var(--target-min) + var(--space-2));
+    padding:
+      env(safe-area-inset-top, 0px)
+      max(var(--space-1), env(safe-area-inset-right, 0px))
+      0
+      max(var(--page-gutter), env(safe-area-inset-left, 0px));
+    border-bottom: var(--shell-hairline);
+    background: var(--color-canvas);
+  }
+
+  /* The wordmark link is a full-height touch target in the top bar. */
+  .shell-topbar .shell-brand-logo {
+    height: var(--target-min);
+  }
+
+  .topbar-actions {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  /* An icon-only button; the unread count rides on it as a teal pill. */
+  .topbar-bell {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--target-min);
+    height: var(--target-min);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .topbar-bell:hover {
+    color: var(--color-text);
+  }
+
+  .topbar-bell[aria-current="page"] {
+    color: var(--color-action);
+  }
+
+  .topbar-bell-count {
+    position: absolute;
+    top: var(--space-1);
+    inset-inline-end: 0;
+  }
+
+  /* ── Sub-tabs of the current bottom tab (< 900 px) ─────────────────────── */
+
+  /* Visits: Schedule / Caregivers / Care tasks. Health: Reports / Doctor visits.
+     The row itself is the shared .tabs primitive (text; the current one teal with
+     a 2 px teal underline); this only places it. */
+  .shell-subnav {
+    grid-area: subnav;
+    min-width: 0;
+    padding-inline: var(--page-gutter);
+  }
+
+  /* ── Bottom tabs (< 900 px): white, hairline above, icon + label ───────── */
+
+  .shell-tabbar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--z-tabbar);
+    padding:
+      0
+      env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+    border-top: var(--shell-hairline);
+    background: var(--color-canvas);
+  }
+
+  .tabbar-list {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    max-width: var(--width-reading);
+    height: var(--height-tabbar);
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tabbar-item {
+    min-width: 0;
+    margin: 0;
+  }
+
+  /* Inactive tabs are muted. */
+  .tabbar-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: var(--text-12);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (hover: hover) {
+    .tabbar-tab:hover {
+      color: var(--color-text);
+    }
+  }
+
+  .tabbar-tab:focus-visible {
+    outline-offset: calc(-1 * var(--space-1));
+  }
+
+  .tabbar-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .tabbar-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The current tab: teal and bold. No bar, block or fill. */
+  .tabbar-tab[aria-current],
+  .tabbar-tab[aria-expanded="true"] {
+    color: var(--color-action);
+    font-weight: var(--weight-bold);
+  }
+
+  /* A count rides on the icon's corner. */
+  .tabbar-count {
+    position: absolute;
+    top: calc(-1 * var(--space-2));
+    inset-inline-start: calc(100% - var(--space-2));
+  }
+
+  /* ── More sheet content: icon + label rows ─────────────────────────────── */
+
+  .shell-more {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .shell-more-list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .shell-more-list > li {
+    margin: 0;
+  }
+
+  .shell-more > .shell-more-list {
+    padding-top: var(--space-2);
+    border-top: var(--shell-hairline);
+  }
+
+  .shell-more-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: var(--target-min);
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    text-align: start;
+    text-decoration: none;
+  }
+
+  .shell-more-item:hover {
+    color: var(--color-text);
+  }
+
+  /* Touch screens keep :hover on the last element tapped; only pointers get the ground. */
+  @media (hover: hover) {
+    .shell-more-item:hover {
+      background: var(--color-sunken);
+    }
+  }
+
+  .shell-more-icon {
+    flex: none;
+  }
+
+  /* The current destination, as in the sidebar: the teal tint. */
+  .shell-more-item[aria-current="page"] {
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-weight: var(--weight-strong);
+  }
+
+  .shell-more-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .shell-more-value {
+    flex: none;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
+  .shell-more-identity {
+    display: grid;
+    margin: 0;
+    padding: var(--space-3) var(--space-3) 0;
+    border-top: var(--shell-hairline);
+    color: var(--color-text-muted);
+    font-size: var(--shell-text-13);
+    line-height: var(--leading-body);
+  }
+
+  .shell-more-identity-name {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Bare layout (onboarding, caregiver application, access unavailable) ── */
+
+  .shell-bare {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-text);
+  }
+
+  /* Wordmark, role and sign out on white, over a hairline. */
+  .shell-bare-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: var(--space-16);
+    /* Lines up with the centred page column below it on wide screens. */
+    padding:
+      env(safe-area-inset-top, 0px)
+      max(var(--page-gutter), env(safe-area-inset-right, 0px), calc((100% - var(--width-page)) / 2))
+      0
+      max(var(--page-gutter), env(safe-area-inset-left, 0px), calc((100% - var(--width-page)) / 2));
+    border-bottom: var(--shell-hairline);
+  }
+
+  .shell-bare-main {
+    grid-area: auto;
+    padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* ── Session status (restoring, waking, unreachable) ───────────────────── */
+
+  /* One calm grey rounded panel in the middle of a white page. */
+  .shell-status {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: var(--space-6) var(--page-gutter);
+    background: var(--color-canvas);
+    color: var(--color-text);
+  }
+
+  .shell-status-panel {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: calc(var(--space-16) * 7);
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    background: var(--color-sunken);
+  }
+
+  /* A page that could not be shown and has no layout around it. */
+  .shell-status-boundary {
+    width: 100%;
+    max-width: calc(var(--space-16) * 7);
+  }
+
+  .shell-status-body {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .shell-status-title {
+    margin: 0;
+    font-size: var(--text-20);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .shell-status-text {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .shell-status-progress {
+    display: block;
+    width: var(--space-16);
+    height: var(--space-1);
+    margin-top: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    animation: pc-pulse 1.6s ease-in-out infinite;
+  }
+
+  @media (min-width: 600px) {
+    .shell-status-panel {
+      padding: var(--space-8);
+    }
+
+    .shell-status-title {
+      font-size: var(--text-24);
+    }
+  }
+
+  /* ── Page-code loading placeholders ────────────────────────────────────── */
+
+  .shell-fallback {
+    display: grid;
+    gap: var(--space-4);
+    max-width: var(--width-main);
+  }
+
+  .shell-fallback-title {
+    --skeleton-width: 40%;
+    --skeleton-height: var(--space-8);
+  }
+
+  .shell-fallback-line {
+    --skeleton-width: 70%;
+  }
+
+  .shell-fallback-block {
+    --skeleton-height: calc(var(--space-16) * 3);
+  }
+
+  .shell-route-fallback {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+  }
+
+  /* ── Width switch: from 900 px the sidebar replaces top bar and tabs ──── */
+
+  @media (min-width: 900px) {
+    .shell-topbar,
+    .shell-subnav,
+    .shell-tabbar {
+      display: none;
+    }
+  }
+
+  /* ── Page-level layout helpers for area owners ─────────────────────────── */
+
+  /* Two panels side by side from 1200 px — a wide one (e.g. Latest report) and a
+     narrower one (e.g. Needs you), 3 : 2 as in the reference; below that the
+     second stacks under the first in DOM order. */
+  .shell-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel, var(--space-4));
+    align-items: start;
+  }
+
+  .shell-columns-main,
+  .shell-columns-rail {
+    min-width: 0;
+  }
+
+  @media (min-width: 1200px) {
+    .shell-columns {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+
+  /* Reading measure for the report letter and for forms. */
+  .shell-reading {
+    width: 100%;
+    max-width: var(--width-reading);
+  }
+
+  /* A sticky action row for one-screen forms: white, over a hairline. It rests on
+     the tab bar when the tab bar is shown and on the device safe area when hidden. */
+  .shell-actionbar {
+    position: sticky;
+    bottom: var(--shell-bottom-offset, 0px);
+    z-index: var(--z-sticky);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-3);
+    margin-inline: calc(-1 * var(--page-gutter));
+    padding:
+      var(--space-3)
+      var(--page-gutter)
+      calc(var(--space-3) + var(--shell-bottom-inset, 0px));
+    border-top: var(--shell-hairline);
+    background: var(--color-canvas);
+  }
+
+  @media (min-width: 900px) {
+    .shell-actionbar {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+  }
+}

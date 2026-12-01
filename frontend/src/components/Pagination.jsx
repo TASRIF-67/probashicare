@@ -29,6 +29,8 @@ function getVisiblePageNumbers(page, pages) {
 
 /**
  * Displays accessible previous/next navigation for a paginated record list.
+ * The current page is marked with aria-current="page" (no state class). On
+ * phones the page numbers give way to Previous / Next and the summary.
  * @param {{page: number, pages: number, total?: number, label?: string, onPageChange: (page: number) => void, disabled?: boolean}} props - Current pagination state and page-change handler.
  * @returns {import("react").ReactElement|null} Pagination controls or null for a single page.
  * @sideEffects Calls onPageChange when the user selects another page.
@@ -98,11 +100,7 @@ export function Pagination({
         {visiblePageNumbers.map((pageNumber) => (
           <button
             type="button"
-            className={
-              pageNumber === page
-                ? "record-pagination__page record-pagination__page--active"
-                : "record-pagination__page"
-            }
+            className="record-pagination__page"
             disabled={disabled}
             aria-current={pageNumber === page ? "page" : undefined}
             aria-label={`Open page ${pageNumber}`}

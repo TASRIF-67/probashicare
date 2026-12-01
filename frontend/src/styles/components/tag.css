@@ -1,0 +1,180 @@
+/*
+ * Inline data atoms.
+ *
+ * Status label — emitted by <StatusTag>. A soft tinted pill, 600, 13 px:
+ *   .tag--success    green tint   (done, confirmed, accepted, taken)
+ *   .tag--attention  amber tint   (waiting, needs a decision)
+ *   .tag--urgent     red tint     (urgent, failed, missed)
+ *   .tag--info       blue tint    (under way, scheduled)
+ *   .tag--neutral    grey tint    (nothing to do; cancelled, declined)
+ *   .tag--done       the same as .tag--success (kept as a name)
+ *   A small leading glyph is optional. Hooks: --tag-bg  --tag-fg
+ *
+ * Count — a small number beside a title or a navigation label:
+ *   <span class="count">3</span>                  teal pill, white numerals
+ *   <span class="count count--neutral">12</span>  grey pill
+ *   (.count--attention is kept as a name and renders as the teal count.)
+ * Unread — a small teal dot beside an unread item; always with words for
+ * assistive technology:
+ *   <span class="unread" aria-hidden="true"></span><span class="sr-only">Unread</span>
+ *
+ * .visit-time (from <VisitTime>) and .money (from <Money>) live here too.
+ *
+ * LEGACY (retire during area migration): .status-badge*, replaced by <StatusTag>.
+ */
+@layer components {
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--tag-bg, var(--color-neutral-soft));
+    color: var(--tag-fg, var(--color-text-muted));
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    line-height: var(--space-6);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  .tag svg {
+    flex: none;
+    margin-inline-start: -2px;
+  }
+
+  .tag--neutral {
+    --tag-bg: var(--color-neutral-soft);
+    --tag-fg: var(--color-text-muted);
+  }
+
+  .tag--info {
+    --tag-bg: var(--color-info-soft);
+    --tag-fg: var(--color-info);
+  }
+
+  .tag--attention {
+    --tag-bg: var(--color-attention-soft);
+    --tag-fg: var(--color-attention);
+  }
+
+  .tag--urgent {
+    --tag-bg: var(--color-urgent-soft);
+    --tag-fg: var(--color-urgent);
+  }
+
+  .tag--success,
+  .tag--done {
+    --tag-bg: var(--color-success-soft);
+    --tag-fg: var(--color-success);
+  }
+
+  .count {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-width: var(--space-5);
+    height: var(--space-5);
+    padding: 0 6px;
+    border-radius: var(--radius-full);
+    background: var(--color-action);
+    color: var(--color-text-on-action);
+    font-family: var(--font-ui);
+    font-size: var(--text-12);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  .count--neutral {
+    background: var(--color-neutral-soft);
+    color: var(--color-text-muted);
+  }
+
+  .unread {
+    display: inline-block;
+    flex: none;
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+    vertical-align: middle;
+  }
+
+  /* Times and money never break mid-way. Their figures are tabular wherever
+     numbers line up (tables, row metas, figures, number cards set it) and
+     proportional in running text, where Manrope's tabular "1" would gap. */
+  .visit-time__part {
+    white-space: nowrap;
+  }
+
+  .visit-time__local {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  /* <VisitTime localBreak>: the viewer's own time on its own line. */
+  .visit-time__local--block {
+    display: block;
+  }
+
+  .money {
+    white-space: nowrap;
+  }
+
+  /* ---- Legacy shim: old badge markup stays legible until it is replaced. ---- */
+  .status-badge {
+    display: inline-block;
+    width: fit-content;
+    padding: 0 10px;
+    border-radius: var(--radius-full);
+    background: var(--color-neutral-soft);
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    line-height: var(--space-6);
+    white-space: nowrap;
+  }
+
+  .status-badge::first-letter {
+    text-transform: uppercase;
+  }
+
+  .status-badge--pending,
+  .status-badge--submitted,
+  .status-badge--open,
+  .status-badge--skipped,
+  .status-badge--expired {
+    background: var(--color-attention-soft);
+    color: var(--color-attention);
+  }
+
+  .status-badge--failed,
+  .status-badge--suspended {
+    background: var(--color-urgent-soft);
+    color: var(--color-urgent);
+  }
+
+  .status-badge--accepted,
+  .status-badge--confirmed,
+  .status-badge--approved,
+  .status-badge--completed,
+  .status-badge--delivered,
+  .status-badge--resolved,
+  .status-badge--published,
+  .status-badge--active,
+  .status-badge--success {
+    background: var(--color-success-soft);
+    color: var(--color-success);
+  }
+
+  .status-badge--scheduled,
+  .status-badge--trialing,
+  .status-badge--under-review {
+    background: var(--color-info-soft);
+    color: var(--color-info);
+  }
+}

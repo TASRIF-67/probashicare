@@ -1,501 +1,484 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
-import "../styles/home.css";
 import { PublicFooter } from "../components/public/PublicFooter.jsx";
 import { PublicHeader } from "../components/public/PublicHeader.jsx";
 import {
-  ActivityIcon,
-  ArrowRightIcon,
   BadgeCheckIcon,
-  BellIcon,
   CalendarIcon,
   CheckIcon,
-  ClipboardListIcon,
-  HeartPulseIcon,
+  ClockIcon,
+  FileTextIcon,
+  InfoIcon,
+  MoneyIcon,
+  SearchIcon,
   ShieldCheckIcon,
-  UsersIcon,
+  UploadIcon,
 } from "../components/Icons.jsx";
-import { createRevealMotion } from "../utils/motion.js";
+import { Money } from "../components/ui/Money.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useAsync } from "../hooks/useAsync.js";
+import { getHomePath } from "../hooks/useAuthRedirect.js";
+import { formatMoney, plural } from "../lib/format.js";
+import { subscriptionService } from "../services/subscriptionService.js";
+import {
+  AppPreview,
+  CaregiverCard,
+  DoctorVisitCard,
+  EssentialsCard,
+  LatestReportCard,
+  ProfileCard,
+  ReportPanel,
+  ReportSentCard,
+  TrendCard,
+  TwoClocksChip,
+  TwoPlaces,
+} from "./home/HomeVisuals.jsx";
+
+const HEADER_LINKS = [
+  { href: "#platform", label: "For families" },
+  { href: "#how-it-works", label: "Vetting" },
+  { href: "#plans", label: "Plans" },
+  { to: "/caregiver/signup", label: "For caregivers" },
+];
 
 /**
- * Displays one concise platform capability.
- * @param {object} props - Capability presentation values.
- * @param {import("react").ComponentType<object>} props.icon - Lucide icon component.
- * @param {string} props.title - Capability heading.
- * @param {string} props.description - Short capability explanation.
- * @param {number} [props.delay=0] - Small entrance delay in seconds.
- * @returns {import("react").ReactElement} One capability item.
+ * The plan catalogue as the server defines it (`backend/config/subscriptionPlans.js`).
+ * `GET /subscriptions/plans` needs a signed-in session, so a signed-out visitor is
+ * shown this copy; a signed-in visitor gets the live list from the API instead.
+ */
+const PUBLISHED_PLANS = [
+  { code: "day_pass", name: "Day Pass", durationType: "hours", durationValue: 24, price: 199 },
+  { code: "monthly", name: "Monthly", durationType: "months", durationValue: 1, price: 1499 },
+  { code: "yearly", name: "Yearly", durationType: "years", durationValue: 1, price: 14999 },
+];
+
+const DURATION_UNITS = { hours: "hour", months: "month", years: "year" };
+
+/** True statements about the product, nothing counted or claimed beyond it. */
+const FACTS = [
+  { icon: ShieldCheckIcon, title: "Reviewed before booking", body: "An administrator reads every caregiver's application first." },
+  { icon: FileTextIcon, title: "A report of each visit", body: "Mood, meals, medicines, readings and a written note." },
+  { icon: ClockIcon, title: "Two clocks", body: "Every time in Bangladesh time, with yours beside it." },
+  { icon: MoneyIcon, title: "Amounts in taka", body: "Plans and the amounts you approve are written in ৳." },
+];
+
+/** The real order a family follows, each step with a piece of the product. */
+const START_STEPS = [
+  {
+    title: "Add your parent",
+    body: "Six details: name, date of birth, gender, your relationship, district and address.",
+    Visual: ProfileCard,
+  },
+  {
+    title: "Book a reviewed caregiver",
+    body: "Search by service and day, then ask for one visit, a weekly schedule or long-term care.",
+    Visual: CaregiverCard,
+  },
+  {
+    title: "Read the report of each visit",
+    body: "How she was, what she ate, her medicines, her readings and a note.",
+    Visual: LatestReportCard,
+  },
+];
+
+/** What a family can do, one feature per row, each beside a product visual. */
+const FEATURES = [
+  {
+    kicker: "Visit report",
+    title: "Know how the visit went, in the caregiver's own words",
+    body: "The caregiver fills in the report before leaving. You read it the same day, wherever you are.",
+    points: [
+      "Check-in in Bangladesh time, with your time beside it",
+      "Mood, meals and medicines in plain words",
+      "Readings with their units",
+      "A written note, signed and timed",
+    ],
+    Visual: ReportPanel,
+    bare: true,
+  },
+  {
+    kicker: "Health over time",
+    title: "See the readings as a trend, not one at a time",
+    body: "Blood pressure, blood sugar and weight from each report are drawn over time, so a slow change is easy to see.",
+    points: [
+      "Blood pressure, blood sugar and weight",
+      "An alert when a reading needs your attention",
+    ],
+    note: "Trends and alerts are part of a plan.",
+    Visual: TrendCard,
+  },
+  {
+    kicker: "Essentials",
+    title: "Approve what is bought, in taka",
+    body: "When groceries or medicines run low the caregiver sends a list. You approve an amount and choose who buys.",
+    points: [
+      "The items and quantities she asks for",
+      "One decision: approve an amount, or decline with a reason",
+      "The total recorded after the purchase",
+    ],
+    note: "Money for essentials is settled between you and the caregiver, outside ProbashiCare.",
+    Visual: EssentialsCard,
+  },
+  {
+    kicker: "Doctor visits",
+    title: "Plan a doctor visit and ask a caregiver to go along",
+    body: "Add the appointment once. The caregiver you ask sees the details and accepts or declines the escort.",
+    points: [
+      "The date and time in Bangladesh time, with yours",
+      "The doctor, the clinic and what to bring",
+      "The caregiver's answer",
+    ],
+    Visual: DoctorVisitCard,
+  },
+];
+
+/**
+ * The caregiver review pipeline exactly as the product runs it
+ * (`backend/models/CaregiverProfile.js`, the admin review page, the booking guards).
+ */
+const REVIEW_STEPS = [
+  {
+    icon: FileTextIcon,
+    title: "Application",
+    body: "Experience, skills, languages, the area they cover, their services, rates and hours.",
+  },
+  {
+    icon: UploadIcon,
+    title: "Identity document",
+    body: "Attached for the administrator. It is never shown on the caregiver's public profile.",
+  },
+  {
+    icon: SearchIcon,
+    title: "Admin review",
+    body: "A ProbashiCare administrator reads it. Until then the caregiver cannot be booked.",
+  },
+  {
+    icon: BadgeCheckIcon,
+    title: "Approved, or returned",
+    body: "Approved caregivers appear in search. Others get a written reason and can apply again.",
+  },
+];
+
+/** What every plan gives, after its own length. */
+const PLAN_POINTS = [
+  "Book one visit, a weekly schedule or long-term care",
+  "Reading trends and alerts",
+];
+
+/** How a caregiver starts, in the product's real order. */
+const CAREGIVER_STEPS = [
+  { icon: FileTextIcon, title: "Apply", body: "Fill in the application. It saves as a draft." },
+  { icon: ShieldCheckIcon, title: "Review", body: "An administrator reads it and answers." },
+  { icon: CalendarIcon, title: "Start", body: "Accept bookings and send a report of each visit." },
+];
+
+/**
+ * Describes how long a plan lasts in words.
+ * @param {{durationType: string, durationValue: number}} plan - Plan from the API or the published copy.
+ * @returns {string} "24 hours", "1 month", "1 year".
  * @sideEffects None.
  */
-function PlatformItem({
-  icon: IconComponent,
-  title,
-  description,
-  delay = 0,
-}) {
-  const reduceMotion = useReducedMotion();
+function describeDuration(plan) {
+  const unit = DURATION_UNITS[plan.durationType];
+  return unit ? plural(plan.durationValue, unit) : "";
+}
 
+/**
+ * A short list whose points each start with a teal check.
+ * @param {{points: string[], className?: string}} props - The points.
+ * @returns {import("react").ReactElement} Checked list.
+ * @sideEffects None.
+ */
+function CheckList({ points, className = "" }) {
   return (
-    <motion.article
-      className="calm-platform-item"
-      {...createRevealMotion(reduceMotion, { delay })}
-    >
-      <span className="calm-platform-item__icon" aria-hidden="true">
-        <IconComponent />
-      </span>
-      <h3>{title}</h3>
-      <p>{description}</p>
-    </motion.article>
+    <ul className={["home-checks", className].filter(Boolean).join(" ")}>
+      {points.map((point) => (
+        <li key={point}>
+          <CheckIcon className="home-check" size={18} strokeWidth={2.25} aria-hidden="true" />
+          <span>{point}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /**
- * Displays one step in the public care-coordination workflow.
- * @param {object} props - Workflow step values.
- * @param {string} props.number - Two-digit step number.
- * @param {string} props.title - Step heading.
- * @param {string} props.description - Step explanation.
- * @param {number} [props.delay=0] - Small entrance delay in seconds.
- * @returns {import("react").ReactElement} One workflow step.
- * @sideEffects None.
- */
-function CareStep({ number, title, description, delay = 0 }) {
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <motion.article
-      className="calm-step"
-      {...createRevealMotion(reduceMotion, { delay, distance: 12 })}
-    >
-      <span>{number}</span>
-      <div>
-        <h3>{title}</h3>
-        <p>{description}</p>
-      </div>
-    </motion.article>
-  );
-}
-
-/**
- * Displays one public prototype subscription offer.
- * @param {object} props - Offer presentation values.
- * @param {string} props.name - Public plan name.
- * @param {string} props.price - Prototype price text.
- * @param {string} props.period - Access duration text.
- * @param {string} props.description - Short plan explanation.
- * @param {boolean} [props.featured=false] - Whether the plan receives the recommended treatment.
- * @param {number} [props.delay=0] - Small entrance delay in seconds.
- * @returns {import("react").ReactElement} One concise plan preview.
- * @sideEffects None.
- */
-function PublicPlanOffer({
-  name,
-  price,
-  period,
-  description,
-  featured = false,
-  delay = 0,
-}) {
-  const reduceMotion = useReducedMotion();
-  let className = "calm-offer-card";
-
-  if (featured) {
-    className += " calm-offer-card--featured";
-  }
-
-  return (
-    <motion.article
-      className={className}
-      {...createRevealMotion(reduceMotion, { delay, distance: 14 })}
-    >
-      <div className="calm-offer-card__heading">
-        <span>{period}</span>
-        {featured && <small>Popular</small>}
-      </div>
-      <h3>{name}</h3>
-      <strong>{price}</strong>
-      <p>{description}</p>
-    </motion.article>
-  );
-}
-
-/**
- * Renders the public ProbashiCare landing page.
- * @returns {import("react").ReactElement} The complete public landing page.
- * @sideEffects React Router links navigate when activated.
+ * Renders the public ProbashiCare home page: what the service is and for whom, a
+ * preview of the product, how a family starts, what it can do, how caregivers are
+ * reviewed, the plans with their prices, the way in for caregivers, and what the
+ * service is not. Every picture on it is a product visual built from the design
+ * system with sample data.
+ * @param {void} _unused - This page accepts no props.
+ * @returns {import("react").ReactElement} The public home page.
+ * @sideEffects For a signed-in visitor, loads the live plan list from the API.
  */
 export function HomePage() {
-  const reduceMotion = useReducedMotion();
+  const { user, status } = useAuth();
+  const [now] = useState(() => new Date());
+  const isSignedIn = status === "authenticated" && Boolean(user);
+  const livePlans = useAsync(() => subscriptionService.listPlans(), [isSignedIn], { enabled: isSignedIn });
+  const plans = livePlans.status === "ready" && livePlans.data?.plans?.length
+    ? livePlans.data.plans
+    : PUBLISHED_PLANS;
+  const lowestPrice = Math.min(...plans.map((plan) => plan.price));
+  const isFamily = user?.role === "family";
+  const planLink = user ? "/subscription" : "/signup";
+  const showPlanButtons = !user || isFamily;
 
   return (
-    <div className="public-home public-home--calm">
-      <PublicHeader />
+    <>
+      <PublicHeader links={HEADER_LINKS} />
 
-      <main>
-        <section className="calm-hero" aria-labelledby="public-hero-title">
-          <span className="calm-hero__decor-1" aria-hidden="true" />
-          <span className="calm-hero__decor-2" aria-hidden="true" />
-          <span className="calm-hero__decor-3" aria-hidden="true" />
-          <div className="public-container calm-hero__layout">
-            <motion.div
-              className="calm-hero__copy"
-              {...createRevealMotion(reduceMotion, { distance: 22 })}
-            >
-              <h1 id="public-hero-title">
-                Miles apart. Still{" "}
-                <span className="calm-hero__gradient-text">
-                  there for them.
-                </span>
-              </h1>
-              <p>
-                Give your loved ones the care they deserve, wherever life takes you.
-                Connect with local caregivers, plan visits, and stay close to
-                the everyday moments that matter.
-              </p>
+      <main id="main" tabIndex={-1} className="home-main">
+        <section className="public-container home-hero" aria-labelledby="home-title">
+          <p className="home-kicker home-hero-kicker">For families abroad</p>
+          <h1 className="home-title" id="home-title">
+            Look after a parent in Bangladesh from wherever you live.
+          </h1>
+          <p className="home-lede">
+            Book a caregiver whose application we have reviewed to visit your mother or
+            father at home. After each visit you read a written report: how she was, what
+            she ate, her medicines and her readings.
+          </p>
+          <div className="home-actions home-hero-actions">
+            {user ? (
+              <Link className="button button--primary" to={getHomePath(user)}>Open ProbashiCare</Link>
+            ) : (
+              <>
+                <Link className="button button--primary" to="/signup">Create a family account</Link>
+                <Link className="button button--secondary" to="/caregiver/signup">Apply as a caregiver</Link>
+              </>
+            )}
+          </div>
+          {!user && (
+            <p className="home-fineprint">
+              An account is free. Booking a visit needs a plan, from {formatMoney(lowestPrice)}.{" "}
+              <a className="home-fineprint-link" href="#plans">See the plans</a>
+            </p>
+          )}
+          <div className="home-hero-visual">
+            <AppPreview />
+            <TwoClocksChip now={now} className="home-hero-clocks" />
+            <ReportSentCard className="home-hero-notice" />
+          </div>
+        </section>
 
-              <div className="calm-hero__actions">
-                <Link className="button calm-primary-action" to="/signup">
-                  Start caring together
-                  <ArrowRightIcon aria-hidden="true" />
-                </Link>
-                <Link className="calm-secondary-action" to="/caregiver/signup">
-                  Apply as a caregiver
-                </Link>
-              </div>
+        <section className="public-container home-strip" aria-label="What to expect">
+          <ul className="home-facts">
+            {FACTS.map((fact) => {
+              const Icon = fact.icon;
 
-              <div className="calm-hero__trust">
-                <span>
-                  <ShieldCheckIcon aria-hidden="true" />
-                  Authorized access
-                </span>
-                <span>
-                  <BadgeCheckIcon aria-hidden="true" />
-                  Verified caregivers
-                </span>
-              </div>
-            </motion.div>
-
-            <div className="home-care-scene">
-              <div className="home-care-scene__heading"><span><HeartPulseIcon size={18} /> A circle of care</span><small>Made for your family</small></div>
-              <motion.aside
-                className="care-today"
-                aria-label="Example daily care overview"
-                {...createRevealMotion(reduceMotion, {
-                  delay: 0.12,
-                  distance: 26,
-                })}
-              >
-                <header className="care-today__header">
+              return (
+                <li className="home-fact" key={fact.title}>
+                  <span className="icon-tile" aria-hidden="true"><Icon size={18} strokeWidth={1.8} /></span>
                   <div>
-                    <small>Example care overview</small>
-                    <h2>Everything is on track</h2>
+                    <p className="home-fact-title">{fact.title}</p>
+                    <p className="home-fact-body">{fact.body}</p>
                   </div>
-                  <span className="care-today__status">
-                    <i className="care-today__live-dot" aria-hidden="true" />
-                    All well
-                  </span>
-                </header>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-                <div className="care-today__person">
-                  <span className="care-today__avatar" aria-hidden="true">
-                    M
-                  </span>
-                  <div>
-                    <strong>Masnun&apos;s care space</strong>
-                    <span>Dhaka, Bangladesh</span>
-                  </div>
+        <section className="public-container home-section" aria-labelledby="home-start-title">
+          <div className="home-section-head">
+            <p className="home-kicker">How it works</p>
+            <h2 className="home-section-title" id="home-start-title">Three steps from an account to the first report</h2>
+          </div>
+          <ol className="home-starts">
+            {START_STEPS.map((step, index) => (
+              <li className="panel home-start" key={step.title}>
+                <span className="icon-tile home-number" aria-hidden="true">{index + 1}</span>
+                <h3 className="home-card-title">{step.title}</h3>
+                <p className="home-muted">{step.body}</p>
+                <div className="home-start-visual"><step.Visual /></div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="public-container home-section" id="platform" aria-labelledby="home-platform-title">
+          <div className="home-section-head">
+            <p className="home-kicker">For families</p>
+            <h2 className="home-section-title" id="home-platform-title">What you can do from abroad</h2>
+            <p className="home-muted">
+              You decide from abroad, the caregiver acts at home, and both of you see the same record.
+            </p>
+          </div>
+          <div className="home-features">
+            {FEATURES.map((feature) => (
+              <article className="home-feature" key={feature.title}>
+                <div className="home-feature-copy">
+                  <p className="home-kicker">{feature.kicker}</p>
+                  <h3 className="home-feature-title">{feature.title}</h3>
+                  <p>{feature.body}</p>
+                  <CheckList points={feature.points} />
+                  {feature.note && <p className="home-note">{feature.note}</p>}
                 </div>
-
-                <ol className="care-today__timeline">
-                  <li>
-                    <time>09:00</time>
-                    <BadgeCheckIcon aria-hidden="true" />
-                    <span>
-                      <strong>Caregiver checked in</strong>
-                      Morning visit started
-                    </span>
-                  </li>
-                  <li>
-                    <time>12:15</time>
-                    <ClipboardListIcon aria-hidden="true" />
-                    <span>
-                      <strong>Wellness report shared</strong>
-                      Daily observations recorded
-                    </span>
-                  </li>
-                  <li>
-                    <time>12:16</time>
-                    <BellIcon aria-hidden="true" />
-                    <span>
-                      <strong>Family notified</strong>
-                      Update delivered securely
-                    </span>
-                  </li>
-                </ol>
-
-                <footer className="care-today__footer">
-                  <ActivityIcon aria-hidden="true" />
-                  One simple view of the day&apos;s care
-                </footer>
-              </motion.aside>
-              <div className="home-care-scene__note"><span><ShieldCheckIcon size={21} /></span><div><strong>Peace of mind, wherever you are.</strong><p>Your family. Your care team. One shared space.</p></div></div>
-            </div>
+                {feature.bare ? (
+                  <feature.Visual />
+                ) : (
+                  <div className="panel home-visual"><feature.Visual /></div>
+                )}
+              </article>
+            ))}
           </div>
         </section>
 
-        <section className="calm-capabilities" aria-label="Core capabilities">
-          <motion.div
-            className="public-container calm-capabilities__grid"
-            {...createRevealMotion(reduceMotion, { distance: 10 })}
-          >
-            <span><HeartPulseIcon /> Health context</span>
-            <span><ClipboardListIcon /> Daily updates</span>
-            <span><CalendarIcon /> Care bookings</span>
-            <span><BellIcon /> Important signals</span>
-          </motion.div>
+        <section className="public-container home-section" id="how-it-works" aria-labelledby="home-review-title">
+          <div className="home-section-head">
+            <p className="home-kicker">Vetting</p>
+            <h2 className="home-section-title" id="home-review-title">How a caregiver is reviewed</h2>
+            <p className="home-muted">
+              Nobody can be booked until an administrator has approved their application.
+            </p>
+          </div>
+          <ol className="home-stepper">
+            {REVIEW_STEPS.map((step) => {
+              const Icon = step.icon;
+
+              return (
+                <li className="home-stepper-step" key={step.title}>
+                  <span className="icon-tile home-stepper-tile" aria-hidden="true"><Icon size={20} strokeWidth={1.8} /></span>
+                  <div className="home-stepper-text">
+                    <h3 className="home-card-title">{step.title}</h3>
+                    <p className="home-muted">{step.body}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="home-review-notes">
+            <div className="alert alert--info">
+              <div>
+                <strong className="alert__title">What review is not</strong>
+                A person has read the application and the document. It is not a police check
+                or a check of medical qualifications, and it cannot promise how a visit will go.
+              </div>
+            </div>
+            <p className="home-muted">
+              After a completed booking you can leave a rating and a review, or a private
+              complaint that only administrators read. A suspended caregiver is removed from
+              search and cannot be booked.
+            </p>
+          </div>
         </section>
 
-        <section
-          className="calm-platform"
-          id="platform"
-          aria-labelledby="platform-title"
-        >
-          <div className="public-container">
-            <motion.header
-              className="calm-section-heading"
-              {...createRevealMotion(reduceMotion)}
-            >
-              <h2 id="platform-title">
-                Less worry. More connection.
-              </h2>
+        <section className="public-container home-section" aria-labelledby="home-places-title">
+          <div className="panel home-wide">
+            <div className="home-wide-copy">
+              <p className="home-kicker home-kicker--plain">Distance</p>
+              <h2 className="home-section-title" id="home-places-title">Two places, one view</h2>
               <p>
-                ProbashiCare brings the information and people involved in care
-                together without making the experience complicated.
+                Every visit, report and reading is shown in Bangladesh time with your own
+                time beside it, so you never have to work out the difference.
               </p>
-            </motion.header>
-
-            <div className="calm-platform__grid">
-              <PlatformItem
-                icon={UsersIcon}
-                delay={0.02}
-                title="One family care space"
-                description="Keep personal details, medical history, medications, allergies, and emergency contacts organized around your loved one."
-              />
-              <PlatformItem
-                icon={BadgeCheckIcon}
-                delay={0.09}
-                title="Trusted local support"
-                description="Review caregiver availability, choose a suitable date, and follow each booking from request to completion."
-              />
-              <PlatformItem
-                icon={HeartPulseIcon}
-                delay={0.16}
-                title="Health-aware updates"
-                description="See wellness reports, vital trends, and important changes shared by the people providing daily care."
-              />
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="calm-network"
-          id="care-network"
-          aria-labelledby="network-title"
-        >
-          <div className="public-container calm-network__layout">
-            <motion.div
-              className="calm-network__copy"
-              {...createRevealMotion(reduceMotion)}
-            >
-              <h2 id="network-title">Keep everyone involved in care.</h2>
-              <p>
-                Family members stay informed, caregivers receive clear assignments,
-                and elderly health information remains protected by authorized access.
-              </p>
-              <ul>
-                <li><CheckIcon /> Role-based access</li>
-                <li><CheckIcon /> Private health context</li>
-                <li><CheckIcon /> Clear care history</li>
-              </ul>
-            </motion.div>
-
-            <motion.div
-              className="calm-network__flow"
-              aria-label="Connected care roles"
-              {...createRevealMotion(reduceMotion, { delay: 0.1 })}
-            >
-              <div>
-                <UsersIcon aria-hidden="true" />
-                <strong>Family</strong>
-                <span>Plans and reviews</span>
-              </div>
-              <span className="calm-network__line" aria-hidden="true" />
-              <div>
-                <BadgeCheckIcon aria-hidden="true" />
-                <strong>Caregiver</strong>
-                <span>Provides and reports</span>
-              </div>
-              <span className="calm-network__line" aria-hidden="true" />
-              <div>
-                <HeartPulseIcon aria-hidden="true" />
-                <strong>Care recipient</strong>
-                <span>Always at the centre</span>
-              </div>
-            </motion.div>
-          </div>
-        </section>
-
-        <section
-          className="calm-process"
-          id="how-it-works"
-          aria-labelledby="process-title"
-        >
-          <div className="public-container">
-            <motion.header
-              className="calm-section-heading calm-section-heading--left"
-              {...createRevealMotion(reduceMotion)}
-            >
-              <h2 id="process-title">Good care starts with a few simple steps.</h2>
-            </motion.header>
-
-            <div className="calm-process__steps">
-              <CareStep
-                number="01"
-                delay={0.02}
-                title="Create the care space"
-                description="Add the elderly profile and the family members who are allowed to help."
-              />
-              <CareStep
-                number="02"
-                delay={0.09}
-                title="Arrange trusted care"
-                description="Find a caregiver and choose a schedule that matches their availability."
-              />
-              <CareStep
-                number="03"
-                delay={0.16}
-                title="Stay informed"
-                description="Follow booking status, wellness reports, and important health changes."
-              />
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="calm-offers"
-          id="plans"
-          aria-labelledby="offers-title"
-        >
-          <div className="public-container">
-            <motion.div
-              className="calm-offers__intro"
-              {...createRevealMotion(reduceMotion)}
-            >
-              <div>
-                <h2 id="offers-title">Choose your plan</h2>
-              </div>
-              <div>
-                <p>
-                  All plans include caregiver bookings, wellness reports, and health
-                  alerts. Choose the duration that suits your family.
-                </p>
-                <span className="calm-offers__trial">
-                  <CheckIcon aria-hidden="true" />
-                  Eligible family accounts get a 7-day trial.
+              <p className="home-wide-line">
+                <span className="icon-tile icon-tile--sm home-tile-plain" aria-hidden="true"><MoneyIcon size={16} strokeWidth={1.8} /></span>
+                <span>
+                  Plans, and the amounts you approve for groceries and medicines, are written
+                  in taka, because that is what is spent at home.
                 </span>
-              </div>
-            </motion.div>
-
-            <div className="calm-offers__plans">
-              <PublicPlanOffer
-                name="Day Pass"
-                price="BDT 199"
-                period="24 hours"
-                description="Premium access for 24 hours."
-                delay={0.02}
-              />
-              <PublicPlanOffer
-                name="Monthly"
-                price="BDT 1,499"
-                period="1 month"
-                description="A month of care planning and updates."
-                featured
-                delay={0.09}
-              />
-              <PublicPlanOffer
-                name="Yearly"
-                price="BDT 14,999"
-                period="1 year"
-                description="A full year of Premium access."
-                delay={0.16}
-              />
-            </div>
-
-            <div className="calm-offers__footer">
-              <p>
-                Prototype pricing for development and testing. Payments are simulated,
-                and plans do not renew automatically.
               </p>
-              <Link to="/signup">
-                Create an account to explore Premium
-                <ArrowRightIcon aria-hidden="true" />
-              </Link>
+            </div>
+            <TwoPlaces now={now} />
+          </div>
+        </section>
+
+        <section className="public-container home-section" id="plans" aria-labelledby="home-plans-title">
+          <div className="home-section-head">
+            <p className="home-kicker">Plans</p>
+            <h2 className="home-section-title" id="home-plans-title">The price, before you commit</h2>
+            <p className="home-muted">
+              A plan is needed to book a caregiver and to see reading trends and alerts. Visit
+              reports, care tasks, essentials and doctor visits stay open without one.
+            </p>
+          </div>
+          <ul className="home-plans" aria-label="Plans and prices">
+            {plans.map((plan) => (
+              <li className="panel home-plan" key={plan.code}>
+                <h3 className="home-card-title">{plan.name}</h3>
+                <p className="home-plan-price">
+                  <Money amount={plan.price} />
+                  <span className="home-plan-once">paid once</span>
+                </p>
+                <CheckList
+                  className="home-plan-points"
+                  points={[`Premium for ${describeDuration(plan)}`, ...PLAN_POINTS]}
+                />
+                {showPlanButtons && (
+                  <Link className="button button--secondary home-plan-action" to={planLink}>
+                    Choose {plan.name}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="home-plan-terms">
+            <p className="home-muted">
+              Each plan is a single payment for a fixed period; nothing renews by itself. A
+              family account can use one free 7-day trial of Premium. A caregiver sets their
+              own hourly and monthly rates, shown on their profile before you book.
+            </p>
+            <div className="alert alert--info">
+              <div>
+                <strong className="alert__title">Payments are simulated in this prototype</strong>
+                No real money is taken, and these prices are sample values.
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="calm-roles" aria-labelledby="roles-title">
-          <div className="public-container">
-            <motion.h2
-              id="roles-title"
-              {...createRevealMotion(reduceMotion)}
-            >
-              Choose how you want to take part.
-            </motion.h2>
-            <motion.div
-              className="calm-roles__grid"
-              {...createRevealMotion(reduceMotion, { delay: 0.08 })}
-            >
-              <article>
-                <span>For families</span>
-                <h3>Stay present from anywhere.</h3>
-                <p>Organize care and follow every meaningful update.</p>
-                <Link to="/signup">
-                  Create family account
-                  <ArrowRightIcon aria-hidden="true" />
-                </Link>
-              </article>
-              <article className="calm-roles__caregiver">
-                <span>For caregivers</span>
-                <h3>Build trust through visible care.</h3>
-                <p>Manage assignments and report care professionally.</p>
-                <Link to="/caregiver/signup">
-                  Apply as caregiver
-                  <ArrowRightIcon aria-hidden="true" />
-                </Link>
-              </article>
-            </motion.div>
+        <section className="public-container home-section" id="caregivers" aria-labelledby="home-caregivers-title">
+          <div className="home-band">
+            <div className="home-band-copy">
+              <p className="home-kicker home-kicker--plain">For caregivers</p>
+              <h2 className="home-section-title" id="home-caregivers-title">Work as a caregiver with ProbashiCare</h2>
+              <p>
+                For people in Bangladesh who visit and care for older adults at home. Families
+                book you for the hours you offer, at the rates you set.
+              </p>
+              {!user && (
+                <div className="home-actions">
+                  <Link className="button button--primary" to="/caregiver/signup">Apply as a caregiver</Link>
+                  <Link className="button button--secondary" to="/login?mode=caregiver">Caregiver sign in</Link>
+                </div>
+              )}
+            </div>
+            <ol className="home-band-steps">
+              {CAREGIVER_STEPS.map((step) => {
+                const Icon = step.icon;
+
+                return (
+                  <li className="home-band-step" key={step.title}>
+                    <span className="icon-tile home-tile-plain" aria-hidden="true"><Icon size={18} strokeWidth={1.8} /></span>
+                    <div>
+                      <h3 className="home-card-title">{step.title}</h3>
+                      <p>{step.body}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         </section>
 
-        <section className="calm-final-cta" aria-labelledby="final-cta-title">
-          <motion.div
-            className="public-container calm-final-cta__layout"
-            {...createRevealMotion(reduceMotion)}
-          >
-            <div>
-              <span>Begin with one family care space</span>
-              <h2 id="final-cta-title">Make distance easier to care across.</h2>
-            </div>
-            <Link className="button calm-final-cta__button" to="/signup">
-              Get started
-              <ArrowRightIcon aria-hidden="true" />
-            </Link>
-          </motion.div>
+        <section className="public-container home-not" aria-labelledby="home-limits-title">
+          <span className="icon-tile home-tile-neutral" aria-hidden="true"><InfoIcon size={18} strokeWidth={1.8} /></span>
+          <div>
+            <h2 className="home-card-title" id="home-limits-title">What ProbashiCare is not</h2>
+            <p className="home-muted">
+              ProbashiCare is not a medical provider or an emergency service. A report or a
+              reading is a record of a visit, not medical advice or a diagnosis. Contact a
+              qualified healthcare professional for health concerns, and in an emergency in
+              Bangladesh call 999.
+            </p>
+          </div>
         </section>
       </main>
 
       <PublicFooter />
-    </div>
+    </>
   );
 }

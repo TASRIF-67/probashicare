@@ -1,31 +1,49 @@
-import { useEffect, useState } from "react";
-import { AppHeader } from "../../components/AppHeader.jsx";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
 import {
-  AlertIcon,
+  BadgeCheckIcon,
+  BriefcaseIcon,
   CalendarIcon,
-  ClockIcon,
   MapPinIcon,
   SearchIcon,
-  ShieldCheckIcon,
   StarIcon,
 } from "../../components/Icons.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
-import { api, normalizeApiError } from "../../services/api.js";
+import { Avatar } from "../../components/ui/Avatar.jsx";
+import { CareNote } from "../../components/ui/CareNote.jsx";
+import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { Money } from "../../components/ui/Money.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { VisitTime } from "../../components/ui/VisitTime.jsx";
+import { apiMessage } from "../../components/booking/apiMessage.js";
 import { CaregiverBookingModal } from "../../components/booking/CaregiverBookingModal.jsx";
-import { PremiumFeatureGate } from "../../components/subscription/PremiumFeatureGate.jsx";
-import { subscriptionService } from "../../services/subscriptionService.js";
+import { RatingStars } from "../../components/booking/RatingStars.jsx";
+import {
+  availabilityPattern,
+  nextAvailableSlots,
+  serviceLabel,
+  shortName,
+  shortWeekday,
+} from "../../components/booking/bookingFormat.js";
+import { PremiumFeatureGate, PremiumRequiredNotice } from "../../components/subscription/PremiumFeatureGate.jsx";
+import { useSubscription } from "../../context/SubscriptionContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { CARE_ZONE_LABEL } from "../../lib/careTime.js";
+import { formatViewerDate, plural } from "../../lib/format.js";
+import { api } from "../../services/api.js";
+import { caregiverFeedbackService } from "../../services/caregiverFeedbackService.js";
 
-const CAREGIVERS_PER_PAGE = 3;
+const CAREGIVERS_PER_PAGE = 10;
+const REVIEWS_PER_PAGE = 5;
 const DAYS = [
+  "sunday",
   "monday",
   "tuesday",
   "wednesday",
   "thursday",
   "friday",
   "saturday",
-  "sunday",
 ];
 const SERVICE_TYPES = [
   "companionship",
@@ -35,319 +53,347 @@ const SERVICE_TYPES = [
   "overnight",
   "rehabilitation",
 ];
+const SERVICE_OPTIONS = [
+  { value: "", label: "All services" },
+  ...SERVICE_TYPES.map((type) => ({ value: type, label: serviceLabel(type) })),
+];
+const DAY_OPTIONS = [
+  { value: "", label: "Any day" },
+  ...DAYS.map((day) => ({ value: day, label: shortWeekday(day) })),
+];
+const EMPTY_FILTERS = {
+  serviceType: "",
+  day: "",
+  search: "",
+};
 
 /**
- * Converts a stored hyphenated label into readable title text.
- * @param {string} value - Stored service or weekday value.
- * @returns {string} Capitalized readable label.
- * @sideEffects None.
+ * Shows the published reviews of one caregiver, loaded when the section opens.
+ * Reviews are anonymous: the API returns no family name.
+ * @param {{caregiverId: string}} props - Caregiver user identifier.
+ * @returns {import("react").ReactElement} Review list with its own loading, error and empty states.
+ * @sideEffects Calls GET /caregivers/:id/reviews.
  */
-function humanize(value) {
-  const words = String(value || "").replaceAll("-", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/**
- * Combines a caregiver availability range for display.
- * @param {string} startTime - Availability start time.
- * @param {string} endTime - Availability end time.
- * @returns {string} Readable start and end range.
- * @sideEffects None.
- */
-function toDisplayTime(startTime, endTime) {
-  return startTime + " - " + endTime;
-}
-
-/**
- * Displays one verified caregiver using only marketplace-safe profile data.
- * @param {{caregiver: object, onBook: (caregiver: object) => void}} props - Public caregiver profile and booking handler.
- * @returns {import("react").ReactElement} Professional caregiver directory card.
- * @sideEffects Toggles weekly schedule visibility and may open booking flow.
- */
-function CaregiverCard({ caregiver, onBook }) {
-  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
-  const availability = caregiver.availability || [];
-  const services = caregiver.supportedServiceTypes || [];
-  const visibleServices = services.slice(0, 3);
-  const additionalServiceCount = services.length - visibleServices.length;
-  const previewAvailability = availability.slice(0, 2);
-
-  /**
-   * Opens or closes the complete weekly schedule.
-   * @returns {void}
-   * @sideEffects Updates local schedule visibility.
-   */
-  function toggleSchedule() {
-    setIsScheduleOpen((current) => !current);
-  }
-
-  /**
-   * Starts the booking flow for this caregiver.
-   * @returns {void}
-   * @sideEffects Calls the parent booking handler.
-   */
-  function startBooking() {
-    onBook(caregiver);
-  }
-
-  const displayedAvailability = isScheduleOpen
-    ? availability
-    : previewAvailability;
+function CaregiverReviews({ caregiverId }) {
+  const [page, setPage] = useState(1);
+  const reviews = useAsync(
+    () => caregiverFeedbackService.listCaregiverReviews(caregiverId, { page, limit: REVIEWS_PER_PAGE }),
+    [caregiverId, page],
+    { isEmpty: (data) => !data?.reviews?.length },
+  );
 
   return (
-    <Card className="family-caregiver-card">
-      <div className="family-caregiver-card__header">
-        <div className="family-caregiver-card__identity">
-          <span className="profile-avatar">
-            {caregiver.name?.[0] || "C"}
-          </span>
-          <div>
-            <span className="verified-caregiver-label">
-              <ShieldCheckIcon size={14} />
-              Verified professional
-            </span>
-            <h2>{caregiver.name}</h2>
-            <span className="family-caregiver-card__rating">
-              <StarIcon size={14} />
-              {caregiver.reviewCount
-                ? caregiver.averageRating.toFixed(1)
-                : "New"}
-              <small>
-                {caregiver.reviewCount} verified review
-                {caregiver.reviewCount === 1 ? "" : "s"}
-              </small>
-            </span>
-            <span className="family-caregiver-card__location">
-              <MapPinIcon size={14} />
-              {caregiver.serviceArea || "Local service area"}
-            </span>
+    <LoadState
+      status={reviews.status}
+      error={reviews.error ? apiMessage(reviews.error) : undefined}
+      onRetry={reviews.reload}
+      errorTitle="The reviews did not load"
+      empty={{ title: "No written reviews to show yet" }}
+    >
+      {() => (
+        <>
+          <ul className="browse-reviews">
+            {reviews.data.reviews.map((review) => (
+              <li className="browse-reviews__item" key={review.id}>
+                <RatingStars value={review.rating} />
+                {review.feedback ? (
+                  <CareNote
+                    text={review.feedback}
+                    author={`A family who booked · ${formatViewerDate(review.createdAt)}`}
+                  />
+                ) : (
+                  <p className="browse-reviews__plain">
+                    Rating only, no written review · {formatViewerDate(review.createdAt)}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Pagination
+            page={reviews.data.pagination?.page || page}
+            pages={reviews.data.pagination?.pages || 1}
+            total={reviews.data.pagination?.total || reviews.data.reviews.length}
+            label="reviews"
+            onPageChange={setPage}
+          />
+        </>
+      )}
+    </LoadState>
+  );
+}
+
+/**
+ * Displays one verified caregiver as a panel, using only marketplace-safe profile data.
+ * @param {{caregiver: object, onBook: (caregiver: object) => void}} props - Public caregiver profile and booking handler.
+ * @returns {import("react").ReactElement} One caregiver panel.
+ * @sideEffects Toggles its own explanations and may open the booking flow.
+ */
+function CaregiverRow({ caregiver, onBook }) {
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isVerifiedOpen, setIsVerifiedOpen] = useState(false);
+  const aboutId = useId();
+  const verifiedId = useId();
+  const availability = caregiver.availability || [];
+  const services = caregiver.supportedServiceTypes || [];
+  const nextSlots = useMemo(() => nextAvailableSlots(availability, { count: 2 }), [availability]);
+  const weeklyHours = useMemo(() => availabilityPattern(availability), [availability]);
+  const firstName = shortName(caregiver.name, "this caregiver");
+  const hasExperience = typeof caregiver.yearsOfExperience === "number";
+  const hasRate = typeof caregiver.hourlyRate === "number";
+
+  return (
+    <li className="panel browse-card">
+      <div className="browse-card__top">
+        <Avatar name={caregiver.name} size="lg" className="browse-card__avatar" />
+
+        <div className="browse-card__identity">
+          <div className="browse-card__heading">
+            <h2 className="browse-card__name">{caregiver.name}</h2>
+            <button
+              type="button"
+              className="tag tag--success browse-verified"
+              aria-expanded={isVerifiedOpen}
+              aria-controls={verifiedId}
+              title="An administrator reviewed and approved this caregiver's application."
+              onClick={() => setIsVerifiedOpen((current) => !current)}
+            >
+              <BadgeCheckIcon size={14} aria-hidden="true" />
+              Verified
+            </button>
           </div>
+          <p className="browse-card__rating">
+            <StarIcon size={16} aria-hidden="true" className="browse-card__star" />
+            {caregiver.reviewCount ? (
+              <span>
+                <strong className="tabular">{Number(caregiver.averageRating).toFixed(1)}</strong>
+                <span className="sr-only"> out of 5</span>
+                {" · "}
+                {plural(caregiver.reviewCount, "review")}
+              </span>
+            ) : (
+              <span>No reviews yet</span>
+            )}
+          </p>
         </div>
-        <div className="family-caregiver-card__rate">
-          <span>Hourly rate</span>
-          <strong>
-            {caregiver.hourlyRate
-              ? "BDT " + caregiver.hourlyRate + "/hr"
-              : "On request"}
-          </strong>
-        </div>
+
+        <p className="browse-card__rate">
+          {hasRate ? (
+            <>
+              <Money amount={caregiver.hourlyRate} className="figure" />
+              <span className="figure__unit">per hour</span>
+            </>
+          ) : (
+            <span className="figure__unit">Rate on request</span>
+          )}
+        </p>
       </div>
 
-      {caregiver.bio && (
-        <p className="family-caregiver-card__bio">{caregiver.bio}</p>
+      {isVerifiedOpen && (
+        <p className="browse-card__note" id={verifiedId}>
+          Verified means an administrator reviewed and approved this caregiver&apos;s application before
+          it was listed here.
+        </p>
       )}
 
-      <div className="family-caregiver-card__facts">
-        <span>
-          <ShieldCheckIcon size={16} />
-          <strong>{caregiver.yearsOfExperience ?? 0} years</strong>
-          experience
-        </span>
-        <span>
-          <CalendarIcon size={16} />
-          <strong>{availability.length} weekly</strong>
-          time slot{availability.length === 1 ? "" : "s"}
-        </span>
-      </div>
-
-      <section className="family-caregiver-card__services" aria-label="Supported services">
-        <strong>Care services</strong>
-        <div>
-          {visibleServices.map((service) => (
-            <span key={service}>{humanize(service)}</span>
-          ))}
-          {additionalServiceCount > 0 && (
-            <span>+{additionalServiceCount} more</span>
-          )}
-        </div>
-      </section>
-
-      <section className="family-caregiver-card__availability" aria-label="Weekly availability">
-        <div className="family-caregiver-card__section-heading">
-          <strong>Weekly availability</strong>
-          {availability.length > 2 && (
-            <button type="button" onClick={toggleSchedule}>
-              {isScheduleOpen ? "Show less" : "View full schedule"}
-            </button>
-          )}
-        </div>
-        {displayedAvailability.length ? (
-          <div className="family-caregiver-availability-list">
-            {displayedAvailability.map((slot, index) => (
-              <div key={slot.day + "-" + slot.startTime + "-" + index}>
-                <span>{humanize(slot.day)}</span>
-                <strong>
-                  <ClockIcon size={14} />
-                  {toDisplayTime(slot.startTime, slot.endTime)}
-                </strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="family-caregiver-card__unavailable">
-            Weekly availability has not been added yet.
-          </p>
+      <ul className="browse-card__facts">
+        {caregiver.serviceArea && (
+          <li className="browse-card__fact">
+            <MapPinIcon size={18} aria-hidden="true" className="browse-card__icon" />
+            <span>{caregiver.serviceArea}</span>
+          </li>
         )}
-      </section>
+        {hasExperience && (
+          <li className="browse-card__fact">
+            <BriefcaseIcon size={18} aria-hidden="true" className="browse-card__icon" />
+            <span>
+              {caregiver.yearsOfExperience === 1 ? "1 year" : `${caregiver.yearsOfExperience} years`} of experience
+            </span>
+          </li>
+        )}
+        <li className="browse-card__fact">
+          <CalendarIcon size={18} aria-hidden="true" className="browse-card__icon" />
+          {nextSlots.length > 0 ? (
+            <span>
+              <span className="browse-card__label">Next available</span>{" "}
+              {nextSlots.map((slot, index) => (
+                <span key={slot.date + slot.timeSlot}>
+                  {index > 0 && " · "}
+                  <VisitTime
+                    date={slot.date}
+                    slot={slot.timeSlot}
+                    zoneLabel={index === nextSlots.length - 1 ? "full" : "none"}
+                  />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span>No weekly hours listed yet, so this caregiver cannot be booked.</span>
+          )}
+        </li>
+      </ul>
 
-      <div className="family-caregiver-card__footer">
-        <span>Review available dates before confirming your request.</span>
-        <Button type="button" disabled={!availability.length} onClick={startBooking}>
-          <CalendarIcon size={17} />
+      {services.length > 0 && (
+        <ul className="browse-card__services" aria-label="Services">
+          {services.map((service) => (
+            <li className="browse-chip" key={service}>{serviceLabel(service)}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="browse-card__foot">
+        <Button
+          type="button"
+          variant="ghost"
+          className="browse-card__more"
+          aria-expanded={isAboutOpen}
+          aria-controls={aboutId}
+          onClick={() => setIsAboutOpen((current) => !current)}
+        >
+          {isAboutOpen ? "Show less" : `About ${firstName}, weekly hours and reviews`}
+        </Button>
+        <Button
+          type="button"
+          className="browse-card__book"
+          disabled={!availability.length}
+          onClick={() => onBook(caregiver)}
+        >
           Check dates and book
         </Button>
       </div>
-    </Card>
+
+      {isAboutOpen && (
+        <div className="browse-about" id={aboutId}>
+          {caregiver.bio && <p className="browse-about__bio">{caregiver.bio}</p>}
+          <dl className="browse-about__facts">
+            {weeklyHours.length > 0 && (
+              <div>
+                <dt>Weekly hours</dt>
+                <dd>
+                  {weeklyHours.map((line) => (
+                    <span className="browse-about__line" key={line}>{line}</span>
+                  ))}
+                  <span className="browse-about__line browse-about__line--quiet">{CARE_ZONE_LABEL}</span>
+                </dd>
+              </div>
+            )}
+            {caregiver.languages?.length > 0 && (
+              <div>
+                <dt>Languages</dt>
+                <dd>{caregiver.languages.join(", ")}</dd>
+              </div>
+            )}
+            {caregiver.skills?.length > 0 && (
+              <div>
+                <dt>Skills</dt>
+                <dd>{caregiver.skills.join(", ")}</dd>
+              </div>
+            )}
+            {typeof caregiver.monthlyRate === "number" && (
+              <div>
+                <dt>Monthly rate</dt>
+                <dd><Money amount={caregiver.monthlyRate} /></dd>
+              </div>
+            )}
+          </dl>
+          {caregiver.reviewCount > 0 && (
+            <section className="browse-about__reviews" aria-label={`Reviews of ${caregiver.name}`}>
+              <h3 className="browse-about__heading">
+                What families said
+              </h3>
+              <CaregiverReviews caregiverId={caregiver._id} />
+            </section>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
 /**
  * Displays the protected caregiver marketplace for family accounts.
- * @returns {import("react").ReactElement} Searchable, paginated caregiver directory.
- * @sideEffects Loads caregivers and subscription access, and may open booking dialogs.
+ * @returns {import("react").ReactElement} Filterable, paginated caregiver directory.
+ * @sideEffects Loads caregivers and may open the booking sheet or the Premium explanation.
  */
 export function CaregiverBrowsePage() {
-  const [caregivers, setCaregivers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [filters, setFilters] = useState({
-    serviceType: "",
-    day: "",
-    search: "",
-  });
-  const [appliedFilters, setAppliedFilters] = useState({
-    serviceType: "",
-    day: "",
-    search: "",
-  });
+  const subscription = useSubscription();
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [page, setPage] = useState(1);
   const [selectedCaregiver, setSelectedCaregiver] = useState(null);
-  const [hasPremium, setHasPremium] = useState(false);
   const [showPremiumGate, setShowPremiumGate] = useState(false);
+  const resultsRef = useRef(null);
+  const isFirstFilterRun = useRef(true);
+
+  // The service and day filters are answered by the API; the text search
+  // narrows that answer in the browser, so every filter applies at once.
+  const directory = useAsync(async ({ signal }) => {
+    const response = await api.get("/caregivers", {
+      params: {
+        serviceType: filters.serviceType || undefined,
+        day: filters.day || undefined,
+      },
+      signal,
+    });
+
+    return response.data.data.caregivers || [];
+  }, []);
+  const reloadDirectory = directory.reload;
 
   useEffect(() => {
-    let active = true;
-
-    /**
-     * Loads the initial caregiver directory and current subscription access.
-     * @returns {Promise<void>}
-     * @sideEffects Calls protected APIs and updates marketplace state.
-     */
-    async function loadMarketplace() {
-      try {
-        const caregiverResponse = await api.get("/caregivers");
-
-        if (active) {
-          setCaregivers(caregiverResponse.data.data.caregivers || []);
-          setError("");
-          setLoading(false);
-        }
-      } catch (requestError) {
-        if (active) {
-          setError(normalizeApiError(requestError).message);
-          setLoading(false);
-        }
-      }
-
-      try {
-        const subscription = await subscriptionService.getMySubscription();
-
-        if (active) {
-          setHasPremium(Boolean(subscription.access?.isPremium));
-        }
-      } catch {
-        if (active) {
-          setHasPremium(false);
-        }
-      }
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false;
+      return;
     }
 
-    loadMarketplace();
-
-    return function stopMarketplaceLoad() {
-      active = false;
-    };
-  }, []);
+    // Keep the current rows on screen until the filtered answer arrives.
+    reloadDirectory({ silent: true });
+  }, [filters.serviceType, filters.day, reloadDirectory]);
 
   /**
-   * Loads caregivers for the supplied service, day, and text filters.
-   * @param {{serviceType: string, day: string, search: string}} nextFilters - Filters to apply.
-   * @returns {Promise<void>}
-   * @sideEffects Calls the caregiver API and updates directory state.
+   * Changes one filter and returns to the first page of results.
+   * @param {"serviceType"|"day"|"search"} name - Filter name.
+   * @param {string} value - New value ("" clears it).
+   * @returns {void}
+   * @sideEffects Updates filter and pagination state; a service or day change reloads the directory.
    */
-  async function loadCaregivers(nextFilters) {
-    setLoading(true);
-    setError("");
-
-    try {
-      const response = await api.get("/caregivers", {
-        params: {
-          serviceType: nextFilters.serviceType || undefined,
-          day: nextFilters.day || undefined,
-        },
-      });
-      const list = response.data.data.caregivers || [];
-      const query = nextFilters.search.trim().toLowerCase();
-      const visibleCaregivers = [];
-
-      for (const caregiver of list) {
-        const searchableText = (
-          caregiver.name
-          + " "
-          + (caregiver.bio || "")
-          + " "
-          + (caregiver.serviceArea || "")
-        ).toLowerCase();
-
-        if (!query || searchableText.includes(query)) {
-          visibleCaregivers.push(caregiver);
-        }
-      }
-
-      setCaregivers(visibleCaregivers);
-      setAppliedFilters(nextFilters);
-      setPage(1);
-    } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  /**
-   * Applies the currently entered caregiver filters.
-   * @param {import("react").FormEvent<HTMLFormElement>} event - Filter form submission.
-   * @returns {Promise<void>}
-   * @sideEffects Prevents navigation and reloads caregiver results.
-   */
-  async function applyFilters(event) {
-    event.preventDefault();
-    await loadCaregivers(filters);
+  function changeFilter(name, value) {
+    setFilters((current) => ({
+      ...current,
+      [name]: value,
+    }));
+    setPage(1);
   }
 
   /**
    * Clears every caregiver filter and restores the full directory.
-   * @returns {Promise<void>}
-   * @sideEffects Resets filter state and reloads caregivers.
+   * @returns {void}
+   * @sideEffects Resets filter and pagination state.
    */
-  async function clearFilters() {
-    const emptyFilters = {
-      serviceType: "",
-      day: "",
-      search: "",
-    };
-    setFilters(emptyFilters);
-    await loadCaregivers(emptyFilters);
+  function clearFilters() {
+    setFilters(EMPTY_FILTERS);
+    setPage(1);
   }
 
   /**
-   * Opens booking for Premium families or shows the access explanation.
+   * Moves to another page of results and brings the top of the list into view.
+   * @param {number} nextPage - Page number.
+   * @returns {void}
+   * @sideEffects Updates pagination state and scrolls.
+   */
+  function changePage(nextPage) {
+    setPage(nextPage);
+    resultsRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  /**
+   * Opens booking, or the Premium explanation when the family is known not to
+   * have Premium. While access is still loading or could not be checked the
+   * sheet opens and the server decides (`PREMIUM_REQUIRED`).
    * @param {object} caregiver - Selected marketplace caregiver.
    * @returns {void}
-   * @sideEffects Opens the booking modal or Premium feature gate.
+   * @sideEffects Opens the booking sheet or the Premium feature gate.
    */
   function openBookingModal(caregiver) {
-    if (!hasPremium) {
+    if (subscription.isPremium === false) {
       setShowPremiumGate(true);
       return;
     }
@@ -355,169 +401,149 @@ export function CaregiverBrowsePage() {
     setSelectedCaregiver(caregiver);
   }
 
-  const hasAppliedFilters = Boolean(
-    appliedFilters.serviceType
-    || appliedFilters.day
-    || appliedFilters.search,
-  );
-  const totalPages = Math.ceil(caregivers.length / CAREGIVERS_PER_PAGE);
-  const firstCaregiverIndex = (page - 1) * CAREGIVERS_PER_PAGE;
-  const visibleCaregivers = [];
-
-  for (
-    let index = firstCaregiverIndex;
-    index < firstCaregiverIndex + CAREGIVERS_PER_PAGE
-      && index < caregivers.length;
-    index += 1
-  ) {
-    visibleCaregivers.push(caregivers[index]);
-  }
+  const query = filters.search.trim().toLowerCase();
+  const loadedCaregivers = directory.data || [];
+  const matchingCaregivers = query
+    ? loadedCaregivers.filter((caregiver) => (
+      (caregiver.name + " " + (caregiver.bio || "") + " " + (caregiver.serviceArea || ""))
+        .toLowerCase()
+        .includes(query)
+    ))
+    : loadedCaregivers;
+  const hasFilters = Boolean(filters.serviceType || filters.day || query);
+  const isLoaded = directory.status === "ready" || directory.status === "empty";
+  const status = isLoaded ? (matchingCaregivers.length ? "ready" : "empty") : directory.status;
+  const totalPages = Math.ceil(matchingCaregivers.length / CAREGIVERS_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(totalPages, 1));
+  const firstIndex = (currentPage - 1) * CAREGIVERS_PER_PAGE;
+  const visibleCaregivers = matchingCaregivers.slice(firstIndex, firstIndex + CAREGIVERS_PER_PAGE);
 
   return (
-    <main>
-      <AppHeader />
-      <div className="feature-page family-caregiver-marketplace">
-        <section className="family-caregiver-hero">
-          <div>
-            <span className="eyebrow">Verified care network</span>
-            <h1>Find the right caregiver</h1>
-            <p>
-              Compare professional experience, care services, and real weekly
-              availability before requesting a schedule.
-            </p>
-          </div>
-          <div className="family-caregiver-hero__trust">
-            <ShieldCheckIcon />
-            <div>
-              <strong>Admin verified</strong>
-              <span>Approved caregiver profiles only</span>
-            </div>
-          </div>
-        </section>
+    <>
+      <PageHeader
+        title="Find a caregiver"
+        meta="Everyone listed here has had their application reviewed and approved by an administrator."
+      />
 
-        <Card className="family-caregiver-filters">
-          <form onSubmit={applyFilters}>
-            <label className="field family-caregiver-search">
-              <span>Search professionals</span>
-              <span className="family-caregiver-search__input">
-                <SearchIcon size={17} />
-                <input
-                  value={filters.search}
-                  placeholder="Name, experience, or location"
-                  onChange={(event) => setFilters((current) => ({
-                    ...current,
-                    search: event.target.value,
-                  }))}
-                />
-              </span>
-            </label>
-            <label className="field">
-              <span>Care service</span>
-              <select
-                className="input"
-                value={filters.serviceType}
-                onChange={(event) => setFilters((current) => ({
-                  ...current,
-                  serviceType: event.target.value,
-                }))}
-              >
-                <option value="">All services</option>
-                {SERVICE_TYPES.map((type) => (
-                  <option key={type} value={type}>{humanize(type)}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Available day</span>
-              <select
-                className="input"
-                value={filters.day}
-                onChange={(event) => setFilters((current) => ({
-                  ...current,
-                  day: event.target.value,
-                }))}
-              >
-                <option value="">Any day</option>
-                {DAYS.map((day) => (
-                  <option key={day} value={day}>{humanize(day)}</option>
-                ))}
-              </select>
-            </label>
-            <div className="family-caregiver-filter-actions">
-              {hasAppliedFilters && (
-                <Button type="button" variant="secondary" onClick={clearFilters}>
-                  Clear
-                </Button>
-              )}
-              <Button type="submit" isLoading={loading}>
-                <SearchIcon size={17} />
-                Find caregivers
-              </Button>
-            </div>
-          </form>
-        </Card>
+      {subscription.isPremium === false && (
+        <PremiumRequiredNotice className="browse-premium" returnTo="/caregivers">
+          <strong className="alert__title">Browsing is free. Booking needs Premium.</strong>
+          Start the free trial or choose a plan before you send a booking request. Existing bookings and
+          care history remain available.
+        </PremiumRequiredNotice>
+      )}
 
-        <div className="family-caregiver-results-heading">
-          <div>
-            <h2>Available professionals</h2>
-            <p>
-              {caregivers.length} verified caregiver
-              {caregivers.length === 1 ? "" : "s"} found
-            </p>
-          </div>
-          {hasAppliedFilters && <span>Filtered results</span>}
-        </div>
-
-        {loading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading caregivers
-          </div>
-        )}
-        {error && <div className="alert alert--error">{error}</div>}
-
-        {!loading && !caregivers.length && (
-          <Card className="empty-state family-caregiver-empty">
-            <span className="feature-icon"><AlertIcon /></span>
-            <h2>No caregivers match these filters</h2>
-            <p>Try a different service, day, name, or location.</p>
-            {hasAppliedFilters && (
-              <Button type="button" variant="secondary" onClick={clearFilters}>
-                Clear all filters
-              </Button>
-            )}
-          </Card>
-        )}
-
-        <div className="family-caregiver-list">
-          {visibleCaregivers.map((caregiver) => (
-            <CaregiverCard
-              key={caregiver._id}
-              caregiver={caregiver}
-              onBook={openBookingModal}
+      <section className="browse-filters" aria-label="Filter caregivers">
+        <label className="field browse-search">
+          <span className="sr-only">Search caregivers by name or area</span>
+          <span className="browse-search__box">
+            <SearchIcon size={18} aria-hidden="true" className="browse-search__icon" />
+            <input
+              className="input browse-search__input"
+              type="search"
+              value={filters.search}
+              placeholder="Search by name or area"
+              autoComplete="off"
+              onChange={(event) => changeFilter("search", event.target.value)}
             />
-          ))}
+          </span>
+        </label>
+        <div className="browse-filters__scroll">
+          <div className="browse-filters__track">
+            <ChoiceChips
+              legend="Care service"
+              hideLegend
+              name="browse-service"
+              value={filters.serviceType}
+              onChange={(value) => changeFilter("serviceType", value)}
+              options={SERVICE_OPTIONS}
+            />
+          </div>
         </div>
+        <div className="browse-filters__scroll">
+          <div className="browse-filters__track">
+            <ChoiceChips
+              legend="Day the caregiver works"
+              hideLegend
+              name="browse-day"
+              value={filters.day}
+              onChange={(value) => changeFilter("day", value)}
+              options={DAY_OPTIONS}
+            />
+          </div>
+        </div>
+      </section>
 
-        <Pagination
-          page={page}
-          pages={totalPages}
-          total={caregivers.length}
-          label="caregivers"
-          disabled={loading}
-          onPageChange={setPage}
-        />
+      <div className="browse-results" ref={resultsRef}>
+        <p className="browse-results__count" role="status">
+          {isLoaded
+            ? `${plural(matchingCaregivers.length, "caregiver")}${hasFilters ? (matchingCaregivers.length === 1 ? " matches your filters" : " match your filters") : ""}`
+            : directory.status === "loading"
+              ? "Finding caregivers"
+              : ""}
+        </p>
+        {hasFilters && (
+          <Button type="button" variant="ghost" className="browse-results__clear" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
       </div>
+
+      <LoadState
+        status={status}
+        error={directory.error ? apiMessage(directory.error) : undefined}
+        onRetry={directory.reload}
+        errorTitle="The caregivers did not load"
+        loadingLabel="Loading caregivers"
+        empty={hasFilters
+          ? {
+            title: "No caregivers match these filters",
+            body: "Widen the search: choose “Any day” or “All services”, or shorten what you typed. Caregivers set their own working days and areas.",
+            action: (
+              <Button type="button" variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ),
+          }
+          : {
+            title: "No caregivers are listed yet",
+            body: "A caregiver appears here once an administrator has reviewed and approved their application.",
+          }}
+      >
+        {() => (
+          <>
+            <ul className="browse-list" aria-label="Caregivers" aria-busy={directory.refreshing || undefined}>
+              {visibleCaregivers.map((caregiver) => (
+                <CaregiverRow
+                  key={caregiver._id}
+                  caregiver={caregiver}
+                  onBook={openBookingModal}
+                />
+              ))}
+            </ul>
+            <Pagination
+              page={currentPage}
+              pages={totalPages}
+              total={matchingCaregivers.length}
+              label="caregivers"
+              disabled={directory.refreshing}
+              onPageChange={changePage}
+            />
+          </>
+        )}
+      </LoadState>
 
       <CaregiverBookingModal
         caregiver={selectedCaregiver}
+        initialServiceType={filters.serviceType}
         onClose={() => setSelectedCaregiver(null)}
       />
       <PremiumFeatureGate
         isOpen={showPremiumGate}
         featureName="Creating a new caregiver booking"
+        returnTo="/caregivers"
         onClose={() => setShowPremiumGate(false)}
       />
-    </main>
+    </>
   );
 }

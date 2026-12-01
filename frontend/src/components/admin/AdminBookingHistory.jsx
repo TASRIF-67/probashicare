@@ -1,242 +1,176 @@
-import { useEffect, useState } from "react";
-import { CalendarIcon, ClockIcon, UsersIcon } from "../Icons.jsx";
+import { useRef, useState } from "react";
+import { Button } from "../Button.jsx";
 import { Pagination } from "../Pagination.jsx";
+import { LoadState } from "../ui/LoadState.jsx";
+import { StatusTag } from "../ui/StatusTag.jsx";
+import { VisitTime } from "../ui/VisitTime.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { getStatusLabel } from "../../lib/statusMap.js";
+import { formatCount, humanize, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
-import { normalizeApiError } from "../../services/api.js";
+import { AdminFilterChips, AdminTableSkeleton, AdminTimestamp, AdminToolbar } from "./AdminParts.jsx";
 
-const STATUS_OPTIONS = [
-  {
-    value: "all",
-    label: "All statuses",
-  },
-  {
-    value: "pending",
-    label: "Pending",
-  },
-  {
-    value: "accepted",
-    label: "Accepted",
-  },
-  {
-    value: "confirmed",
-    label: "Confirmed",
-  },
-  {
-    value: "completed",
-    label: "Completed",
-  },
-  {
-    value: "cancelled",
-    label: "Cancelled",
-  },
-  {
-    value: "declined",
-    label: "Declined",
-  },
-];
-
-/**
- * Formats an admin booking date without shifting its calendar day.
- * @param {string|Date} value - Stored booking date.
- * @returns {string} Human-readable UTC date.
- * @sideEffects None.
- */
-function formatDate(value) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
+const ROWS_PER_PAGE = 20;
+const BOOKING_STATUSES = ["pending", "accepted", "confirmed", "completed", "cancelled", "declined"];
 
 /**
  * Displays read-only family-to-caregiver booking history for administrators.
- * @returns {import("react").ReactElement} Booking metrics, filters, records, and pagination.
- * @sideEffects Loads protected admin booking pages when filters change.
+ * @returns {import("react").ReactElement} Status filter, bookings table and pagination.
+ * @sideEffects Loads protected admin booking pages when the filter or page changes.
  */
 export function AdminBookingHistory() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const [state, setState] = useState({
-    loading: true,
-    bookings: [],
-    summary: null,
-    pagination: {
-      page: 1,
-      pages: 0,
-      total: 0,
-    },
-    error: "",
-  });
-
-  useEffect(() => {
-    let active = true;
-
-    /**
-     * Loads one filtered page of the platform booking audit history.
-     * @returns {Promise<void>}
-     * @sideEffects Calls the admin API and updates component state.
-     */
-    async function loadBookingHistory() {
-      setState(function markHistoryLoading(current) {
-        return {
-          ...current,
-          loading: true,
-          error: "",
-        };
-      });
-
-      try {
-        const result = await adminService.listBookings({
-          status,
-          page,
-          limit: 3,
-        });
-
-        if (active) {
-          setState({
-            loading: false,
-            bookings: result.bookings,
-            summary: result.summary,
-            pagination: result.pagination,
-            error: "",
-          });
-        }
-      } catch (requestError) {
-        if (active) {
-          setState(function showHistoryError(current) {
-            return {
-              ...current,
-              loading: false,
-              error: normalizeApiError(requestError).message,
-            };
-          });
-        }
-      }
-    }
-
-    loadBookingHistory();
-
-    return function stopHistoryLoad() {
-      active = false;
-    };
-  }, [status, page]);
+  const history = useAsync(
+    () =>
+      adminService.listBookings({
+        status,
+        page,
+        limit: ROWS_PER_PAGE,
+      }),
+    [status, page],
+    { isEmpty: (data) => !data?.bookings?.length },
+  );
 
   /**
    * Applies a status filter and returns to the first result page.
-   * @param {import("react").ChangeEvent<HTMLSelectElement>} event - Status selector change.
+   * @param {string} nextStatus - Chosen booking status, or "all".
    * @returns {void}
    * @sideEffects Updates status and page state.
    */
-  function changeStatus(event) {
-    setStatus(event.target.value);
+  function changeStatus(nextStatus) {
+    setStatus(nextStatus);
     setPage(1);
   }
 
-  const summary = state.summary || {
-    all: 0,
-    pending: 0,
-    accepted: 0,
-    confirmed: 0,
-    completed: 0,
-    cancelled: 0,
-    declined: 0,
-  };
-  const activeBookings = summary.accepted + summary.confirmed;
-  const closedBookings = summary.cancelled + summary.declined;
+  // Counts come from the server's summary; before the first answer the options carry no numbers.
+  // The last summary is kept while the next page loads, so the labels do not flicker.
+  const summaryRef = useRef(null);
+  if (history.data?.summary) summaryRef.current = history.data.summary;
+  if (history.status === "error") summaryRef.current = null;
+  const summary = summaryRef.current;
+  const statusOptions = [
+    { value: "all", label: summary ? `All ${formatCount(summary.all)}` : "All" },
+    ...BOOKING_STATUSES.map((value) => ({
+      value,
+      label: summary
+        ? `${getStatusLabel("booking", value)} ${formatCount(summary[value] || 0)}`
+        : getStatusLabel("booking", value),
+    })),
+  ];
+  const pagination = history.data?.pagination;
 
   return (
-    <section className="admin-booking-history" aria-labelledby="admin-booking-history-title">
-      <div className="admin-booking-history__heading">
-        <div>
-          <span className="eyebrow">Care operations</span>
-          <h2 id="admin-booking-history-title">Family-to-caregiver bookings</h2>
-          <p>
-            Read-only history of every care request and its current workflow status.
-          </p>
-        </div>
-        <label className="field admin-booking-history__filter">
-          <span>Filter status</span>
-          <select
-            className="input"
-            value={status}
-            disabled={state.loading}
-            onChange={changeStatus}
-          >
-            {STATUS_OPTIONS.map((option) => (
-              <option value={option.value} key={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+    <section aria-label="Bookings">
+      <AdminToolbar
+        label="Filter bookings"
+        count={pagination ? plural(pagination.total, "booking") : null}
+      >
+        <AdminFilterChips
+          label="Filter by booking status"
+          name="booking-status"
+          value={status}
+          onChange={changeStatus}
+          options={statusOptions}
+        />
+        {status !== "all" && (
+          <Button variant="ghost" onClick={() => changeStatus("all")}>
+            Clear filter
+          </Button>
+        )}
+      </AdminToolbar>
 
-      <div className="admin-booking-metrics" aria-label="Booking status summary">
-        <div><span>All bookings</span><strong>{summary.all}</strong></div>
-        <div><span>Pending review</span><strong>{summary.pending}</strong></div>
-        <div><span>Active care</span><strong>{activeBookings}</strong></div>
-        <div><span>Completed</span><strong>{summary.completed}</strong></div>
-        <div><span>Closed</span><strong>{closedBookings}</strong></div>
-      </div>
+      <LoadState
+        status={history.status}
+        error={history.error}
+        onRetry={history.reload}
+        errorTitle="The bookings did not load"
+        loadingLabel="Loading bookings"
+        skeleton={<AdminTableSkeleton />}
+        empty={
+          status === "all"
+            ? { title: "No bookings yet", body: "A booking appears here as soon as a family requests a caregiver." }
+            : {
+                title: `No bookings are ${getStatusLabel("booking", status).toLowerCase()}`,
+                body: "Choose another status to see the rest.",
+                action: (
+                  <Button variant="secondary" onClick={() => changeStatus("all")}>
+                    Show all bookings
+                  </Button>
+                ),
+              }
+        }
+      >
+        {() => (
+          <div className="admin-list">
+            <div className="table-wrap">
+              <table className="table table--compact table--stack">
+                <thead>
+                  <tr>
+                    <th scope="col">Family</th>
+                    <th scope="col">Caregiver</th>
+                    <th scope="col">Parent</th>
+                    <th scope="col">Care</th>
+                    <th scope="col">Dates</th>
+                    <th scope="col" className="table__num">
+                      Visits
+                    </th>
+                    <th scope="col">Requested</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.data.bookings.map((booking) => {
+                    const sameDay =
+                      !booking.endDate || String(booking.endDate).slice(0, 10) === String(booking.startDate).slice(0, 10);
 
-      {state.error && <div className="alert alert--error">{state.error}</div>}
-      {state.loading && (
-        <div className="page-loader-inline">
-          <span className="spinner" />
-          Loading booking history
-        </div>
-      )}
-
-      {!state.loading && !state.error && state.bookings.length === 0 && (
-        <div className="admin-booking-history__empty">
-          <CalendarIcon />
-          <strong>No matching bookings</strong>
-          <span>Try another status filter.</span>
-        </div>
-      )}
-
-      <div className="admin-booking-table" aria-live="polite">
-        {state.bookings.map((booking) => (
-          <article className={"admin-booking-row admin-booking-row--" + booking.status} key={booking.id}>
-            <div className="admin-booking-row__route">
-              <span className="admin-booking-row__icon"><UsersIcon size={19} /></span>
-              <div>
-                <strong>{booking.family?.name || "Unknown family"}</strong>
-                <span>booked</span>
-                <strong>{booking.caregiver?.name || "Unknown caregiver"}</strong>
-              </div>
+                    return (
+                      <tr key={booking.id}>
+                        <th scope="row" className="admin-td-nowrap">{booking.family?.name || "Unknown family"}</th>
+                        <td data-label="Caregiver" className="admin-td-nowrap">{booking.caregiver?.name || "Unknown caregiver"}</td>
+                        <td data-label="Parent" className="admin-td-nowrap">{booking.elderlyProfile?.name || "Not recorded"}</td>
+                        <td data-label="Care" className="admin-td-nowrap">
+                          <span className="admin-cell">
+                            <span>{humanize(booking.serviceType)}</span>
+                            <span className="admin-cell__sub">{humanize(booking.bookingType)}</span>
+                          </span>
+                        </td>
+                        <td data-label="Dates" className="admin-td-nowrap">
+                          <VisitTime kind="date" value={booking.startDate} weekday={false} />
+                          {!sameDay && (
+                            <>
+                              {" – "}
+                              <VisitTime kind="date" value={booking.endDate} weekday={false} />
+                            </>
+                          )}
+                        </td>
+                        <td data-label="Visits" className="table__num">
+                          {formatCount(booking.occurrences?.length || 0)}
+                        </td>
+                        <td data-label="Requested">
+                          <AdminTimestamp value={booking.createdAt} />
+                        </td>
+                        <td data-label="Status" className={booking.statusReason ? "admin-td-wrap admin-td-status" : undefined}>
+                          <StatusTag status={booking.status} domain="booking" />
+                          {booking.statusReason && <span className="admin-note">Reason given: {booking.statusReason}</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <div className="admin-booking-row__care">
-              <strong>{booking.elderlyProfile?.name || "Legacy care recipient"}</strong>
-              <span>{booking.serviceType} · {booking.bookingType}</span>
-            </div>
-            <div className="admin-booking-row__schedule">
-              <span><CalendarIcon size={15} /> {formatDate(booking.startDate)} - {formatDate(booking.endDate)}</span>
-              <span><ClockIcon size={15} /> {booking.occurrences.length} scheduled visit{booking.occurrences.length === 1 ? "" : "s"}</span>
-            </div>
-            <div className="admin-booking-row__status">
-              <span className={"status-badge status-badge--" + booking.status}>
-                {booking.status}
-              </span>
-              <small>Requested {formatDate(booking.createdAt)}</small>
-            </div>
-            {booking.statusReason && (
-              <div className="admin-booking-row__reason">
-                <strong>Status note:</strong> {booking.statusReason}
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
-
-      <Pagination
-        page={state.pagination.page}
-        pages={state.pagination.pages}
-        total={state.pagination.total}
-        label="bookings"
-        disabled={state.loading}
-        onPageChange={setPage}
-      />
+            <Pagination
+              page={pagination.page}
+              pages={pagination.pages}
+              total={pagination.total}
+              label="bookings"
+              disabled={history.refreshing}
+              onPageChange={setPage}
+            />
+          </div>
+        )}
+      </LoadState>
     </section>
   );
 }

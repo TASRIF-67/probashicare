@@ -1,0 +1,154 @@
+/*
+ * Authentication frame — structure only.
+ * Owner: shell. Emitted by components/AuthLayout.jsx.
+ * The forms inside, and any finer styling of the story column, belong to the
+ * auth area (styles/areas/auth.css, which sits in a higher layer and can refine
+ * any rule here through its own classes).
+ * Look: the owner's chosen style — a white page with the form on white;
+ * in the split layout the story sits in a grey rounded panel beside the form.
+ *
+ *   .auth-frame[data-layout="split"|"single"][data-variant="family"|"caregiver"]
+ *     .auth-frame-header        logo · Home
+ *     main.auth-frame-main#main
+ *       .auth-frame-story       .auth-frame-title (the h1) · .auth-frame-description · `story` slot
+ *       .auth-frame-access      .auth-frame-accessory · .auth-frame-body (the form)
+ *     .auth-frame-footer
+ */
+@layer layout {
+  .auth-frame {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-canvas);
+    color: var(--color-text);
+  }
+
+  .auth-frame-header,
+  .auth-frame-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: calc(var(--width-page) + 2 * var(--page-gutter));
+    margin-inline: auto;
+    padding-inline: var(--page-gutter);
+  }
+
+  .auth-frame-header {
+    min-height: var(--space-16);
+  }
+
+  .auth-frame-home,
+  .auth-frame-theme {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+  }
+
+  .auth-frame-home:hover,
+  .auth-frame-theme:hover {
+    color: var(--color-action);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .auth-frame-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-6);
+    width: 100%;
+    max-width: calc(var(--width-page) + 2 * var(--page-gutter));
+    margin-inline: auto;
+    padding: var(--space-4) var(--page-gutter) var(--space-10);
+  }
+
+  .auth-frame-story {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  /* A normal-sized bold heading — no oversized display type. */
+  .auth-frame-title {
+    margin: 0;
+    font-size: var(--text-24);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  .auth-frame-description {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .auth-frame-access {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .auth-frame-body {
+    min-width: 0;
+  }
+
+  /* layout="single": title, description and form as one centred column on white. */
+  .auth-frame[data-layout="single"] .auth-frame-main {
+    max-width: calc(var(--space-16) * 7 + 2 * var(--page-gutter));
+  }
+
+  /* layout="split": the story in a grey rounded panel; on phones it sits above
+     the form, from 900 px beside it. */
+  .auth-frame[data-layout="split"] .auth-frame-story {
+    padding: var(--space-5);
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+  }
+
+  .auth-frame-footer {
+    min-height: var(--space-16);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .auth-frame-theme {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
+  @media (min-width: 900px) {
+    .auth-frame-main {
+      padding-block: var(--space-10) var(--space-16);
+    }
+
+    .auth-frame[data-layout="split"] .auth-frame-main {
+      grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--space-16) * 7));
+      column-gap: var(--space-12);
+      align-items: start;
+    }
+
+    .auth-frame[data-layout="split"] .auth-frame-story {
+      gap: var(--space-3);
+      padding: var(--space-10);
+      border-radius: var(--radius-lg);
+    }
+
+    .auth-frame[data-layout="split"] .auth-frame-title {
+      font-size: var(--text-30);
+    }
+  }
+}

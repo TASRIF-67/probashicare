@@ -1,0 +1,180 @@
+/*
+ * Area stylesheet: auth
+ * Owned by the auth area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Sign in, sign up, verify email, forgot and reset password (pages/auth/*).
+ * The frame around them (`auth-frame-*`) belongs to the shell: it draws the white
+ * page and, in the split layout, the grey rounded story panel.
+ *
+ *   .auth-panel                 the column of notices, Google, form and links (on white)
+ *   .auth-google                Google button and the "or use email" rule
+ *   .auth-field-group           a field with a link directly under it
+ *   .auth-resend                "send a new link" block under an error (a small grey panel)
+ *   .auth-actions               stacked pill buttons that end a state
+ *   .auth-links                 quiet links under the form
+ *   .auth-story (+ --beside | --below)   what happens after sign-up, a point per icon square
+ */
+@layer areas {
+  .auth-panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .auth-panel > p {
+    margin: 0;
+  }
+
+  .auth-muted {
+    color: var(--color-text-muted);
+  }
+
+  /* An email address never breaks the layout, however long. */
+  .auth-address {
+    overflow-wrap: anywhere;
+  }
+
+  .auth-feedback {
+    margin: 0;
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  /* ── Google first, then email ──────────────────────────────────────────── */
+
+  .auth-google {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .auth-google-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: var(--target-min);
+  }
+
+  .auth-divider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .auth-divider::before,
+  .auth-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--color-border);
+  }
+
+  /* ── Fields and links ──────────────────────────────────────────────────── */
+
+  .auth-field-group {
+    display: grid;
+    justify-items: start;
+    min-width: 0;
+  }
+
+  .auth-field-group > label {
+    width: 100%;
+  }
+
+  .auth-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    font-weight: var(--weight-strong);
+  }
+
+  .auth-links {
+    display: grid;
+    margin: 0;
+    padding: var(--space-2) 0 0;
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    list-style: none;
+  }
+
+  .auth-links > li {
+    margin: 0;
+  }
+
+  .auth-resend {
+    --card-padding: var(--space-4);
+
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+  }
+
+  .auth-resend > p {
+    margin: 0;
+  }
+
+  .auth-actions {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .auth-wait {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-text-muted);
+  }
+
+  /* ── What happens after sign-up ────────────────────────────────────────── */
+
+  .auth-story {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .auth-story--beside {
+    display: none;
+  }
+
+  .auth-story-title {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .auth-story-list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .auth-story-point {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  @media (min-width: 900px) {
+    .auth-story--beside {
+      display: grid;
+      margin-top: var(--space-5);
+    }
+
+    .auth-story--below {
+      display: none;
+    }
+  }
+}

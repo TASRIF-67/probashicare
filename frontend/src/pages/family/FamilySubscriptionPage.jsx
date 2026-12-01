@@ -1,18 +1,23 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
-import { AppHeader } from "../../components/AppHeader.jsx";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
+import { ClockIcon, InfoIcon } from "../../components/Icons.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
-import { CurrentSubscriptionCard } from "../../components/subscription/CurrentSubscriptionCard.jsx";
+import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
+import { LoadState, SkeletonRows } from "../../components/ui/LoadState.jsx";
+import { Money } from "../../components/ui/Money.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import {
-  CheckIcon,
-  ClockIcon,
-  MoneyIcon,
-  ShieldCheckIcon,
-} from "../../components/Icons.jsx";
+  CurrentSubscriptionCard,
+  formatBillingDateTime,
+  planTitle,
+} from "../../components/subscription/CurrentSubscriptionCard.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useSubscription } from "../../context/SubscriptionContext.jsx";
+import { formatMoney, humanize } from "../../lib/format.js";
 import { normalizeApiError } from "../../services/api.js";
 import { subscriptionService } from "../../services/subscriptionService.js";
 
@@ -21,16 +26,9 @@ const PAYMENT_METHODS = [
   { value: "test_mobile_banking", label: "Test mobile banking" },
   { value: "test_wallet", label: "Test wallet" },
 ];
-
-/**
- * Formats a stored date and time for subscription presentation.
- * @param {string|Date|null} value - Stored date.
- * @returns {string} Local date/time or Not available.
- * @sideEffects None.
- */
-function formatDateTime(value) {
-  return value ? new Date(value).toLocaleString() : "Not available";
-}
+const PAYMENTS_PER_PAGE = 10;
+const TRIAL_DAYS = 7;
+const SANDBOX_NOTE = "Payments here run in a sandbox for testing. No real money moves.";
 
 /**
  * Formats the access period stored with a subscription plan.
@@ -40,7 +38,7 @@ function formatDateTime(value) {
  */
 function formatPlanDuration(plan) {
   if (plan.durationType === "hours" && plan.durationValue === 24) {
-    return "24-hour access";
+    return "24 hours";
   }
 
   if (plan.durationValue === 1) {
@@ -57,45 +55,18 @@ function formatPlanDuration(plan) {
 }
 
 /**
- * Displays one backend-controlled Premium plan without repeating shared benefits.
- * @param {{plan: object, onSelect: (plan: object) => void}} props - Plan data and checkout selection handler.
- * @returns {import("react").ReactElement} One comparison-friendly plan card.
- * @sideEffects Calls `onSelect` when the purchase button is activated.
+ * Replaces the address without reloading; a refusal by the browser (some
+ * embedded or sandboxed contexts) must not take the page down.
+ * @param {string} path - Path to show in the address bar.
+ * @returns {void}
+ * @sideEffects Rewrites the current history entry, keeping its state.
  */
-function SubscriptionPlanCard({ plan, onSelect }) {
-  let badge = "Flexible access";
-  let className = "subscription-plan-card";
-
-  if (plan.code === "monthly") {
-    badge = "Most popular";
-    className += " subscription-plan-card--featured";
+function replaceAddress(path) {
+  try {
+    window.history.replaceState(window.history.state, "", path);
+  } catch {
+    // The address keeps its query string; the return is still handled once.
   }
-
-  if (plan.code === "yearly") {
-    badge = "Best long-term value";
-  }
-
-  return (
-    <Card className={className}>
-      <div className="subscription-plan-card__topline">
-        <span>{formatPlanDuration(plan)}</span>
-        <small>{badge}</small>
-      </div>
-      <h3>{plan.name}</h3>
-      <div className="subscription-plan-card__price">
-        <strong>BDT {plan.price.toLocaleString()}</strong>
-        <span>one-time payment</span>
-      </div>
-      <p>{plan.description}</p>
-      <div className="subscription-plan-card__included">
-        <CheckIcon size={16} />
-        Complete Premium access
-      </div>
-      <Button onClick={() => onSelect(plan)}>
-        Choose {plan.name}
-      </Button>
-    </Card>
-  );
 }
 
 /**
@@ -106,6 +77,8 @@ function SubscriptionPlanCard({ plan, onSelect }) {
 export function FamilySubscriptionPage() {
   const [state, setState] = useState({
     loading: true,
+    loaded: false,
+    refreshing: false,
     plans: [],
     paymentOptions: null,
     subscription: null,
@@ -119,10 +92,17 @@ export function FamilySubscriptionPage() {
   const [paymentMethod, setPaymentMethod] = useState("test_card");
   const [paymentPage, setPaymentPage] = useState(1);
   const [busy, setBusy] = useState("");
+  const [trialEndsAt, setTrialEndsAt] = useState(null);
+  const [trialError, setTrialError] = useState("");
+  const [stripePending, setStripePending] = useState(false);
   const settledPaymentIds = useRef(new Set());
   const stripeReturnHandled = useRef(false);
   const { showToast } = useToast();
   const { refreshSubscription } = useSubscription();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedReturn = location.state?.returnTo;
+  const returnTo = typeof requestedReturn === "string" && requestedReturn.startsWith("/") ? requestedReturn : "";
   const reminderDismissalHasEnded =
     state.reminder?.dismissedUntil &&
     new Date(state.reminder.dismissedUntil).getTime() <= Date.now();
@@ -136,14 +116,26 @@ export function FamilySubscriptionPage() {
    * @sideEffects Calls three subscription APIs and updates page state.
    */
   const loadPage = useCallback(async () => {
+    setState((current) => ({ ...current, refreshing: current.loaded }));
+
     try {
       const results = await Promise.all([
         subscriptionService.listPlans(),
         refreshSubscription(),
-        subscriptionService.listPayments({ page: paymentPage, limit: 3 }),
+        subscriptionService.listPayments({ page: paymentPage, limit: PAYMENTS_PER_PAGE }),
       ]);
+
+      if (!results[1]) {
+        // The shared check answers null when it could not reach the server.
+        const failure = new Error("Your plan could not be checked. Nothing has changed; try again in a moment.");
+        failure.isPlanCheck = true;
+        throw failure;
+      }
+
       setState({
         loading: false,
+        loaded: true,
+        refreshing: false,
         plans: results[0].plans,
         paymentOptions: results[0].paymentOptions,
         subscription: results[1].subscription,
@@ -157,7 +149,8 @@ export function FamilySubscriptionPage() {
       setState((current) => ({
         ...current,
         loading: false,
-        error: normalizeApiError(error).message,
+        refreshing: false,
+        error: error?.isPlanCheck ? error.message : normalizeApiError(error).message,
       }));
     }
   }, [paymentPage, refreshSubscription]);
@@ -209,25 +202,26 @@ export function FamilySubscriptionPage() {
 
           if (payment?.status === "completed") {
             showToast(
-              "Stripe test payment completed. Premium access is active.",
+              "The test payment completed. Premium is active.",
               "success",
             );
+          } else if (payment?.status === "pending") {
+            // Stays on the page until the family checks again: a toast alone
+            // would leave someone who has just paid looking at "No plan".
+            setStripePending(true);
           } else {
-            showToast(
-              "Stripe accepted the test checkout. The signed webhook is still processing.",
-              "info",
-            );
+            showToast("The test payment did not complete. Your plan has not changed.", "info");
           }
         } else if (stripeResult === "cancelled" && paymentId) {
           await subscriptionService.cancelStripeCheckout(paymentId);
-          showToast("Stripe test checkout was cancelled.", "info");
+          showToast("The test checkout was cancelled. Your plan has not changed.", "info");
         }
 
         await loadPage();
       } catch (error) {
         showToast(normalizeApiError(error).message, "error");
       } finally {
-        window.history.replaceState({}, "", "/subscription");
+        replaceAddress("/subscription");
       }
     }
 
@@ -256,15 +250,36 @@ export function FamilySubscriptionPage() {
     return cancelAbandonedCheckout;
   }, [pendingPaymentId]);
 
+  /**
+   * Opens the confirmation for the one-time trial, stating when it would end.
+   * @returns {void}
+   * @sideEffects Opens the confirmation dialog.
+   */
+  function askToStartTrial() {
+    setTrialError("");
+    setTrialEndsAt(new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000));
+  }
+
   /** Activates the one-time trial. @returns {Promise<void>} @sideEffects Calls API and refreshes page. */
   async function activateTrial() {
     setBusy("trial");
+    setTrialError("");
     try {
-      await subscriptionService.activateTrial();
-      showToast("Your seven-day Premium trial is active.", "success");
+      const result = await subscriptionService.activateTrial();
+      const endsAt = result?.access?.expiresAt || result?.subscription?.currentPeriodEndsAt;
+      showToast(
+        endsAt
+          ? "Your free trial is active until " + formatBillingDateTime(endsAt) + "."
+          : "Your seven-day Premium trial is active.",
+        "success",
+      );
+      setTrialEndsAt(null);
       await loadPage();
     } catch (error) {
-      showToast(normalizeApiError(error).message, "error");
+      // For example the server's "A paid Premium plan is already active, so
+      // the free trial cannot be started." — shown where the family asked.
+      setTrialError(normalizeApiError(error).message);
+      await loadPage();
     } finally {
       setBusy("");
     }
@@ -331,10 +346,21 @@ export function FamilySubscriptionPage() {
     try {
       if (action === "success") {
         await subscriptionService.simulateSuccess(paymentId);
-        showToast("Prototype payment completed. Premium is active.", "success");
+        showToast(
+          "The test payment completed. Premium is active.",
+          "success",
+          returnTo
+            ? {
+              action: {
+                label: "Continue",
+                onClick: () => navigate(returnTo),
+              },
+            }
+            : undefined,
+        );
       } else if (action === "failure") {
         await subscriptionService.simulateFailure(paymentId);
-        showToast("The simulated payment failed. Access was not changed.", "info");
+        showToast("The test payment failed. Your plan has not changed.", "info");
       } else {
         await subscriptionService.cancelPayment(paymentId);
       }
@@ -348,7 +374,7 @@ export function FamilySubscriptionPage() {
     }
   }
 
-    /**
+  /**
    * Closes checkout and cancels a pending payment before hiding the modal.
    * @returns {Promise<void>}
    * @sideEffects May call the cancellation API, refresh history, and close the modal.
@@ -379,215 +405,439 @@ export function FamilySubscriptionPage() {
       setBusy("");
     }
   }
-/** Dismisses the current renewal reminder for one day. @returns {Promise<void>} @sideEffects Persists dismissal. */
+
+  /** Dismisses the current renewal reminder for one day. @returns {Promise<void>} @sideEffects Persists dismissal. */
   async function dismissReminder() {
     if (!state.reminder?._id) {
       return;
     }
-    await subscriptionService.dismissReminder(state.reminder._id, 24);
-    setState((current) => ({ ...current, reminder: null }));
+
+    setBusy("reminder");
+
+    try {
+      await subscriptionService.dismissReminder(state.reminder._id, 24);
+      setState((current) => ({ ...current, reminder: null }));
+    } catch (error) {
+      showToast(normalizeApiError(error).message, "error");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  /**
+   * Loads the page again after a failed first load.
+   * @returns {void}
+   * @sideEffects Shows the loading state and calls the APIs.
+   */
+  function retryLoad() {
+    setState((current) => ({ ...current, loading: true, error: "" }));
+    loadPage();
+  }
+
+  /**
+   * Checks again whether a payment that Stripe accepted has been applied.
+   * @returns {Promise<void>}
+   * @sideEffects Reloads the page data; clears the notice once Premium is active.
+   */
+  async function checkStripeAgain() {
+    setBusy("stripe-check");
+    await loadPage();
+    setBusy("");
   }
 
   const stripeEnabled = Boolean(
     state.paymentOptions?.stripeEnabled,
   );
+  const isPremium = Boolean(state.access?.isPremium);
+  const currentPlanCode = isPremium && state.subscription?.status === "active"
+    ? state.subscription?.planSnapshot?.code
+    : "";
+  const expiredPlanCode = !isPremium ? state.subscription?.planSnapshot?.code : "";
+  const renewablePlan = state.plans.find((plan) => plan.code === (currentPlanCode || expiredPlanCode));
+  // The one-time trial is offered only to a family that has never used it and
+  // has no Premium now: starting it would replace an active paid plan.
+  const canStartTrial = state.loaded
+    && !state.subscription?.trialUsed
+    && !isPremium
+    && state.subscription?.status !== "active";
+  const pageStatus = state.loading ? "loading" : state.loaded ? "ready" : "error";
+  const accessEndsAt = isPremium ? state.access?.expiresAt : null;
 
-  if (state.loading) {
-    return <main><AppHeader /><div className="page-loader"><span className="spinner" /> Loading subscription</div></main>;
+  /**
+   * Opens the checkout for one plan.
+   * @param {object} plan - Plan chosen by the family.
+   * @returns {void}
+   * @sideEffects Opens the checkout sheet.
+   */
+  function choosePlan(plan) {
+    setCheckout({ plan, payment: null });
+  }
+
+  let currentAction = (
+    <a className="button button--secondary" href="#plan-options">
+      Choose a plan
+    </a>
+  );
+
+  if (renewablePlan) {
+    currentAction = (
+      <Button
+        type="button"
+        variant={isPremium || canStartTrial ? "secondary" : "primary"}
+        onClick={() => choosePlan(renewablePlan)}
+      >
+        Renew
+      </Button>
+    );
+  } else if (!isPremium && !canStartTrial) {
+    currentAction = (
+      <a className="button button--primary" href="#plan-options">
+        Choose a plan
+      </a>
+    );
   }
 
   return (
-    <main>
-      <AppHeader />
-      <div className="feature-page subscription-page">
-        <header className="subscription-page-heading">
-          <div>
-            <span className="eyebrow">Family subscription</span>
-            <h1>Premium care, on your terms.</h1>
-            <p>
-              Every plan unlocks the same Premium tools. Choose the access period
-              that matches your family&apos;s current care needs.
-            </p>
-          </div>
-          <span className="subscription-page-heading__note">
-            <ShieldCheckIcon size={17} />
-            {stripeEnabled
-              ? "Stripe secure sandbox payments"
-              : "Prototype payments for testing"}
-          </span>
-        </header>
-        {state.error && <div className="alert alert--error">{state.error}</div>}
-        {shouldShowReminder && (
-          <div className="subscription-reminder">
-            <div><strong>{state.reminder.title}</strong><p>{state.reminder.message}</p></div>
-            <Button variant="secondary" onClick={dismissReminder}>Remind me later</Button>
+    <>
+      <PageHeader
+        title="Subscription"
+        meta="You pay once for a period of Premium. Nothing renews or is charged by itself."
+        back={returnTo
+          ? { to: returnTo, label: returnTo === "/caregivers" ? "Back to caregivers" : "Back" }
+          : undefined}
+      />
+
+      <LoadState
+        status={pageStatus}
+        error={state.error}
+        onRetry={retryLoad}
+        errorTitle="Your subscription did not load"
+        loadingLabel="Loading subscription"
+        skeleton={<SkeletonRows count={4} />}
+      >
+        {() => (
+          <div className="plan-page">
+            {state.error && (
+              <div className="alert alert--error" role="alert">
+                <div>{state.error}</div>
+                <Button type="button" variant="secondary" className="alert__action" onClick={loadPage}>
+                  Try again
+                </Button>
+              </div>
+            )}
+
+            {stripePending && !isPremium && (
+              <div className="alert alert--info plan-alert" role="status">
+                <div>
+                  <strong className="alert__title">Payment received</strong>
+                  Premium is being switched on. This can take a minute.
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="alert__action"
+                  isLoading={busy === "stripe-check"}
+                  onClick={checkStripeAgain}
+                >
+                  Check again
+                </Button>
+              </div>
+            )}
+
+            {shouldShowReminder && (
+              <div className="alert alert--warning plan-alert">
+                <div>
+                  <strong className="alert__title">{state.reminder.title}</strong>
+                  {state.reminder.message}
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="alert__action"
+                  isLoading={busy === "reminder"}
+                  onClick={dismissReminder}
+                >
+                  Remind me later
+                </Button>
+              </div>
+            )}
+
+            <CurrentSubscriptionCard
+              subscription={state.subscription}
+              access={state.access}
+              action={currentAction}
+            />
+
+            {canStartTrial && (
+              <section className="panel plan-trial" aria-labelledby="plan-trial-title">
+                <span className="icon-tile" aria-hidden="true">
+                  <ClockIcon size={18} />
+                </span>
+                <div className="plan-trial__text">
+                  <h2 className="plan-trial__title" id="plan-trial-title">Free trial for seven days</h2>
+                  <p className="plan-trial__body">
+                    All of Premium, with no payment. It can be used once, and the seven days start
+                    as soon as you begin.
+                  </p>
+                </div>
+                <div className="plan-trial__action">
+                  <Button type="button" onClick={askToStartTrial}>
+                    Start free trial
+                  </Button>
+                </div>
+              </section>
+            )}
+
+            <section className="plan-section" aria-labelledby="plan-options">
+              <div className="plan-section__heading">
+                <h2 id="plan-options" className="plan-section__title">Plans</h2>
+                <p className="plan-section__meta">
+                  Every plan gives the same Premium: booking caregivers, wellness trends, early alerts
+                  and report summaries. They differ only in how long it lasts.
+                </p>
+              </div>
+              {state.plans.length ? (
+                <ul className="plan-list">
+                  {state.plans.map((plan) => {
+                    const isCurrent = plan.code === currentPlanCode;
+
+                    return (
+                      <li
+                        className={isCurrent ? "panel plan-card plan-card--current" : "panel plan-card"}
+                        key={plan._id}
+                      >
+                        <div className="plan-card__head">
+                          <h3 className="plan-card__name">{planTitle(plan.name)}</h3>
+                          {isCurrent && <StatusTag tone="done" label="Your current plan" />}
+                        </div>
+                        <p className="plan-card__price">
+                          <Money amount={plan.price} className="figure" />
+                          <span className="figure__unit">one payment</span>
+                        </p>
+                        <p className="plan-card__what">
+                          {formatPlanDuration(plan)} of Premium
+                          {isCurrent && accessEndsAt ? ", added after your current period ends" : ""}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="plan-card__choose"
+                          onClick={() => choosePlan(plan)}
+                        >
+                          {isCurrent ? "Renew" : "Choose"}
+                          <span className="sr-only"> {planTitle(plan.name)}</span>
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="plan-section__meta">No plans are on offer at the moment.</p>
+              )}
+              <div className="alert alert--info">
+                <InfoIcon size={18} aria-hidden="true" />
+                <div>
+                  {SANDBOX_NOTE}
+                  {!canStartTrial && !isPremium && state.subscription?.trialUsed
+                    ? " Your free trial has already been used."
+                    : ""}
+                </div>
+              </div>
+            </section>
+
+            <section className="plan-section" id="payment-history" aria-labelledby="payment-history-title">
+              <div className="plan-section__heading">
+                <h2 id="payment-history-title" className="plan-section__title">Payment history</h2>
+              </div>
+              {state.payments.length ? (
+                <div className="table-wrap plan-table-wrap" aria-busy={state.refreshing || undefined}>
+                  <table className="table table--stack">
+                    <thead>
+                      <tr>
+                        <th scope="col">Plan</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Method</th>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="table__num">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {state.payments.map((payment) => (
+                        <tr key={payment._id}>
+                          <th scope="row">{planTitle(payment.planSnapshot?.name)}</th>
+                          <td data-label="Date">
+                            {formatBillingDateTime(payment.completedAt || payment.createdAt)}
+                          </td>
+                          <td data-label="Method">
+                            {payment.provider === "stripe" ? "Stripe sandbox" : humanize(payment.paymentMethod)}
+                          </td>
+                          <td data-label="Reference">
+                            <span className="plan-reference">
+                              <span>{payment.transactionReference}</span>
+                              {payment.confirmationReference && (
+                                <span className="plan-reference__second">
+                                  Confirmation {payment.confirmationReference}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td data-label="Status">
+                            <StatusTag status={payment.status} domain="payment" />
+                          </td>
+                          <td data-label="Amount" className="table__num">
+                            <Money amount={payment.amount} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="plan-section__meta">
+                  No payments yet. Each payment appears here with its reference and status.
+                </p>
+              )}
+              {state.paymentPagination && (
+                <Pagination
+                  page={state.paymentPagination.page}
+                  pages={state.paymentPagination.pages}
+                  total={state.paymentPagination.total}
+                  label="payments"
+                  disabled={state.refreshing}
+                  onPageChange={setPaymentPage}
+                />
+              )}
+            </section>
           </div>
         )}
-        <CurrentSubscriptionCard
-          subscription={state.subscription}
-          access={state.access}
-        />
-        <section className="subscription-trial-card">
-          <div className="subscription-trial-card__icon">
-            <ShieldCheckIcon />
-          </div>
-          <div>
-            <span className="eyebrow">One-time trial</span>
-            <h2>Explore every Premium tool for seven days.</h2>
-            <p>No test payment is required to activate an eligible trial.</p>
-          </div>
-          {!state.subscription?.trialUsed ? (
-            <Button isLoading={busy === "trial"} onClick={activateTrial}>Activate free trial</Button>
-          ) : (
-            <span className="subscription-trial-card__used">
-              <CheckIcon size={16} />
-              Trial already used
-            </span>
-          )}
-        </section>
+      </LoadState>
 
-        <section className="subscription-includes">
-          <div className="subscription-includes__heading">
-            <span className="eyebrow">Included with every plan</span>
-            <h2>One Premium experience. Three access periods.</h2>
-          </div>
-          <div className="subscription-includes__items">
-            <span><CheckIcon size={16} /> Caregiver booking coordination</span>
-            <span><CheckIcon size={16} /> Wellness insights and AI summaries</span>
-            <span><CheckIcon size={16} /> Early alerts and advanced vital trends</span>
-            <span><CheckIcon size={16} /> Manual renewal with no automatic billing</span>
-          </div>
-        </section>
+      <ConfirmDialog
+        open={Boolean(trialEndsAt)}
+        title="Start your free trial now?"
+        body={trialEndsAt
+          ? "The seven days start now and end on " + formatBillingDateTime(trialEndsAt)
+            + ". The trial can be used once, and no payment is asked for."
+          : ""}
+        confirmLabel="Start free trial"
+        cancelLabel="Not now"
+        busy={busy === "trial"}
+        onConfirm={activateTrial}
+        onCancel={() => setTrialEndsAt(null)}
+      >
+        {trialError && (
+          <div className="alert alert--error plan-dialog-alert" role="alert">{trialError}</div>
+        )}
+      </ConfirmDialog>
 
-        <section className="subscription-plan-section" aria-labelledby="plan-options-title">
-          <div className="subscription-plan-section__heading">
-            <div>
-              <span className="eyebrow">Choose your duration</span>
-              <h2 id="plan-options-title">Simple options without hidden differences.</h2>
-            </div>
-            <p>Prices are backend-controlled development values shown in BDT.</p>
-          </div>
-          <div className="subscription-plan-grid">
-          {state.plans.map((plan) => (
-            <SubscriptionPlanCard
-              key={plan._id}
-              plan={plan}
-              onSelect={(selectedPlan) => {
-                setCheckout({ plan: selectedPlan, payment: null });
-              }}
-            />
-          ))}
-          </div>
-        </section>
-        <section className="subscription-history" id="payment-history">
-          <div className="page-heading"><span className="eyebrow">Payment records</span><h2>Payment history</h2></div>
-          {!state.payments.length && <div className="empty-state">No payments yet.</div>}
-          {state.payments.map((payment) => (
-            <div className="subscription-payment-row" key={payment._id}>
-              <div><strong>{payment.planSnapshot.name}</strong><span>Transaction ID: {payment.transactionReference}</span>{payment.confirmationReference && <small>Confirmation: {payment.confirmationReference}</small>}</div>
-              <span>BDT {payment.amount.toLocaleString()}</span>
-              <span>{payment.provider === "stripe" ? "Stripe sandbox" : payment.paymentMethod.replaceAll("_", " ")}</span>
-              <span className={"status-badge status-badge--" + payment.status}>{payment.status}</span>
-              <time>{formatDateTime(payment.completedAt || payment.createdAt)}</time>
-            </div>
-          ))}
-          {state.paymentPagination && <Pagination page={state.paymentPagination.page} pages={state.paymentPagination.pages} total={state.paymentPagination.total} label="payments" disabled={state.loading} onPageChange={setPaymentPage} />}
-        </section>
-      </div>
       <Modal
         isOpen={Boolean(checkout)}
-        title={stripeEnabled ? "Stripe test checkout" : "Prototype checkout"}
+        variant="sheet"
+        title={checkout ? planTitle(checkout.plan.name) : "Checkout"}
         onClose={closeCheckout}
       >
         {checkout && (
-          <div className="subscription-modal-content">
-            <div className="alert alert--warning">
-              {stripeEnabled
-                ? "Stripe sandbox mode uses test cards and never moves real money."
-                : "Development simulation. Do not enter real financial information."}
-            </div>
-            <div className="subscription-checkout-summary">
-              <MoneyIcon />
+          <div className="plan-checkout">
+            <dl className="plan-checkout__summary">
               <div>
-                <strong>{checkout.plan.name}</strong>
-                <span>BDT {checkout.plan.price.toLocaleString()}</span>
+                <dt>You pay</dt>
+                <dd><Money amount={checkout.plan.price} className="figure" /> once</dd>
               </div>
+              <div>
+                <dt>You get</dt>
+                <dd>
+                  {formatPlanDuration(checkout.plan)} of Premium
+                  {accessEndsAt
+                    ? ", added after your current period ends on " + formatBillingDateTime(accessEndsAt) + ". No days are lost."
+                    : ", starting when the payment completes."}
+                </dd>
+              </div>
+            </dl>
+            <div className="alert alert--info">
+              {stripeEnabled
+                ? "Stripe runs in sandbox mode here. It takes test cards only and never moves real money."
+                : "This is a test payment. No real money moves, so do not enter real card or bank details."}
             </div>
             {stripeEnabled ? (
               <>
                 <p>
-                  Stripe will open its secure hosted test page. Use card
-                  4242 4242 4242 4242, any future expiry, and any CVC.
+                  Stripe opens its own secure test page. Use card 4242 4242 4242 4242, any future
+                  expiry, and any CVC.
                 </p>
                 <div className="modal-actions">
-                  <Button variant="secondary" onClick={closeCheckout}>
+                  <Button type="button" variant="secondary" onClick={closeCheckout}>
                     Cancel
                   </Button>
                   <Button
+                    type="button"
                     isLoading={busy === "stripe-checkout"}
                     disabled={Boolean(busy)}
                     onClick={beginStripeCheckout}
                   >
-                    Continue to Stripe sandbox
+                    Continue to Stripe to pay {formatMoney(checkout.plan.price)}
                   </Button>
                 </div>
               </>
             ) : !checkout.payment ? (
               <>
-                <label className="field">
-                  <span>Test payment method</span>
-                  <select
-                    className="input"
-                    value={paymentMethod}
-                    onChange={(event) => setPaymentMethod(event.target.value)}
-                  >
-                    {PAYMENT_METHODS.map((method) => (
-                      <option value={method.value} key={method.value}>
-                        {method.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <ChoiceChips
+                  legend="Test payment method"
+                  name="plan-payment-method"
+                  value={paymentMethod}
+                  disabled={Boolean(busy)}
+                  onChange={setPaymentMethod}
+                  options={PAYMENT_METHODS}
+                />
                 <div className="modal-actions">
-                  <Button variant="secondary" onClick={closeCheckout}>
+                  <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={closeCheckout}>
                     Cancel
                   </Button>
                   <Button
+                    type="button"
                     isLoading={busy === "create-payment"}
+                    disabled={Boolean(busy)}
                     onClick={beginCheckout}
                   >
-                    Create test payment
+                    Start test payment of {formatMoney(checkout.plan.price)}
                   </Button>
                 </div>
               </>
             ) : (
               <>
-                <p>
-                  <ClockIcon size={16} />
-                  Transaction ID: {checkout.payment.transactionReference}
-                </p>
-                <div className="prototype-actions">
+                <div className="plan-checkout__pending" role="status">
+                  <strong>The test payment is waiting.</strong>
+                  <span>
+                    Reference <span className="plan-reference">{checkout.payment.transactionReference}</span>.
+                    Choose how it ends: closing this window cancels it.
+                  </span>
+                </div>
+                <div className="modal-actions plan-checkout__outcomes">
                   <Button
-                    isLoading={busy === "success"}
+                    type="button"
+                    variant="ghost"
+                    isLoading={busy === "cancel" || busy === "abandon"}
                     disabled={Boolean(busy)}
-                    onClick={() => finishCheckout("success")}
+                    onClick={() => finishCheckout("cancel")}
                   >
-                    Simulate success
+                    Cancel payment
                   </Button>
                   <Button
+                    type="button"
                     variant="secondary"
                     isLoading={busy === "failure"}
                     disabled={Boolean(busy)}
                     onClick={() => finishCheckout("failure")}
                   >
-                    Simulate failure
+                    Make it fail
                   </Button>
                   <Button
-                    variant="ghost"
+                    type="button"
+                    isLoading={busy === "success"}
                     disabled={Boolean(busy)}
-                    onClick={() => finishCheckout("cancel")}
+                    onClick={() => finishCheckout("success")}
                   >
-                    Cancel payment
+                    Complete payment
                   </Button>
                 </div>
               </>
@@ -595,6 +845,6 @@ export function FamilySubscriptionPage() {
           </div>
         )}
       </Modal>
-    </main>
+    </>
   );
 }

@@ -1,0 +1,51 @@
+/*
+ * Skeleton — class contract; <LoadState> uses it for its loading state.
+ *   .skeleton + .skeleton--text (one line) | .skeleton--block
+ * Hooks: --skeleton-height, --skeleton-width
+ * Shape the skeleton like the content that will replace it.
+ */
+@layer components {
+  .skeleton {
+    display: block;
+    width: var(--skeleton-width, 100%);
+    height: var(--skeleton-height, var(--space-4));
+    border-radius: var(--space-2);
+    background: var(--color-neutral-soft);
+    animation: pc-pulse 1.6s ease-in-out infinite;
+  }
+
+  .skeleton--text {
+    height: var(--skeleton-height, 0.75em);
+    margin-block: 0.375em;
+    border-radius: var(--radius-full);
+  }
+
+  .skeleton--block {
+    height: var(--skeleton-height, 96px);
+    border-radius: var(--radius-md);
+  }
+
+  /* Wrapper for several text lines (a grid, so line margins do not collapse). */
+  .skeleton-lines {
+    display: grid;
+  }
+
+  .skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: calc(var(--control-height) + var(--space-3));
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .skeleton-row:first-child {
+    border-top: 0;
+  }
+
+  .skeleton-row__main {
+    display: grid;
+    flex: 1;
+    gap: var(--space-1);
+  }
+}

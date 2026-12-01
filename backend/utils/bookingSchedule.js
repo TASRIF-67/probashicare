@@ -1,3 +1,5 @@
+import { isCareTimeReached } from "./careTime.js";
+
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const TIME_SLOT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -41,6 +43,21 @@ export function occurrenceEndInstant(occurrence) {
   const parsed = parseTimeSlot(occurrence.timeSlot);
   if (!parsed) return null;
   return new Date(occurrence.date.getTime() + parsed.end * 60000);
+}
+
+/**
+ * Decides whether one booked visit has ended, using the Bangladesh calendar and clock.
+ * A visit ends at its slot end time on its occurrence date; the end minute itself counts as ended.
+ * @param {{date: Date, timeSlot: string}} occurrence - Stored occurrence with a date-only date and `HH:mm-HH:mm` slot.
+ * @param {Date|string|number} [nowValue=new Date()] - Instant used for the decision.
+ * @returns {boolean} True when the slot end has been reached in Bangladesh time.
+ * @sideEffects None.
+ * @throws {TypeError} When the occurrence time slot cannot be parsed.
+ */
+export function hasOccurrenceEnded(occurrence, nowValue = new Date()) {
+  const parsed = parseTimeSlot(occurrence.timeSlot);
+  if (!parsed) throw new TypeError("A valid occurrence time slot is required.");
+  return isCareTimeReached(dateKey(occurrence.date), parsed.end, nowValue);
 }
 
 export function buildReservationDocuments({ bookingId, caregiverId, occurrences }) {

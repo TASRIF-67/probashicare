@@ -1,21 +1,25 @@
 import { useState } from "react";
-import {
-  CloseIcon,
-  PlusIcon,
-  SearchIcon,
-  ShoppingBasketIcon,
-  TrashIcon,
-} from "../Icons.jsx";
+import { MinusIcon, PlusIcon } from "../Icons.jsx";
 import { Button } from "../Button.jsx";
+import { Input } from "../Input.jsx";
+import { Select } from "../Select.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
 
 const CATALOG_IMAGE_PATH = "/catalog/grocery-catalog-sprite.png";
+const MAXIMUM_ITEMS = 30;
+const MAXIMUM_QUANTITY = 10000;
+
+// The sprite was photographed on warm paper. This filter scales the channels so
+// that ground reads as white, and the pictures sit on the page without a tint.
+const GROUND_FILTER_ID = "grocery-catalog-ground";
+const GROUND_FILTER_MATRIX = "1.03 0 0 0 0  0 1.05 0 0 0  0 0 1.08 0 0  0 0 0 1 0";
 
 const CATEGORY_OPTIONS = [
-  { value: "all", label: "All items" },
+  { value: "all", label: "All" },
   { value: "grocery", label: "Groceries" },
   { value: "household", label: "Household" },
   { value: "personal-care", label: "Personal care" },
-  { value: "pharmacy", label: "Health essentials" },
+  { value: "pharmacy", label: "Health" },
 ];
 
 const UNIT_OPTIONS = [
@@ -110,23 +114,117 @@ function getVisibleCatalogItems(category, searchText) {
 }
 
 /**
- * Renders one cropped product image from the local catalog sprite.
+ * Turns the items of an earlier request back into cart items. An item that is
+ * in the catalogue (same name and unit) is linked to it, so its quantity
+ * control also shows in the catalogue.
+ * @param {object[]} requestItems - Items of a previous request.
+ * @returns {object[]} Cart items.
+ * @sideEffects None.
+ */
+export function toCartItems(requestItems) {
+  const usedCatalogIds = new Set();
+
+  return (requestItems || []).slice(0, MAXIMUM_ITEMS).map((item, index) => {
+    const match = GROCERY_CATALOG.find(
+      (entry) =>
+        entry.name.toLowerCase() === String(item.name).trim().toLowerCase()
+        && entry.unit === item.unit
+        && !usedCatalogIds.has(entry.id),
+    );
+
+    if (match) {
+      usedCatalogIds.add(match.id);
+    }
+
+    return {
+      catalogId: match ? match.id : `repeat-${index}-${item._id || item.name}`,
+      name: item.name,
+      category: item.category || "grocery",
+      quantity: Number(item.quantity) || 1,
+      unit: item.unit,
+      notes: item.notes || "",
+    };
+  });
+}
+
+/**
+ * Changes one cart quantity by a step and removes the row when it reaches zero.
+ * @param {object[]} items - Current cart.
+ * @param {number} itemIndex - Cart item position.
+ * @param {number} change - Positive or negative quantity change.
+ * @returns {object[]} Next cart.
+ * @sideEffects None.
+ */
+function stepCartQuantity(items, itemIndex, change) {
+  const nextItems = [];
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+
+    if (index !== itemIndex) {
+      nextItems.push(item);
+      continue;
+    }
+
+    const nextQuantity = Math.round((Number(item.quantity) + change) * 100) / 100;
+
+    if (nextQuantity > 0) {
+      nextItems.push({
+        ...item,
+        quantity: Math.min(nextQuantity, MAXIMUM_QUANTITY),
+      });
+    }
+  }
+
+  return nextItems;
+}
+
+/**
+ * Sets one cart quantity to a typed value.
+ * @param {object[]} items - Current cart.
+ * @param {number} itemIndex - Cart item position.
+ * @param {number} quantity - New quantity, greater than zero.
+ * @returns {object[]} Next cart.
+ * @sideEffects None.
+ */
+function setCartQuantity(items, itemIndex, quantity) {
+  return items.map((item, index) => (index === itemIndex ? { ...item, quantity } : item));
+}
+
+/**
+ * Removes one cart item completely.
+ * @param {object[]} items - Current cart.
+ * @param {number} itemIndex - Cart item position.
+ * @returns {object[]} Next cart.
+ * @sideEffects None.
+ */
+function removeCartItem(items, itemIndex) {
+  return items.filter((_, index) => index !== itemIndex);
+}
+
+/**
+ * Renders one cropped product image from the local catalog sprite. The sprite
+ * is a 4 x 4 sheet with a thin gutter round each picture; the picture is
+ * enlarged slightly so the gutter falls outside the frame.
  * @param {{item: object}} props - Catalog item containing its grid position.
- * @returns {import("react").ReactElement} Accessible catalog image.
+ * @returns {import("react").ReactElement} Decorative catalog image (the name is printed beside it).
  * @sideEffects Loads the shared local sprite image.
  */
 function CatalogProductImage({ item }) {
   const imageStyle = {
-    left: `${item.column * -100}%`,
-    top: `${item.row * -100}%`,
+    left: `${-(item.column * 108 + 4)}%`,
+    top: `${-(item.row * 108 + 4)}%`,
+    // Set inline so the reference always resolves against this document.
+    filter: `url(#${GROUND_FILTER_ID})`,
   };
 
   return (
-    <span className="grocery-catalog-image">
+    <span className="grocery-product__image">
       <img
         src={CATALOG_IMAGE_PATH}
-        alt={item.name}
+        alt=""
         draggable="false"
+        loading="lazy"
         style={imageStyle}
       />
     </span>
@@ -134,18 +232,80 @@ function CatalogProductImage({ item }) {
 }
 
 /**
- * Displays a searchable product catalog and editable request cart.
- * @param {{items: object[], error?: string, onChange: (items: object[]) => void}} props - Cart state and update handler.
- * @returns {import("react").ReactElement} Catalog, quantity controls, custom item form, and cart.
+ * Minus, quantity, plus. The quantity can also be typed (10 kg should not take
+ * ten taps, and half a kilo should be possible).
+ * @param {{label: string, quantity: number, onStep: (change: number) => void, onSet: (quantity: number) => void}} props - Item name and handlers.
+ * @returns {import("react").ReactElement} Quantity stepper.
+ * @sideEffects Calls the handlers.
+ */
+function QuantityStepper({ label, quantity, onStep, onSet }) {
+  const [draft, setDraft] = useState(null);
+  const willRemove = Number(quantity) <= 1;
+
+  return (
+    <div className="grocery-stepper" role="group" aria-label={`${label} quantity`}>
+      <button
+        type="button"
+        className="grocery-stepper__button"
+        aria-label={willRemove ? `Take ${label} off the request` : `One less: ${label}`}
+        onClick={() => {
+          setDraft(null);
+          onStep(-1);
+        }}
+      >
+        <MinusIcon size={20} aria-hidden="true" />
+      </button>
+      <input
+        className="grocery-stepper__value"
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        size={3}
+        aria-label={`${label} quantity`}
+        value={draft ?? String(quantity)}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          const text = event.target.value.replace(/[^\d.]/g, "").slice(0, 7);
+          const typed = Number(text);
+          setDraft(text);
+
+          if (text && Number.isFinite(typed) && typed > 0 && typed <= MAXIMUM_QUANTITY) {
+            onSet(typed);
+          }
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      <button
+        type="button"
+        className="grocery-stepper__button"
+        aria-label={`One more: ${label}`}
+        onClick={() => {
+          setDraft(null);
+          onStep(1);
+        }}
+      >
+        <PlusIcon size={20} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Displays the searchable product catalogue. Tapping "Add" puts an item in the
+ * request with quantity 1 and turns the button into a quantity stepper. Things
+ * that are not in the catalogue are added by name.
+ * @param {{items: object[], onChange: (items: object[]) => void}} props - Cart state and update handler.
+ * @returns {import("react").ReactElement} Catalogue with quantity controls and the custom item form.
  * @sideEffects Updates cart items through the supplied handler.
  */
-export function GroceryCatalog({ items, error = "", onChange }) {
+export function GroceryCatalog({ items, onChange }) {
   const [category, setCategory] = useState("all");
   const [searchText, setSearchText] = useState("");
   const [isCustomItemOpen, setIsCustomItemOpen] = useState(false);
   const [customItem, setCustomItem] = useState(createCustomItemDraft);
   const [customItemError, setCustomItemError] = useState("");
   const visibleCatalogItems = getVisibleCatalogItems(category, searchText);
+  const isFull = items.length >= MAXIMUM_ITEMS;
 
   /**
    * Adds one catalog item or increases its existing quantity.
@@ -155,90 +315,27 @@ export function GroceryCatalog({ items, error = "", onChange }) {
    */
   function addCatalogItem(catalogItem) {
     const itemIndex = findCartItemIndex(items, catalogItem.id);
-    const nextItems = [];
 
-    if (itemIndex === -1) {
-      if (items.length >= 30) {
-        return;
-      }
+    if (itemIndex !== -1) {
+      onChange(stepCartQuantity(items, itemIndex, 1));
+      return;
+    }
 
-      for (const item of items) {
-        nextItems.push(item);
-      }
+    if (items.length >= MAXIMUM_ITEMS) {
+      return;
+    }
 
-      nextItems.push({
+    onChange([
+      ...items,
+      {
         catalogId: catalogItem.id,
         name: catalogItem.name,
         category: catalogItem.category,
         quantity: 1,
         unit: catalogItem.unit,
         notes: "",
-      });
-    } else {
-      for (let index = 0; index < items.length; index += 1) {
-        const item = items[index];
-
-        if (index === itemIndex) {
-          nextItems.push({
-            ...item,
-            quantity: Number(item.quantity) + 1,
-          });
-        } else {
-          nextItems.push(item);
-        }
-      }
-    }
-
-    onChange(nextItems);
-  }
-
-  /**
-   * Changes one cart quantity and removes the row when it reaches zero.
-   * @param {number} itemIndex - Cart item position.
-   * @param {number} change - Positive or negative quantity change.
-   * @returns {void}
-   * @sideEffects Calls onChange with updated cart items.
-   */
-  function changeCartQuantity(itemIndex, change) {
-    const nextItems = [];
-
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-
-      if (index !== itemIndex) {
-        nextItems.push(item);
-        continue;
-      }
-
-      const nextQuantity = Number(item.quantity) + change;
-
-      if (nextQuantity > 0) {
-        nextItems.push({
-          ...item,
-          quantity: nextQuantity,
-        });
-      }
-    }
-
-    onChange(nextItems);
-  }
-
-  /**
-   * Removes one cart item completely.
-   * @param {number} itemIndex - Cart item position.
-   * @returns {void}
-   * @sideEffects Calls onChange with the remaining items.
-   */
-  function removeCartItem(itemIndex) {
-    const nextItems = [];
-
-    for (let index = 0; index < items.length; index += 1) {
-      if (index !== itemIndex) {
-        nextItems.push(items[index]);
-      }
-    }
-
-    onChange(nextItems);
+      },
+    ]);
   }
 
   /**
@@ -300,7 +397,7 @@ export function GroceryCatalog({ items, error = "", onChange }) {
       return;
     }
 
-    if (items.length >= 30) {
+    if (items.length >= MAXIMUM_ITEMS) {
       setCustomItemError("A request can contain at most 30 items.");
       return;
     }
@@ -327,222 +424,194 @@ export function GroceryCatalog({ items, error = "", onChange }) {
   }
 
   return (
-    <section className="grocery-catalog-workspace" aria-labelledby="grocery-catalog-title">
-      <div className="grocery-catalog-main">
-        <div className="grocery-item-heading">
-          <div>
-            <h2 id="grocery-catalog-title">Choose needed items</h2>
-            <p>Search the catalog or browse a category, then add quantities to the cart.</p>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={openCustomItemEditor}
-          >
-            <PlusIcon size={17} />
-            Item not listed?
-          </Button>
-        </div>
+    <section className="panel essentials-panel grocery-catalog" aria-labelledby="grocery-catalog-title">
+      <svg className="grocery-catalog__filter" width="0" height="0" aria-hidden="true" focusable="false">
+        <filter id={GROUND_FILTER_ID} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={GROUND_FILTER_MATRIX} />
+        </filter>
+      </svg>
+      <h2 className="essentials-section-title" id="grocery-catalog-title">Add items</h2>
 
-        <label className="grocery-catalog-search" htmlFor="grocery-catalog-search">
-          <SearchIcon size={18} />
+      <div className="grocery-catalog__filters">
+        <label className="field">
+          <span className="sr-only">Search the catalogue</span>
           <input
-            id="grocery-catalog-search"
+            className="input"
             type="search"
+            enterKeyHint="search"
             value={searchText}
-            placeholder="Search rice, soap, saline..."
+            placeholder="Search rice, soap, saline"
             onChange={(event) => setSearchText(event.target.value)}
           />
         </label>
+        <ChoiceChips
+          legend="Category"
+          hideLegend
+          name="grocery-category"
+          value={category}
+          onChange={setCategory}
+          options={CATEGORY_OPTIONS}
+        />
+      </div>
 
-        <div className="grocery-catalog-categories" aria-label="Item categories">
-          {CATEGORY_OPTIONS.map((option) => (
-            <button
-              type="button"
-              className={category === option.value ? "is-active" : ""}
-              aria-pressed={category === option.value}
-              key={option.value}
-              onClick={() => setCategory(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+      {isFull && (
+        <p className="field__hint" role="status">
+          A request holds up to 30 items. Remove one to add another, or send this request and start a second.
+        </p>
+      )}
 
-        {isCustomItemOpen && (
-          <section className="grocery-custom-item" aria-labelledby="custom-item-title">
-            <div className="grocery-custom-item__heading">
-              <div>
-                <h3 id="custom-item-title">Add an item not listed</h3>
-                <p>Enter only the missing item, quantity, and unit.</p>
-              </div>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Close custom item"
-                onClick={() => setIsCustomItemOpen(false)}
-              >
-                <CloseIcon size={17} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="grocery-custom-item__grid">
-              <label className="field grocery-custom-item__name">
-                <span>Item name</span>
-                <input
-                  className="input"
-                  maxLength={120}
-                  value={customItem.name}
-                  placeholder="Enter the missing item"
-                  onChange={(event) => updateCustomItem("name", event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Quantity</span>
-                <input
-                  className="input"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={customItem.quantity}
-                  onChange={(event) => updateCustomItem("quantity", event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Unit</span>
-                <select
-                  className="input"
-                  value={customItem.unit}
-                  onChange={(event) => updateCustomItem("unit", event.target.value)}
-                >
-                  {UNIT_OPTIONS.map((unit) => (
-                    <option value={unit} key={unit}>{unit}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {customItemError && (
-              <p className="field__error" role="alert">{customItemError}</p>
-            )}
-            <Button type="button" onClick={addCustomItem}>
-              Add custom item to cart
-            </Button>
-          </section>
-        )}
+      {visibleCatalogItems.length > 0 ? (
+        <ul className="grocery-products">
+          {visibleCatalogItems.map((catalogItem) => {
+            const cartIndex = findCartItemIndex(items, catalogItem.id);
+            const cartItem = cartIndex >= 0 ? items[cartIndex] : null;
 
-        {visibleCatalogItems.length > 0 ? (
-          <div className="grocery-catalog-grid">
-            {visibleCatalogItems.map((catalogItem) => {
-              const cartIndex = findCartItemIndex(items, catalogItem.id);
-              const cartItem = cartIndex >= 0 ? items[cartIndex] : null;
-
-              return (
-                <article className="grocery-catalog-card" key={catalogItem.id}>
-                  <CatalogProductImage item={catalogItem} />
-                  <div className="grocery-catalog-card__details">
-                    <strong>{catalogItem.name}</strong>
-                    <span>per {catalogItem.unit}</span>
-                  </div>
+            return (
+              <li className="grocery-product" key={catalogItem.id} data-added={cartItem ? "" : undefined}>
+                <CatalogProductImage item={catalogItem} />
+                <span className="grocery-product__text">
+                  <span className="grocery-product__name">{catalogItem.name}</span>
+                  <span className="grocery-product__unit">per {catalogItem.unit}</span>
+                </span>
+                <span className="grocery-product__control">
                   {cartItem ? (
-                    <div className="grocery-quantity-control" aria-label={`${catalogItem.name} quantity`}>
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${catalogItem.name}`}
-                        onClick={() => changeCartQuantity(cartIndex, -1)}
-                      >
-                        <span aria-hidden="true">&minus;</span>
-                      </button>
-                      <strong>{cartItem.quantity}</strong>
-                      <button
-                        type="button"
-                        aria-label={`Increase ${catalogItem.name}`}
-                        onClick={() => changeCartQuantity(cartIndex, 1)}
-                      >
-                        <PlusIcon size={15} />
-                      </button>
-                    </div>
+                    <QuantityStepper
+                      label={catalogItem.name}
+                      quantity={cartItem.quantity}
+                      onStep={(change) => onChange(stepCartQuantity(items, cartIndex, change))}
+                      onSet={(quantity) => onChange(setCartQuantity(items, cartIndex, quantity))}
+                    />
                   ) : (
                     <Button
                       type="button"
                       variant="secondary"
+                      className="grocery-product__add"
+                      disabled={isFull}
+                      aria-label={`Add ${catalogItem.name}`}
                       onClick={() => addCatalogItem(catalogItem)}
                     >
-                      <PlusIcon size={16} />
                       Add
                     </Button>
                   )}
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="grocery-catalog-empty">
-            <SearchIcon size={24} />
-            <strong>No catalog item matched</strong>
-            <span>Try another search or add a custom item.</span>
-          </div>
-        )}
-      </div>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="grocery-catalog__none">
+          Nothing in the catalogue matches{searchText.trim() ? ` "${searchText.trim()}"` : " this category"}. Add it by
+          name below.
+        </p>
+      )}
 
-      <aside className="grocery-cart" aria-labelledby="grocery-cart-title">
-        <div className="grocery-cart__heading">
-          <span aria-hidden="true"><ShoppingBasketIcon size={19} /></span>
-          <div>
-            <h2 id="grocery-cart-title">Request cart</h2>
-            <p>{items.length} {items.length === 1 ? "item" : "items"} selected</p>
+      {isCustomItemOpen ? (
+        <div className="grocery-custom" role="group" aria-labelledby="custom-item-title">
+          <h3 className="grocery-custom__title" id="custom-item-title">Something not in the catalogue</h3>
+          <div className="grocery-custom__grid">
+            <Input
+              label="Item name"
+              maxLength={120}
+              value={customItem.name}
+              data-autofocus=""
+              autoFocus
+              fieldClassName="grocery-custom__name"
+              onChange={(event) => updateCustomItem("name", event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addCustomItem();
+                }
+              }}
+            />
+            <Input
+              label="Quantity"
+              inputMode="decimal"
+              value={customItem.quantity}
+              onChange={(event) => updateCustomItem("quantity", event.target.value.replace(/[^\d.]/g, ""))}
+            />
+            <Select
+              label="Unit"
+              value={customItem.unit}
+              options={UNIT_OPTIONS}
+              onChange={(event) => updateCustomItem("unit", event.target.value)}
+            />
+          </div>
+          {customItemError && (
+            <p className="field__error" role="alert">{customItemError}</p>
+          )}
+          <div className="cluster">
+            <Button type="button" variant="secondary" onClick={addCustomItem}>
+              Add to the request
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setIsCustomItemOpen(false)}>
+              Cancel
+            </Button>
           </div>
         </div>
+      ) : (
+        <div>
+          <Button type="button" variant="ghost" aria-expanded="false" disabled={isFull} onClick={openCustomItemEditor}>
+            Add something not listed
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
 
-        {items.length === 0 ? (
-          <div className="grocery-cart__empty">
-            <ShoppingBasketIcon size={26} />
-            <strong>Your cart is empty</strong>
-            <span>Add an item from the catalog to begin.</span>
-          </div>
-        ) : (
-          <div className="grocery-cart__items">
-            {items.map((item, index) => (
-              <article className="grocery-cart-item" key={item.catalogId}>
-                <div className="grocery-cart-item__heading">
-                  <div>
-                    <strong>{item.name}</strong>
-                    <span>{item.quantity} {item.unit}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`Remove ${item.name}`}
-                    onClick={() => removeCartItem(index)}
-                  >
-                    <TrashIcon size={15} />
-                  </button>
-                </div>
-                <div className="grocery-cart-item__controls">
-                  <div className="grocery-quantity-control">
-                    <button
-                      type="button"
-                      aria-label={`Decrease ${item.name}`}
-                      onClick={() => changeCartQuantity(index, -1)}
-                    >
-                      <span aria-hidden="true">&minus;</span>
-                    </button>
-                    <strong>{item.quantity}</strong>
-                    <button
-                      type="button"
-                      aria-label={`Increase ${item.name}`}
-                      onClick={() => changeCartQuantity(index, 1)}
-                    >
-                      <PlusIcon size={15} />
-                    </button>
-                  </div>
-                  <span>{item.unit}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {error && <p className="field__error grocery-cart__error" role="alert">{error}</p>}
-      </aside>
+/**
+ * The request so far: every item with its quantity control, including things
+ * that are not in the catalogue.
+ * @param {{items: object[], error?: string, onChange: (items: object[]) => void}} props - Cart state and update handler.
+ * @returns {import("react").ReactElement} Request list.
+ * @sideEffects Updates cart items through the supplied handler.
+ */
+export function GroceryCart({ items, error = "", onChange }) {
+  return (
+    <section
+      className="panel essentials-panel grocery-cart"
+      id="essentials-your-request"
+      aria-labelledby="grocery-cart-title"
+    >
+      <h2 className="essentials-section-title" id="grocery-cart-title">
+        Your request
+        {items.length > 0 && <span className="count">{items.length}</span>}
+      </h2>
+      {items.length === 0 ? (
+        <p className="grocery-cart__empty">
+          Nothing added yet. Tap Add on an item, or repeat your last request.
+        </p>
+      ) : (
+        <ul className="grocery-cart__items">
+          {items.map((item, index) => (
+            <li className="grocery-cart__item" key={item.catalogId}>
+              <span className="grocery-cart__text">
+                <span className="grocery-cart__name">{item.name}</span>
+                <span className="grocery-cart__unit">
+                  {item.unit}
+                  {item.notes ? ` · ${item.notes}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="grocery-cart__remove"
+                  aria-label={`Remove ${item.name} from the request`}
+                  onClick={() => onChange(removeCartItem(items, index))}
+                >
+                  Remove
+                </button>
+              </span>
+              <QuantityStepper
+                label={item.name}
+                quantity={item.quantity}
+                onStep={(change) => onChange(stepCartQuantity(items, index, change))}
+                onSet={(quantity) => onChange(setCartQuantity(items, index, quantity))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="field__error" role="alert">{error}</p>}
     </section>
   );
 }

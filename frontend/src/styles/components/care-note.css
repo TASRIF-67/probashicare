@@ -1,0 +1,35 @@
+/*
+ * Care note — emitted by <CareNote>. A person's own words: the caregiver's
+ * written observation, a family's review. A quote with a 3 px light bar on the
+ * left, muted text, signed in small muted type. No serif, no italics.
+ *   figure.care-note > blockquote.care-note__body + figcaption.care-note__signature
+ */
+@layer components {
+  .care-note {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  .care-note__body {
+    margin: 0;
+    padding-inline-start: var(--space-3);
+    border-inline-start: 3px solid var(--color-border);
+    font-family: var(--font-voice);
+    font-size: var(--text-body);
+    font-style: normal;
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-user);
+    color: var(--color-text-muted);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .care-note__signature {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+}

@@ -1,0 +1,903 @@
+/*
+ * Area stylesheet: bookings
+ * Owned by the bookings area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Blocks:
+ *   browse-*    Find a caregiver (/caregivers)
+ *   booking-*   the booking sheet, and both booking lists
+ *   feedback-*  the review / private complaint sheet
+ *
+ * Chosen style: a white page with grey rounded panels (the shared `panel`
+ * class supplies the fill, radius and padding; the classes here only lay the
+ * content out), pill buttons and chips, soft status labels, and tables that
+ * sit directly on the white page.
+ */
+@layer areas {
+  /* Base styles give `p + p` and `li + li` a top margin; these are spaced by
+     their parent's gap instead. */
+  .browse-card,
+  .browse-card__rating,
+  .browse-card__rate,
+  .browse-card__note,
+  .browse-card__fact,
+  .browse-chip,
+  .browse-about__bio,
+  .browse-reviews__item,
+  .browse-reviews__plain,
+  .browse-results__count,
+  .booking-form__intro,
+  .booking-form__note,
+  .booking-sheet__recap,
+  .booking-row,
+  .booking-row__what,
+  .booking-row__note,
+  .booking-row__reason,
+  .booking-row__links,
+  .booking-schedule__line,
+  .booking-schedule__visit,
+  .feedback-summary,
+  .feedback-note {
+    margin: 0;
+  }
+
+  /* ───────────────────────── Find a caregiver ───────────────────────── */
+
+  .browse-premium {
+    margin-bottom: var(--gap-panel);
+  }
+
+  .browse-filters {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-bottom: var(--space-5);
+  }
+
+  .browse-search {
+    max-width: 26rem;
+    margin-bottom: var(--space-1);
+  }
+
+  .browse-search__box,
+  .booking-search__box {
+    position: relative;
+    display: block;
+  }
+
+  .browse-search__icon,
+  .booking-search__icon {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--space-3);
+    margin-block: auto;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .browse-search__input,
+  .booking-search__input {
+    padding-inline-start: var(--space-10);
+  }
+
+  /* Phones: each filter is one row of chips that scrolls sideways, so the
+     first caregiver stays on the first screen. From 600 px the chips wrap. */
+  .browse-filters__scroll {
+    position: relative;
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding: var(--space-1) var(--page-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .browse-filters__scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .browse-filters__track {
+    width: max-content;
+  }
+
+  @media (min-width: 600px) {
+    .browse-filters__scroll {
+      margin-inline: 0;
+      padding: 0;
+      overflow: visible;
+    }
+
+    .browse-filters__track {
+      width: auto;
+    }
+  }
+
+  .browse-results {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    min-height: var(--target-min);
+    margin-bottom: var(--space-2);
+    scroll-margin-top: var(--space-16);
+  }
+
+  .browse-results__count {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .browse-results__clear {
+    flex: none;
+  }
+
+  .browse-list {
+    display: grid;
+    gap: var(--gap-panel);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .browse-list[aria-busy="true"] {
+    opacity: 0.55;
+  }
+
+  /* One caregiver: a grey rounded panel. */
+  .browse-card {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .browse-card__top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "avatar identity"
+      "rate rate";
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    min-width: 0;
+  }
+
+  .browse-card__avatar {
+    grid-area: avatar;
+    --avatar-size: var(--space-12);
+  }
+
+  .browse-card__identity {
+    grid-area: identity;
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .browse-card__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+  }
+
+  .browse-card__name {
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  /* "Verified" is a soft label that is also a button: pressing it says what
+     verification means. An invisible border extends its touch target. */
+  .browse-verified {
+    position: relative;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .browse-verified::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-3) * -1) calc(var(--space-2) * -1);
+  }
+
+  .browse-card__rating {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  .browse-card__rating strong {
+    color: var(--color-text);
+  }
+
+  .browse-card__star {
+    flex: none;
+    color: var(--color-accent);
+    fill: currentColor;
+  }
+
+  .browse-card__rate {
+    grid-area: rate;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    white-space: nowrap;
+  }
+
+  .browse-card__note {
+    max-width: var(--width-reading);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .browse-card__facts {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .browse-card__fact {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+    line-height: var(--leading-user);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .browse-card__icon {
+    flex: none;
+    margin-top: 3px;
+    color: var(--color-accent);
+  }
+
+  .browse-card__label {
+    color: var(--color-text-muted);
+  }
+
+  .browse-card__services {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A service the caregiver offers: a small white pill on the grey panel. */
+  .browse-chip {
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    white-space: nowrap;
+  }
+
+  .browse-card__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+  }
+
+  .browse-card__more {
+    --button-height: var(--target-min);
+    margin-inline-start: calc(var(--space-4) * -1);
+    text-align: start;
+  }
+
+  .browse-card__book {
+    flex: 1 1 12rem;
+  }
+
+  .browse-about {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .browse-about__bio {
+    max-width: var(--width-reading);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .browse-about__facts {
+    display: grid;
+    gap: var(--space-3) var(--space-8);
+    margin: 0;
+  }
+
+  .browse-about__facts dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .browse-about__facts dd {
+    margin: 0;
+    line-height: var(--leading-user);
+  }
+
+  .browse-about__line {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .browse-about__line--quiet {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .browse-about__reviews {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .browse-about__heading {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+  }
+
+  .browse-reviews {
+    display: grid;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .browse-reviews__item {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .browse-reviews__plain {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  @media (min-width: 600px) {
+    .browse-card__top {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: "avatar identity rate";
+    }
+
+    .browse-card__rate {
+      align-self: start;
+    }
+
+    .browse-card__book {
+      flex: none;
+    }
+
+    .browse-about__facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 44rem;
+    }
+  }
+
+  /* ───────────────────────── Booking sheet ───────────────────────── */
+
+  .booking-sheet {
+    --modal-width: 600px;
+  }
+
+  .booking-form,
+  .feedback-form {
+    display: grid;
+    gap: var(--space-6);
+    min-width: 0;
+  }
+
+  .booking-form__intro {
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booking-form__note {
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  /* A time choice: the day, its Bangladesh time, the viewer's own time.
+     Colours are inherited so the text follows the chip's selected state. */
+  .booking-slot {
+    display: grid;
+    gap: 2px;
+    min-width: 6.5rem;
+    padding: var(--space-1) var(--space-1);
+    color: inherit;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booking-slot__title {
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .booking-slot__time {
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+  }
+
+  .booking-slot__local {
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+  }
+
+  /* Footer of the sheet: what will be requested (or what is missing), then
+     the one button. On phones the footer stacks bottom-up, so the summary is
+     ordered last to appear above the button. */
+  .booking-sheet__summary,
+  .feedback-footer__hint {
+    order: 1;
+    min-width: 0;
+  }
+
+  .booking-sheet__summary {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .booking-sheet__recap {
+    line-height: var(--leading-body);
+  }
+
+  .booking-sheet__what {
+    font-weight: var(--weight-bold);
+  }
+
+  .booking-sheet__line {
+    display: block;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (min-width: 600px) {
+    .booking-sheet__summary {
+      order: -1;
+      flex: 1 1 100%;
+    }
+
+    .booking-sheet__submit {
+      flex: none;
+      align-self: flex-end;
+    }
+
+    .feedback-footer__hint {
+      order: -1;
+      flex: 1 1 100%;
+    }
+  }
+
+  /* ───────────────────────── Booking lists ───────────────────────── */
+
+  /* Tabs sit inside the page header, a little below the title line. */
+  .booking-tabs {
+    margin-top: var(--space-2);
+  }
+
+  .booking-tabs__count {
+    font-weight: var(--weight-regular);
+  }
+
+  .booking-search {
+    max-width: 26rem;
+    margin-bottom: var(--gap-panel);
+  }
+
+  /* The table sits directly on the white page: no box around it. */
+  .booking-table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .booking-who,
+  .booking-dates {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .booking-who__name {
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .booking-who__sub,
+  .booking-dates__next {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
+  }
+
+  .booking-dates {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booking-line__actions {
+    text-align: end;
+  }
+
+  .booking-line__buttons {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+
+  /* An opened booking: its visits, what happens next and its actions, in a
+     grey panel under the row. */
+  .booking-line--open > th,
+  .booking-line--open > td {
+    border-bottom-color: transparent;
+  }
+
+  .booking-detail__cell {
+    padding-block: 0 var(--space-5);
+  }
+
+  .booking-detail__panel {
+    display: grid;
+    gap: var(--space-5) var(--space-10);
+    min-width: 0;
+    text-align: start;
+  }
+
+  .booking-detail__part {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .booking-detail__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .booking-detail__icon {
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  .booking-detail__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .booking-detail__actions:empty {
+    display: none;
+  }
+
+  @media (min-width: 900px) {
+    .booking-detail__panel {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 599.98px) {
+    .booking-line__actions {
+      text-align: start;
+    }
+
+    .booking-line__buttons {
+      justify-content: flex-start;
+      margin-top: var(--space-2);
+    }
+
+    .booking-detail__cell {
+      padding-block: 0 var(--space-2);
+    }
+  }
+
+  .booking-row__note {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+  }
+
+  /* Someone's own reason, set apart like a quote. */
+  .booking-row__reason {
+    max-width: var(--width-reading);
+    padding-inline-start: var(--space-3);
+    border-inline-start: 3px solid var(--color-border);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .booking-row__label {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .booking-row__alert {
+    max-width: var(--width-reading);
+  }
+
+  /* Links to the pages that belong to an accepted booking. */
+  .booking-row__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    font-weight: var(--weight-strong);
+  }
+
+  .booking-row__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-2) * -1);
+  }
+
+  /* A quiet destructive action: red words and outline on white, until it is
+     confirmed in the dialog. */
+  .booking-danger {
+    --button-fg: var(--color-urgent);
+    --button-border: var(--color-urgent);
+  }
+
+  .booking-schedule {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .booking-schedule__line {
+    line-height: var(--leading-user);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booking-schedule__line--strong {
+    font-weight: var(--weight-strong);
+  }
+
+  .booking-schedule__label {
+    color: var(--color-text-muted);
+  }
+
+  .booking-schedule__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-2) * -1);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-action);
+    font: inherit;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .booking-schedule__toggle:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .booking-schedule__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--space-1) var(--space-5);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-3) 0 0;
+    border-top: 1px solid var(--color-border);
+    list-style: none;
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .booking-schedule__visit--past {
+    color: var(--color-text-muted);
+  }
+
+  /* Requests waiting for this caregiver's answer: one grey panel, a teal
+     count beside its title, one row per request. */
+  .booking-needs {
+    margin-bottom: var(--gap-panel);
+  }
+
+  .booking-needs__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .booking-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .booking-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .booking-row:first-child {
+    border-top: 0;
+  }
+
+  .booking-row:last-child {
+    padding-bottom: 0;
+  }
+
+  .booking-row__main {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .booking-row__name {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .booking-row__what {
+    margin-top: calc(var(--space-2) * -1);
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+  }
+
+  .booking-row__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .booking-row__actions:empty {
+    display: none;
+  }
+
+  .booking-decline {
+    display: grid;
+    gap: var(--space-4);
+    max-width: var(--width-reading);
+    margin-top: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .booking-decline__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .booking-confirm {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+
+  @media (min-width: 900px) {
+    .booking-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: var(--space-4) var(--space-8);
+    }
+  }
+
+  /* ───────────────────────── Reviews and complaints ───────────────────────── */
+
+  .feedback-score {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    vertical-align: middle;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .feedback-score__star {
+    flex: none;
+    color: var(--color-accent);
+    fill: currentColor;
+  }
+
+  .feedback-score__value {
+    font-weight: var(--weight-bold);
+  }
+
+  .feedback-summary {
+    margin-bottom: var(--space-4);
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+  }
+
+  .feedback-mode {
+    margin-bottom: var(--space-6);
+  }
+
+  .feedback-note {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .feedback-existing {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .feedback-existing__rating {
+    font-size: var(--text-18);
+  }
+
+  .feedback-existing__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .feedback-response {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-sunken);
+    line-height: var(--leading-user);
+  }
+
+  .feedback-response__title {
+    font-size: var(--text-14);
+    font-weight: var(--weight-bold);
+  }
+}

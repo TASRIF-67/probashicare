@@ -1,0 +1,400 @@
+/*
+ * Area stylesheet: family-account
+ * Owned by the family-account area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Blocks:
+ *   plan-*     Subscription (/subscription) and the subscription components
+ *   account-*  Account (/account)
+ *   premium-*  the "needs Premium" notice
+ *
+ * Chosen style: a white page with grey rounded panels (the shared `panel`
+ * class supplies the fill, radius and padding; the classes here only lay the
+ * content out). Tables sit directly on the white page.
+ */
+@layer areas {
+  /* Base styles give `p + p` and `li + li` a top margin; these are spaced by
+     their parent's gap instead. */
+  .plan-current__when,
+  .plan-current__note,
+  .plan-section__meta,
+  .plan-card,
+  .plan-card__what,
+  .plan-card__price,
+  .plan-trial__body,
+  .premium-quiet {
+    margin: 0;
+  }
+
+  /* ───────────────────────── Subscription ───────────────────────── */
+
+  .plan-page {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .plan-alert {
+    flex-wrap: wrap;
+  }
+
+  /* The current plan: icon square, name and status, exact end, one action. */
+  .plan-current,
+  .plan-trial {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+  }
+
+  .plan-current__main,
+  .plan-trial__text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .plan-current__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .plan-current__name,
+  .plan-trial__title {
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .plan-current__when {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .plan-current__left {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+
+  .plan-current__note,
+  .plan-trial__body {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  .plan-current__action,
+  .plan-trial__action {
+    display: flex;
+    grid-column: 1 / -1;
+  }
+
+  @media (min-width: 600px) {
+    .plan-current,
+    .plan-trial {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+    }
+
+    .plan-current__action,
+    .plan-trial__action {
+      grid-column: auto;
+    }
+  }
+
+  .plan-section {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+    margin-top: var(--space-2);
+    scroll-margin-top: var(--space-16);
+  }
+
+  .plan-section__heading {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .plan-section__title {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+    scroll-margin-top: var(--space-16);
+  }
+
+  .plan-section__meta {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  /* Plans: three panels side by side; stacked on phones. */
+  .plan-list {
+    display: grid;
+    gap: var(--gap-panel);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plan-card {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    border: 2px solid transparent;
+  }
+
+  /* The plan the family has now: a soft label and a teal edge. */
+  .plan-card--current {
+    border-color: var(--color-accent);
+  }
+
+  .plan-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+    min-height: var(--space-6);
+  }
+
+  .plan-card__name {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .plan-card__price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .plan-card__what {
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  .plan-card__choose {
+    justify-self: start;
+    margin-top: var(--space-2);
+  }
+
+  @media (min-width: 900px) {
+    .plan-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .plan-card {
+      grid-template-rows: auto auto 1fr auto;
+    }
+  }
+
+  /* The payments table sits directly on the white page. */
+  .plan-table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .plan-reference {
+    display: inline-grid;
+    justify-items: inherit;
+    font-size: var(--text-14);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .plan-reference__second {
+    color: var(--color-text-muted);
+  }
+
+  .plan-dialog-alert {
+    margin-top: var(--space-4);
+  }
+
+  .plan-checkout {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .plan-checkout__summary {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .plan-checkout__summary dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .plan-checkout__summary dd {
+    margin: 0;
+    line-height: var(--leading-body);
+  }
+
+  .plan-checkout__pending {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-sunken);
+    line-height: var(--leading-body);
+  }
+
+  .plan-checkout__outcomes {
+    margin-top: 0;
+  }
+
+  /* Compact status panel (for a rail or a list). */
+  .plan-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .plan-status__text {
+    display: grid;
+    flex: 1 1 12rem;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .plan-status__title {
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .plan-status__detail {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ───────────────────────── Premium notice ───────────────────────── */
+
+  /* What is locked, why, one action: the soft info alert, laid out so the
+     pill sits beside the words and drops under them on phones. */
+  .premium-notice {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .premium-notice__text {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+
+  .premium-notice__action {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .premium-quiet {
+    color: var(--color-text-muted);
+  }
+
+  /* ───────────────────────── Account ───────────────────────── */
+
+  .account-page {
+    display: grid;
+    gap: var(--gap-panel);
+    max-width: 44rem;
+    min-width: 0;
+  }
+
+  .account-section {
+    display: grid;
+  }
+
+  .account-rows {
+    display: grid;
+    min-width: 0;
+  }
+
+  .account-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .account-row:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .account-row:last-child {
+    padding-bottom: 0;
+  }
+
+  .account-row__main {
+    display: grid;
+    flex: 1 1 12rem;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .account-row__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .account-row__value {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+  }
+
+  .account-row__value--plain {
+    font-weight: var(--weight-regular);
+  }
+
+  .account-row__value--break {
+    overflow-wrap: anywhere;
+  }
+
+  .account-row__meta {
+    margin-top: var(--space-1);
+  }
+
+  .account-row__edit {
+    flex: none;
+  }
+
+  /* A text button keeps its padding as a touch target but lines its words up
+     with the panel's edge. */
+  .account-row__edit--quiet {
+    margin-inline-end: calc(var(--space-4) * -1);
+  }
+
+  .account-edit {
+    display: grid;
+    flex: 1 1 100%;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .account-edit__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+}

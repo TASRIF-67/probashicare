@@ -1,95 +1,76 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { AppHeader } from "../components/AppHeader.jsx";
-import { CaregiverHeader } from "../components/caregiver/CaregiverHeader.jsx";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "../components/Button.jsx";
 import {
   BellIcon,
-  CheckIcon,
-  ChevronRightIcon,
+  CalendarIcon,
+  FlagIcon,
+  HeartPulseIcon,
+  MoneyIcon,
+  ShoppingBasketIcon,
+  StarIcon,
+  StethoscopeIcon,
 } from "../components/Icons.jsx";
 import { Pagination } from "../components/Pagination.jsx";
+import { ChoiceChips } from "../components/ui/ChoiceChips.jsx";
+import { LoadState, SkeletonRows } from "../components/ui/LoadState.jsx";
+import { PageHeader } from "../components/ui/PageHeader.jsx";
+import { StatusTag } from "../components/ui/StatusTag.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useNotifications } from "../context/NotificationContext.jsx";
+import { getRecipientName, useRecipient } from "../context/RecipientContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { normalizeApiError } from "../services/api.js";
+import { useAsync } from "../hooks/useAsync.js";
+import { formatRelativeTime, getErrorMessage, plural } from "../lib/format.js";
 import { notificationService } from "../services/notificationService.js";
 import {
+  getNotificationKind,
   getNotificationPath,
+  getNotificationProfileId,
+  groupNotificationsByDay,
   isReminderNotification,
+  isReminderPaused,
 } from "../utils/notificationHelpers.js";
 
-const PAGE_SIZE = 3;
+const PAGE_SIZE = 20;
+
+const KIND_ICONS = {
+  booking: CalendarIcon,
+  wellness: HeartPulseIcon,
+  essentials: ShoppingBasketIcon,
+  doctor: StethoscopeIcon,
+  payment: MoneyIcon,
+  review: StarIcon,
+  complaint: FlagIcon,
+  general: BellIcon,
+};
 
 /**
- * Formats a notification date using the current browser locale.
- * @param {string|Date} value - Stored notification date.
- * @returns {string} Readable date and time.
- * @sideEffects None.
- */
-function formatNotificationDate(value) {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Unknown time";
-  }
-
-  return date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-/**
- * Displays paginated caller-owned notifications with read controls.
+ * Displays the caller's notifications as one list grouped by day. Each row is a
+ * link to the thing it is about; reading and postponing stay available per row.
  * @param {void} _unused - This component accepts no props.
- * @returns {import("react").ReactElement} Role-aware notification center.
+ * @returns {import("react").ReactElement} Role-aware notification list.
  * @sideEffects Loads, reads, opens, and dismisses notifications.
  */
 export function NotificationsPage() {
   const { user } = useAuth();
-  const { refreshUnreadCount } = useNotifications();
+  const { unreadCount: shellUnreadCount, refreshUnreadCount } = useNotifications();
+  const { profiles } = useRecipient();
   const { showToast } = useToast();
-  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("all");
-  const [state, setState] = useState({
-    loading: true,
-    notifications: [],
-    unreadCount: 0,
-    error: "",
-    busyId: "",
-    busyAll: false,
-    pagination: {
-      page: 1,
-      pages: 1,
-      total: 0,
-      limit: PAGE_SIZE,
-    },
-  });
+  const [busyId, setBusyId] = useState("");
+  const [busyAll, setBusyAll] = useState(false);
   const isCaregiver = user?.role === "caregiver";
   const fallbackPath = isCaregiver
     ? "/caregiver/notifications"
     : "/notifications";
-  const HeaderComponent = isCaregiver
-    ? CaregiverHeader
-    : AppHeader;
 
   /**
    * Loads the active notification page and filter.
-   * @param {boolean} [showLoading=true] - Whether to show the page loader.
-   * @returns {Promise<void>}
-   * @sideEffects Calls the list API and updates page state.
    */
-  async function loadNotifications(showLoading = true) {
-    if (showLoading) {
-      setState((currentState) => ({
-        ...currentState,
-        loading: true,
-      }));
-    }
-
-    try {
+  const list = useAsync(
+    () => {
       const params = {
         page,
         limit: PAGE_SIZE,
@@ -99,42 +80,32 @@ export function NotificationsPage() {
         params.unread = true;
       }
 
-      const data = await notificationService.list(params);
-      const pagination = data.pagination || {
-        page,
-        pages: 1,
-        total: data.notifications.length,
-        limit: PAGE_SIZE,
-      };
+      return notificationService.list(params);
+    },
+    [page, filter],
+    { isEmpty: (data) => !data?.notifications?.length },
+  );
+  const reloadList = list.reload;
+  const hasLoaded = list.status === "ready" || list.status === "empty";
+  const unreadCount = hasLoaded ? list.data?.unreadCount ?? 0 : null;
+  const pagination = list.data?.pagination;
 
-      if (
-        pagination.pages > 0
-        && page > pagination.pages
-      ) {
-        setPage(pagination.pages);
-        return;
-      }
-
-      setState((currentState) => ({
-        ...currentState,
-        loading: false,
-        notifications: data.notifications,
-        unreadCount: data.unreadCount,
-        pagination,
-        error: "",
-      }));
-    } catch (error) {
-      setState((currentState) => ({
-        ...currentState,
-        loading: false,
-        error: normalizeApiError(error).message,
-      }));
-    }
-  }
-
+  // After "mark all" on the unread filter the current page may no longer exist.
   useEffect(() => {
-    loadNotifications();
-  }, [page, filter]);
+    if (hasLoaded && pagination && pagination.pages > 0 && page > pagination.pages) {
+      setPage(pagination.pages);
+    }
+  }, [hasLoaded, pagination, page]);
+
+  // The shell's bell polls the unread count; when it moves (a new notification
+  // arrived, or something was read elsewhere) the list follows it.
+  const listUnreadRef = useRef(null);
+  listUnreadRef.current = unreadCount;
+  useEffect(() => {
+    if (listUnreadRef.current !== null && shellUnreadCount !== listUnreadRef.current) {
+      reloadList({ silent: true });
+    }
+  }, [shellUnreadCount, reloadList]);
 
   /**
    * Changes between all and unread notification views.
@@ -143,6 +114,7 @@ export function NotificationsPage() {
    * @sideEffects Updates filter and pagination state.
    */
   function changeFilter(nextFilter) {
+    if (!nextFilter) return;
     setFilter(nextFilter);
     setPage(1);
   }
@@ -155,23 +127,14 @@ export function NotificationsPage() {
    */
   async function markRead(notificationId) {
     try {
-      setState((currentState) => ({
-        ...currentState,
-        busyId: notificationId,
-      }));
+      setBusyId(notificationId);
       await notificationService.markRead(notificationId);
-      await loadNotifications(false);
+      reloadList({ silent: true });
       await refreshUnreadCount();
     } catch (error) {
-      showToast(
-        normalizeApiError(error).message,
-        "error",
-      );
+      showToast(getErrorMessage(error), "error");
     } finally {
-      setState((currentState) => ({
-        ...currentState,
-        busyId: "",
-      }));
+      setBusyId("");
     }
   }
 
@@ -182,67 +145,49 @@ export function NotificationsPage() {
    */
   async function markAllRead() {
     try {
-      setState((currentState) => ({
-        ...currentState,
-        busyAll: true,
-      }));
+      setBusyAll(true);
       await notificationService.markAllAsRead();
 
       if (filter === "unread" && page !== 1) {
         setPage(1);
       } else {
-        await loadNotifications(false);
+        reloadList({ silent: true });
       }
 
       await refreshUnreadCount();
-      showToast(
-        "All notifications marked as read.",
-        "success",
-      );
+      showToast("All notifications marked as read.", "success");
     } catch (error) {
-      showToast(
-        normalizeApiError(error).message,
-        "error",
-      );
+      showToast(getErrorMessage(error), "error");
     } finally {
-      setState((currentState) => ({
-        ...currentState,
-        busyAll: false,
-      }));
+      setBusyAll(false);
     }
   }
 
   /**
-   * Marks a notification read and opens its related feature.
+   * Follows a notification to the thing it is about. The link navigates at
+   * once; the notification is marked read in the background so a slow request
+   * never holds the person on this page.
    * @param {object} notification - Selected notification record.
-   * @returns {Promise<void>}
-   * @sideEffects May call the read API and changes the current route.
+   * @param {string} path - Destination the row links to.
+   * @returns {void}
+   * @sideEffects May call the read API; the browser follows the link itself.
    */
-  async function openNotification(notification) {
-    try {
-      setState((currentState) => ({
-        ...currentState,
-        busyId: notification._id,
-      }));
-
-      if (!notification.isRead) {
-        await notificationService.markRead(notification._id);
-        await refreshUnreadCount();
-      }
-
-      navigate(
-        getNotificationPath(notification, fallbackPath),
-      );
-    } catch (error) {
-      showToast(
-        normalizeApiError(error).message,
-        "error",
-      );
-      setState((currentState) => ({
-        ...currentState,
-        busyId: "",
-      }));
+  function openNotification(notification, path) {
+    if (notification.isRead) {
+      return;
     }
+
+    const staysHere = path === fallbackPath;
+
+    notificationService
+      .markRead(notification._id)
+      .then(() => {
+        if (staysHere) reloadList({ silent: true });
+        return refreshUnreadCount();
+      })
+      .catch(() => {
+        // Reading is a convenience here: the destination has opened either way.
+      });
   }
 
   /**
@@ -253,232 +198,183 @@ export function NotificationsPage() {
    */
   async function dismiss(notificationId) {
     try {
-      setState((currentState) => ({
-        ...currentState,
-        busyId: notificationId,
-      }));
+      setBusyId(notificationId);
       await notificationService.dismiss(
         notificationId,
         24,
       );
-      await loadNotifications(false);
-      showToast(
-        "Reminder paused for 24 hours.",
-        "success",
-      );
+      reloadList({ silent: true });
+      showToast("Reminder paused. We will remind you again tomorrow.", "success");
     } catch (error) {
-      showToast(
-        normalizeApiError(error).message,
-        "error",
-      );
+      showToast(getErrorMessage(error), "error");
     } finally {
-      setState((currentState) => ({
-        ...currentState,
-        busyId: "",
-      }));
+      setBusyId("");
     }
   }
 
+  const profileNames = new Map((profiles || []).map((profile) => [profile._id, getRecipientName(profile)]));
+  const groups = hasLoaded ? groupNotificationsByDay(list.data?.notifications || []) : [];
+
   return (
-    <main>
-      <HeaderComponent />
-      <div className="feature-page notification-center">
-        <section className="notification-center__hero">
-          <div className="notification-center__title">
-            <span aria-hidden="true">
-              <BellIcon size={23} />
-            </span>
-            <div>
-              <span className="eyebrow">
-                Care activity
-              </span>
-              <h1>Your notifications</h1>
-              <p>
-                Booking responses, wellness updates,
-                reminders, and care coordination activity.
-              </p>
-            </div>
-          </div>
-
-          <div className="notification-center__summary">
-            <strong>{state.unreadCount}</strong>
-            <span>Unread updates</span>
-          </div>
-        </section>
-
-        <section className="notification-center__toolbar">
-          <div
-            className="notification-filter"
-            role="tablist"
-            aria-label="Notification filters"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "all"}
-              className={
-                filter === "all"
-                  ? "notification-filter__button notification-filter__button--active"
-                  : "notification-filter__button"
-              }
-              onClick={() => changeFilter("all")}
+    <>
+      <PageHeader
+        title="Notifications"
+        meta={
+          unreadCount === null
+            ? undefined
+            : unreadCount > 0
+              ? `${plural(unreadCount, "unread notification")}. Open one to go to what it is about.`
+              : "Everything here has been read."
+        }
+        actions={
+          unreadCount > 0 && (
+            <Button
+              variant="secondary"
+              isLoading={busyAll}
+              disabled={Boolean(busyId)}
+              onClick={markAllRead}
             >
-              All notifications
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "unread"}
-              className={
-                filter === "unread"
-                  ? "notification-filter__button notification-filter__button--active"
-                  : "notification-filter__button"
+              Mark all as read
+            </Button>
+          )
+        }
+      />
+
+      <ChoiceChips
+        className="notif-filter"
+        legend="Show"
+        hideLegend
+        name="notification-filter"
+        value={filter}
+        onChange={changeFilter}
+        options={[
+          { value: "all", label: "All" },
+          { value: "unread", label: unreadCount ? `Unread ${unreadCount}` : "Unread" },
+        ]}
+      />
+
+      <LoadState
+        status={list.status}
+        error={list.error}
+        onRetry={list.reload}
+        errorTitle="Your notifications did not load"
+        loadingLabel="Loading notifications"
+        skeleton={<SkeletonRows count={5} />}
+        empty={
+          filter === "unread"
+            ? {
+                title: "Nothing unread",
+                body: "You have read every notification.",
+                action: (
+                  <Button variant="secondary" onClick={() => changeFilter("all")}>
+                    Show all notifications
+                  </Button>
+                ),
               }
-              onClick={() => changeFilter("unread")}
-            >
-              Unread
-              <span>{state.unreadCount}</span>
-            </button>
-          </div>
+            : {
+                title: "No notifications yet",
+                body: isCaregiver
+                  ? "Booking requests, escort assignments and essentials decisions from families appear here."
+                  : "Visit reports, booking replies and essentials requests from your caregivers appear here.",
+              }
+        }
+      >
+        {() => (
+          <div className="notif-list">
+            {groups.map((group) => (
+              <section className="panel notif-day" key={group.key} aria-label={group.label}>
+                <h2 className="block__title">{group.label}</h2>
+                <ul className="notif-day__items">
+                  {group.items.map((notification) => {
+                    const isBusy = busyId === notification._id;
+                    const path = getNotificationPath(notification, fallbackPath);
+                    const Icon = KIND_ICONS[getNotificationKind(notification)] || BellIcon;
+                    const parentName = profileNames.get(getNotificationProfileId(notification));
+                    const canPostpone = isReminderNotification(notification);
+                    const isPaused = canPostpone && isReminderPaused(notification);
 
-          <Button
-            variant="secondary"
-            isLoading={state.busyAll}
-            disabled={
-              state.unreadCount === 0
-              || Boolean(state.busyId)
-            }
-            onClick={markAllRead}
-          >
-            <CheckIcon size={17} />
-            Mark all as read
-          </Button>
-        </section>
-
-        {state.error && (
-          <div className="alert alert--error" role="alert">
-            {state.error}
+                    return (
+                      <li
+                        className="notif-item"
+                        key={notification._id}
+                        data-unread={notification.isRead ? undefined : "true"}
+                      >
+                        <span className="icon-tile notif-item__icon" aria-hidden="true">
+                          <Icon size={18} />
+                        </span>
+                        <Link
+                          className="notif-item__link"
+                          to={path}
+                          onClick={() => openNotification(notification, path)}
+                        >
+                          <span className="notif-item__title">
+                            {!notification.isRead && (
+                              <>
+                                <span className="unread notif-item__dot" aria-hidden="true" />
+                                <span className="sr-only">Unread: </span>
+                              </>
+                            )}
+                            {notification.title}
+                          </span>
+                          <span className="notif-item__message">{notification.message}</span>
+                          <span className="notif-item__meta">
+                            {notification.priority === "emergency" && (
+                              <StatusTag tone="urgent" label="Urgent" icon="alert" />
+                            )}
+                            <time dateTime={notification.createdAt}>
+                              {formatRelativeTime(notification.createdAt) || "Time not recorded"}
+                            </time>
+                            {parentName && <span>{parentName}</span>}
+                            {isPaused && (
+                              <span>Reminder paused, back {formatRelativeTime(notification.dismissedUntil)}</span>
+                            )}
+                          </span>
+                        </Link>
+                        {(!notification.isRead || (canPostpone && !isPaused)) && (
+                          <div className="notif-item__actions">
+                            {canPostpone && !isPaused && (
+                              <Button
+                                variant="ghost"
+                                className="notif-item__quiet"
+                                disabled={isBusy || busyAll}
+                                onClick={() => dismiss(notification._id)}
+                              >
+                                Remind me tomorrow
+                              </Button>
+                            )}
+                            {!notification.isRead && (
+                              <Button
+                                variant="ghost"
+                                className="notif-item__quiet"
+                                disabled={isBusy || busyAll}
+                                aria-busy={isBusy || undefined}
+                                aria-label={`Mark as read: ${notification.title}`}
+                                onClick={() => markRead(notification._id)}
+                              >
+                                Mark read
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+            {pagination && (
+              <Pagination
+                page={pagination.page}
+                pages={pagination.pages}
+                total={pagination.total}
+                label="notifications"
+                disabled={list.refreshing}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         )}
-
-        {state.loading ? (
-          <div className="notification-center__loading">
-            <span className="spinner" />
-            Loading notifications...
-          </div>
-        ) : state.notifications.length === 0 ? (
-          <div className="notification-center__empty">
-            <span aria-hidden="true">
-              <BellIcon size={26} />
-            </span>
-            <h2>
-              {filter === "unread"
-                ? "You are all caught up"
-                : "No notifications yet"}
-            </h2>
-            <p>
-              {filter === "unread"
-                ? "There are no unread care updates."
-                : "New care activity will appear here."}
-            </p>
-          </div>
-        ) : (
-          <div className="notification-history">
-            {state.notifications.map((notification) => {
-              const isBusy =
-                state.busyId === notification._id;
-
-              return (
-                <article
-                  className={
-                    notification.isRead
-                      ? "notification-history__item"
-                      : "notification-history__item notification-history__item--unread"
-                  }
-                  key={notification._id}
-                >
-                  <span
-                    className="notification-history__icon"
-                    aria-hidden="true"
-                  >
-                    {notification.isRead ? (
-                      <CheckIcon size={17} />
-                    ) : (
-                      <BellIcon size={17} />
-                    )}
-                  </span>
-
-                  <div className="notification-history__content">
-                    <div>
-                      <strong>{notification.title}</strong>
-                      {!notification.isRead && (
-                        <span>New</span>
-                      )}
-                    </div>
-                    <p>{notification.message}</p>
-                    <time>
-                      {formatNotificationDate(
-                        notification.createdAt,
-                      )}
-                    </time>
-                  </div>
-
-                  <div className="notification-history__actions">
-                    {!notification.isRead && (
-                      <Button
-                        variant="secondary"
-                        disabled={Boolean(state.busyAll)}
-                        isLoading={isBusy}
-                        onClick={() =>
-                          markRead(notification._id)
-                        }
-                      >
-                        Mark read
-                      </Button>
-                    )}
-                    {isReminderNotification(notification) && (
-                      <Button
-                        variant="ghost"
-                        disabled={
-                          isBusy
-                          || Boolean(state.busyAll)
-                        }
-                        onClick={() =>
-                          dismiss(notification._id)
-                        }
-                      >
-                        Remind later
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      disabled={
-                        isBusy
-                        || Boolean(state.busyAll)
-                      }
-                      onClick={() =>
-                        openNotification(notification)
-                      }
-                    >
-                      Open
-                      <ChevronRightIcon size={16} />
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        <Pagination
-          page={state.pagination.page}
-          pages={state.pagination.pages}
-          total={state.pagination.total}
-          label="notifications"
-          disabled={state.loading}
-          onPageChange={setPage}
-        />
-      </div>
-    </main>
+      </LoadState>
+    </>
   );
 }

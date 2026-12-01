@@ -1,52 +1,25 @@
 /**
- * Displays ProbashiCare's connection-themed loader for care data that is
- * being opened or synchronized across people and locations.
+ * Displays a plain "working" status line: a spinner and a message. Kept for
+ * whole-page waits (session check, route change). For a list or page section
+ * that is loading data use <LoadState>, which shows a skeleton and handles
+ * error and empty.
  * @param {object} props - Component settings.
- * @param {string} [props.label="Connecting care workspace"] - Accessible loading message.
- * @param {boolean} [props.compact=false] - Whether to use the smaller embedded layout.
- * @returns {import("react").ReactElement} The connection loader.
+ * @param {string} [props.label="Loading"] - Loading message (also announced to screen readers).
+ * @param {boolean} [props.compact=false] - Whether to use the smaller inline layout.
+ * @returns {import("react").ReactElement} The loader.
  * @sideEffects Announces the current loading message to screen readers.
  */
 export function BridgeLoader({
-  label = "Connecting care workspace",
+  label = "Loading",
   compact = false,
 }) {
-  let className = "bridge-loader";
-
-  if (compact) {
-    className += " bridge-loader--compact";
-  }
-
   return (
     <div
-      className={className}
+      className={compact ? "bridge-loader bridge-loader--compact" : "bridge-loader"}
       role="status"
       aria-live="polite"
     >
-      <div
-        className="bridge-loader__route"
-        aria-hidden="true"
-      >
-        <svg
-          viewBox="0 0 140 46"
-          focusable="false"
-        >
-          <path d="M 10 35 C 42 3, 98 3, 130 35" />
-          <circle
-            className="bridge-loader__origin"
-            cx="10"
-            cy="35"
-            r="3.5"
-          />
-          <circle
-            className="bridge-loader__destination"
-            cx="130"
-            cy="35"
-            r="3.5"
-          />
-        </svg>
-        <span className="bridge-loader__traveler" />
-      </div>
+      <span className="spinner" aria-hidden="true" />
       <span className="bridge-loader__label">{label}</span>
     </div>
   );

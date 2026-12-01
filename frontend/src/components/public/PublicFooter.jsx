@@ -1,17 +1,33 @@
 import { Link } from "react-router-dom";
 import { Logo } from "../Logo.jsx";
+import { ThemeTextButton } from "../shell/ThemeTextButton.jsx";
 
-/** Displays the public footer. @returns {import("react").ReactElement} Public footer. @sideEffects Router links navigate when activated. */
+/**
+ * The public site footer: what the service is in one sentence, the three ways in,
+ * and the theme switch. No invented company details.
+ * @param {void} _unused - This component accepts no props.
+ * @returns {import("react").ReactElement} Public footer.
+ * @sideEffects Router links navigate when activated; the theme button changes the theme.
+ */
 export function PublicFooter() {
   return (
     <footer className="public-footer">
-      <div className="public-container public-footer__inner">
-        <div className="public-footer__brand"><Logo /><p>Care coordination that keeps families close, wherever life takes them.</p></div>
-        <nav className="public-footer__links" aria-label="Footer navigation">
-          <a href="#platform">Platform</a><a href="#how-it-works">How it works</a><Link to="/caregiver/signup">Become a caregiver</Link><Link to="/login">Sign in</Link>
+      <div className="public-container public-footer-inner">
+        <div className="public-footer-brand">
+          <Logo />
+          <p className="public-footer-text">
+            For families abroad looking after a parent at home in Bangladesh.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <ul className="public-footer-links">
+            <li><Link className="public-footer-link" to="/login">Sign in</Link></li>
+            <li><Link className="public-footer-link" to="/signup">Create a family account</Link></li>
+            <li><Link className="public-footer-link" to="/caregiver/signup">Become a caregiver</Link></li>
+            <li><ThemeTextButton className="public-footer-link" /></li>
+          </ul>
         </nav>
       </div>
-      <div className="public-container public-footer__bottom"><span>ProbashiCare</span><span>Designed for dependable elderly care coordination.</span></div>
     </footer>
   );
 }

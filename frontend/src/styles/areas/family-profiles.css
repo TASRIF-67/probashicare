@@ -1,0 +1,418 @@
+/*
+ * Area stylesheet: family-profiles
+ * Owned by the family-profiles area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Chosen style: a white page with grey rounded panels (`block` / `panel`),
+ * rows divided by hairlines, white inputs and pill chips inside the panels,
+ * soft tinted status labels. The in-place entry form sits inside its section's
+ * panel.
+ *
+ * Blocks
+ *   parent-*    the parents list (/elderly-profiles)
+ *   profile-*   the one-screen create form, and the profile page with its
+ *               in-place editors (/elderly-profiles/new, /onboarding, /elderly-profiles/:id)
+ */
+@layer areas {
+  /* ── Parents list ──────────────────────────────────────────────────────── */
+
+  .parent-row__name {
+    font-size: var(--text-16);
+    /* Often Bengali: room for conjuncts and vowel signs. */
+    line-height: var(--leading-user);
+  }
+
+  /* What the profile still lacks: the amber of "waiting", against the muted line above it. */
+  .parent-row__missing {
+    color: var(--color-attention);
+    font-weight: var(--weight-strong);
+  }
+
+  .parent-row__chevron {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .parent-list-note {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+  }
+
+  /* ── Create form and the personal-information editor ───────────────────── */
+
+  .profile-form {
+    gap: var(--space-6) var(--space-4);
+  }
+
+  /* The create screen: fields grouped in grey panels, white inputs and chips. */
+  .profile-form--panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .profile-form__group {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .profile-form__group-title {
+    margin: 0;
+  }
+
+  .profile-form__fields {
+    gap: var(--space-5) var(--space-4);
+  }
+
+  .profile-form__short {
+    max-width: 20rem;
+  }
+
+  .profile-form__actions,
+  .profile-entry-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .profile-form__actions {
+    padding-top: var(--space-2);
+  }
+
+  .profile-form__missing {
+    flex: 1 1 14rem;
+    color: var(--color-urgent);
+    font-weight: var(--weight-strong);
+  }
+
+  /* ── Profile page: header ──────────────────────────────────────────────── */
+
+  .profile-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* ── Profile page: body ────────────────────────────────────────────────── */
+
+  .profile-page {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .profile-page__note {
+    color: var(--color-text-muted);
+  }
+
+  .profile-allergy-alert__text {
+    flex: 1;
+    min-width: 0;
+    line-height: var(--leading-user);
+  }
+
+  .profile-allergy-alert__link {
+    font-weight: var(--weight-bold);
+    white-space: nowrap;
+  }
+
+  .profile-overview {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .profile-overview__columns,
+  .profile-overview__side {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+    align-items: start;
+  }
+
+  @media (min-width: 1200px) {
+    .profile-overview__columns {
+      grid-template-columns: minmax(0, 1fr) var(--width-rail);
+    }
+  }
+
+  /* An open section whose label shares its line with one action. */
+  .profile-block {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+
+  .profile-block__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    min-height: var(--control-height);
+    /* The rule already sets the section apart: keep the label close to it. */
+    margin-top: calc(var(--space-1) * -1);
+  }
+
+  /* An underlined text button at the end of a line: its text, not its padding,
+     meets the section's edge. */
+  .profile-edge-button {
+    margin-inline-end: calc(var(--space-2) * -1);
+  }
+
+  .profile-block__label {
+    margin: 0;
+  }
+
+  .profile-block__empty {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+  }
+
+  /* "Still to add": the details the create screen no longer asks for. */
+  .profile-missing {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .profile-missing p {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+  }
+
+  .profile-missing__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .profile-missing__list > li {
+    margin: 0;
+  }
+
+  .profile-facts {
+    display: grid;
+    gap: var(--space-4) var(--space-6);
+    margin: 0;
+  }
+
+  @media (min-width: 600px) {
+    .profile-facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .profile-facts__item--wide {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .profile-facts__item {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .profile-facts__item dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .profile-facts__item dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-facts__none {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+
+  .profile-facts__address,
+  .profile-facts__sub {
+    display: block;
+  }
+
+  .profile-facts__sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
+  }
+
+  /* Care notes are the family's own words: generous leading, line breaks kept. */
+  .profile-notes {
+    max-width: var(--width-reading);
+    line-height: var(--leading-user);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-contact {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .profile-contact__name {
+    font-size: var(--text-18);
+    line-height: var(--leading-user);
+  }
+
+  .profile-contact__relation {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+  }
+
+  .profile-phone {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    /* A 48 px target on one line of text: the extra height overlaps the gaps
+       around it instead of pushing the neighbouring lines apart. */
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-3) * -1);
+    font-weight: var(--weight-bold);
+    white-space: nowrap;
+  }
+
+  .profile-archive {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .profile-archive > div {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+
+  .profile-archive h2 {
+    font-size: var(--text-16);
+  }
+
+  .profile-archive p {
+    max-width: var(--width-reading);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  /* A quiet destructive action: an underlined text button in the urgent colour. */
+  .profile-remove-button {
+    --button-fg: var(--color-urgent);
+  }
+
+  /* ── Profile page: list sections ───────────────────────────────────────── */
+
+  .profile-section {
+    min-width: 0;
+  }
+
+  .profile-section__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .profile-section__empty {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-1) var(--space-2);
+  }
+
+  .profile-entry {
+    align-items: flex-start;
+    margin: 0;
+    padding-block: var(--space-4);
+  }
+
+  /* The entry being added or edited: the one bounded object on the page. */
+  .profile-entry--form {
+    padding-block: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .profile-entry--form:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .profile-entry__main {
+    gap: var(--space-1);
+  }
+
+  .profile-entry__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+  }
+
+  .profile-entry__title {
+    font-size: var(--text-18);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-entry__line {
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-entry[data-muted="true"] .profile-entry__title {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
+  }
+
+  .profile-entry__phones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    padding-block: var(--space-1);
+  }
+
+  /* A note on an entry, in the family's own words: a quote with a soft left bar. */
+  .profile-entry__note {
+    max-width: var(--width-reading);
+    margin-top: var(--space-1);
+    padding-inline-start: var(--space-3);
+    border-inline-start: 3px solid var(--color-border);
+    color: var(--color-text);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  /* The in-place entry form: it already sits inside the section's grey panel,
+     so it adds no second inset of its own. */
+  .profile-entry-form {
+    --card-padding: 0;
+
+    display: grid;
+    gap: var(--space-5);
+    max-width: calc(var(--width-reading) + var(--space-16));
+    min-width: 0;
+  }
+
+  .profile-entry-form__more-fields {
+    padding-block: var(--space-2) var(--space-5);
+  }
+}

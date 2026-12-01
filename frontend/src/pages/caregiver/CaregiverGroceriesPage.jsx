@@ -1,347 +1,454 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
-import { CaregiverHeader } from "../../components/caregiver/CaregiverHeader.jsx";
 import { GroceryPurchaseModal } from "../../components/grocery/GroceryPurchaseModal.jsx";
-import { GroceryRequestCard } from "../../components/grocery/GroceryRequestCard.jsx";
-import { ClipboardListIcon, PlusIcon, UploadIcon } from "../../components/Icons.jsx";
+import { EssentialsReceiptButton, GroceryRequestCard } from "../../components/grocery/GroceryRequestCard.jsx";
+import {
+  RECEIPT_STATUSES,
+  checkReceiptFile,
+  composeCaregiverStatement,
+  getParentName,
+  splitCaregiverRequests,
+} from "../../components/grocery/essentialsModel.js";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
-import { normalizeApiError } from "../../services/api.js";
+import { useAsync } from "../../hooks/useAsync.js";
+import { getErrorMessage } from "../../lib/format.js";
 import { groceryRequestService } from "../../services/groceryRequestService.js";
 
-const ITEMS_PER_PAGE = 3;
+const PAGE_SIZE = 10;
+const FETCH_LIMIT = 100;
+const MAX_FETCH_PAGES = 5;
+
+const TABS = [
+  { id: "todo", label: "To do" },
+  { id: "waiting", label: "Waiting on family" },
+  { id: "history", label: "History" },
+];
+
+const EMPTY_COPY = {
+  todo: {
+    title: "Nothing to buy or deliver",
+    body: "Requests the family has approved for you to buy appear here.",
+  },
+  waiting: {
+    title: "Nothing is waiting on the family",
+    body: "Requests you have sent stay here until the family decides or places the order.",
+  },
+  history: {
+    title: "No finished requests yet",
+    body: "Delivered, declined and cancelled requests are kept here.",
+  },
+};
 
 /**
- * Checks whether a caregiver request belongs in the selected workspace view.
- * @param {object} request - Grocery request record.
- * @param {string} view - all, active, or history.
- * @returns {boolean} True when the request belongs in the view.
- * @sideEffects None.
+ * Loads every request this caregiver has raised (the API pages at 100).
+ * @returns {Promise<object[]>} The caregiver's requests.
+ * @sideEffects Calls the caregiver essentials list endpoint.
  */
-function requestMatchesView(request, view) {
-  if (view === "all") {
-    return true;
+async function loadCaregiverRequests() {
+  const first = await groceryRequestService.listCaregiverRequests({ page: 1, limit: FETCH_LIMIT });
+  const requests = [...first.requests];
+  const pages = Math.min(first.pagination?.pages || 1, MAX_FETCH_PAGES);
+
+  for (let page = 2; page <= pages; page += 1) {
+    const next = await groceryRequestService.listCaregiverRequests({ page, limit: FETCH_LIMIT });
+    requests.push(...next.requests);
   }
 
-  const finishedStatuses = ["delivered", "rejected", "cancelled"];
-
-  if (view === "history") {
-    return finishedStatuses.includes(request.status);
-  }
-
-  return !finishedStatuses.includes(request.status);
+  return requests;
 }
 
 /**
- * Displays caregiver grocery requests, progress actions, and optional evidence.
- * @returns {import("react").ReactElement} Caregiver essentials workspace.
- * @sideEffects Loads assignments and requests and performs authenticated updates.
+ * The caregiver's essentials page: what to buy or deliver now, what is waiting
+ * on the family, and history.
+ * @returns {import("react").ReactElement} Caregiver essentials page.
+ * @sideEffects Loads assignments and requests and performs the caregiver's permitted updates.
  */
 export function CaregiverGroceriesPage() {
   const { showToast } = useToast();
-  const [assignments, setAssignments] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [view, setView] = useState("active");
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [workingId, setWorkingId] = useState("");
-  const [error, setError] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const assignments = useAsync(() => groceryRequestService.listAssignments(), [], {
+    isEmpty: (data) => !data?.assignments?.length,
+  });
+  const requests = useAsync(loadCaregiverRequests, [], { isEmpty: (list) => list.length === 0 });
+  const [fallbackView, setFallbackView] = useState(null);
+  const [working, setWorking] = useState(null);
+  const [cardErrors, setCardErrors] = useState({});
+  const [purchaseTarget, setPurchaseTarget] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
   const [modalError, setModalError] = useState("");
-  const [purchaseRequest, setPurchaseRequest] = useState(null);
+  const listRef = useRef(null);
+
+  const buckets = splitCaregiverRequests(requests.data || []);
+  const isLoaded = requests.status === "ready" || requests.status === "empty";
+
+  // With no tab in the address, open on the caregiver's own work, or on what is
+  // waiting when there is none. Decided once, so the tab does not jump later.
+  useEffect(() => {
+    if (isLoaded && fallbackView === null) {
+      setFallbackView(buckets.todo.length === 0 && buckets.waiting.length > 0 ? "waiting" : "todo");
+    }
+  }, [isLoaded, fallbackView, buckets.todo.length, buckets.waiting.length]);
+
+  const requestedView = searchParams.get("view");
+  const hasExplicitView = TABS.some((tab) => tab.id === requestedView);
+  const view = hasExplicitView ? requestedView : fallbackView || "todo";
+  const visible = buckets[view];
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const page = Math.min(Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1), pages);
+  const pageItems = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  function mergeRequest(updated) {
+    requests.setData((current) =>
+      (current || []).map((entry) => (entry._id === updated._id ? { ...entry, ...updated } : entry)),
+    );
+  }
+
+  function setCardError(requestId, message) {
+    setCardErrors((current) => {
+      const next = { ...current };
+
+      if (message) {
+        next[requestId] = message;
+      } else {
+        delete next[requestId];
+      }
+
+      return next;
+    });
+  }
 
   /**
-   * Reloads the complete manageable caregiver request list and assignments.
-   * @returns {Promise<void>}
-   * @sideEffects Calls two authenticated APIs and updates page state.
+   * Uploads an optional PDF or image receipt for one request.
+   * @param {object} request - Grocery request.
+   * @param {File} file - Chosen receipt.
+   * @returns {Promise<boolean>} Whether the receipt was saved.
+   * @sideEffects Uploads the file, updates the list and shows feedback.
    */
-  async function loadWorkspace() {
-    setLoading(true);
-    setError("");
+  async function uploadReceipt(request, file) {
+    const problem = checkReceiptFile(file);
+
+    if (problem) {
+      showToast(problem, "error");
+      return false;
+    }
+
+    setWorking({ id: request._id, action: "receipt" });
 
     try {
-      const [assignmentData, requestData] = await Promise.all([
-        groceryRequestService.listAssignments(),
-        groceryRequestService.listCaregiverRequests({ page: 1, limit: 100 }),
-      ]);
-      setAssignments(assignmentData.assignments);
-      setRequests(requestData.requests);
+      const data = await groceryRequestService.uploadReceipt("caregiver", request._id, file);
+      mergeRequest(data.request);
+      showToast(request.receipt ? "Receipt replaced" : "Receipt added", "success");
+      return true;
     } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
+      showToast(
+        getErrorMessage(requestError, "The receipt did not upload. Add it again from the request."),
+        "error",
+      );
+      return false;
     } finally {
-      setLoading(false);
+      setWorking(null);
     }
   }
 
-  useEffect(() => {
-    loadWorkspace();
-  }, []);
-
   /**
-   * Switches the active/history request view and returns to page one.
-   * @param {string} nextView - all, active, or history.
-   * @returns {void}
-   * @sideEffects Updates local filter and pagination state.
-   */
-  function changeView(nextView) {
-    setView(nextView);
-    setPage(1);
-  }
-
-  /**
-   * Records a local caregiver purchase and refreshes request state.
-   * @param {object} payload - Purchase contract from the modal.
+   * Records a local caregiver purchase, then uploads the receipt if one was chosen.
+   * @param {object} payload - Purchase contract from the sheet.
+   * @param {File|null} receiptFile - Optional receipt chosen in the sheet.
    * @returns {Promise<void>}
-   * @sideEffects Calls the purchase API, reloads data, and shows feedback.
+   * @sideEffects Calls the purchase API (and the receipt upload), updates the list and shows feedback.
    */
-  async function recordPurchase(payload) {
-    if (!purchaseRequest) {
+  async function recordPurchase(payload, receiptFile) {
+    if (!purchaseTarget) {
       return;
     }
 
-    setWorkingId(purchaseRequest._id);
+    const requestId = purchaseTarget._id;
+    setWorking({ id: requestId, action: "purchase" });
     setModalError("");
 
     try {
-      const data = await groceryRequestService.recordPurchase(
-        "caregiver",
-        purchaseRequest._id,
-        payload,
-      );
-      await loadWorkspace();
-      setPurchaseRequest(null);
-      showToast(data.message, "success");
+      const data = await groceryRequestService.recordPurchase("caregiver", requestId, payload);
+      mergeRequest(data.request);
+      setPurchaseTarget(null);
+      showToast("Purchase recorded. The family has been told.", "success");
+
+      if (receiptFile) {
+        await uploadReceipt(data.request, receiptFile);
+      }
     } catch (requestError) {
-      setModalError(normalizeApiError(requestError).message);
+      setModalError(getErrorMessage(requestError));
     } finally {
-      setWorkingId("");
+      setWorking(null);
     }
   }
 
   /**
    * Performs one allowed caregiver status transition.
-   * @param {string} requestId - GroceryRequest identifier.
+   * @param {object} request - Grocery request.
    * @param {string} status - Requested next status.
+   * @param {string} doneMessage - Toast shown on success.
    * @returns {Promise<void>}
-   * @sideEffects Calls the status API, reloads data, and shows feedback.
+   * @sideEffects Calls the status API, updates the list and shows feedback.
    */
-  async function changeStatus(requestId, status) {
-    setWorkingId(requestId);
-    setError("");
+  async function changeStatus(request, status, doneMessage) {
+    setWorking({ id: request._id, action: status });
+    setCardError(request._id, "");
 
     try {
-      const data = await groceryRequestService.updateStatus(
-        "caregiver",
-        requestId,
-        { status },
-      );
-      await loadWorkspace();
-      showToast(data.message, "success");
+      const data = await groceryRequestService.updateStatus("caregiver", request._id, { status });
+      mergeRequest(data.request);
+      showToast(doneMessage, "success");
     } catch (requestError) {
-      const message = normalizeApiError(requestError).message;
-      setError(message);
+      const message = getErrorMessage(requestError);
+      setCardError(request._id, message);
       showToast(message, "error");
     } finally {
-      setWorkingId("");
+      setWorking(null);
     }
   }
 
-  /**
-   * Uploads an optional PDF or image receipt selected from one request card.
-   * @param {string} requestId - GroceryRequest identifier.
-   * @param {import("react").ChangeEvent<HTMLInputElement>} event - File input event.
-   * @returns {Promise<void>}
-   * @sideEffects Uploads the file, clears the input, reloads data, and shows feedback.
-   */
-  async function uploadReceipt(requestId, event) {
-    const file = event.target.files?.[0];
-
-    if (!file) {
+  async function runConfirmation() {
+    if (!confirmation) {
       return;
     }
 
-    setWorkingId(requestId);
+    const { type, request } = confirmation;
 
-    try {
-      const data = await groceryRequestService.uploadReceipt(
-        "caregiver",
-        requestId,
-        file,
+    if (type === "cancel") {
+      await changeStatus(request, "cancelled", "Request cancelled. The family has been told.");
+    } else {
+      await changeStatus(request, "delivered", "Marked as delivered. The family has been told.");
+    }
+
+    // On failure the server's message is shown on the request itself.
+    setConfirmation(null);
+  }
+
+  function openPage(nextPage) {
+    const next = new URLSearchParams(searchParams);
+    next.set("view", view);
+
+    if (nextPage > 1) {
+      next.set("page", String(nextPage));
+    } else {
+      next.delete("page");
+    }
+
+    setSearchParams(next, { replace: true });
+    listRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  /**
+   * The buttons the state machine allows the caregiver on this request. Each is
+   * tied to the status condition in the table in GroceryRequestCard.jsx.
+   * @param {object} request - Grocery request.
+   * @returns {import("react").ReactNode} Buttons, or null.
+   */
+  function renderActions(request) {
+    const busy = working?.id === request._id ? working.action : "";
+    const isBusy = Boolean(busy);
+    const buysLocally = request.fulfillmentMethod === "caregiver-purchase";
+    const buttons = [];
+
+    if (["approved", "purchasing"].includes(request.status) && buysLocally) {
+      buttons.push(
+        <Button
+          key="purchase"
+          disabled={isBusy}
+          onClick={() => {
+            setModalError("");
+            setPurchaseTarget(request);
+          }}
+        >
+          Record purchase
+        </Button>,
       );
-      await loadWorkspace();
-      showToast(data.message, "success");
-    } catch (requestError) {
-      showToast(normalizeApiError(requestError).message, "error");
-    } finally {
-      event.target.value = "";
-      setWorkingId("");
     }
+
+    if (request.status === "approved" && buysLocally) {
+      buttons.push(
+        <Button
+          key="start"
+          variant="secondary"
+          isLoading={busy === "purchasing"}
+          disabled={isBusy}
+          onClick={() => changeStatus(request, "purchasing", "The family can see you are buying the items.")}
+        >
+          Tell family I am shopping
+        </Button>,
+      );
+    }
+
+    if (["purchased", "out-for-delivery"].includes(request.status)) {
+      buttons.push(
+        <Button key="delivered" disabled={isBusy} onClick={() => setConfirmation({ type: "delivered", request })}>
+          Mark delivered
+        </Button>,
+      );
+    }
+
+    if (RECEIPT_STATUSES.includes(request.status)) {
+      buttons.push(
+        <EssentialsReceiptButton
+          key="receipt"
+          hasReceipt={Boolean(request.receipt)}
+          busy={busy === "receipt"}
+          disabled={isBusy}
+          onPick={(file) => uploadReceipt(request, file)}
+        />,
+      );
+    }
+
+    if (request.status === "submitted") {
+      buttons.push(
+        <Button
+          key="cancel"
+          variant="danger-quiet"
+          disabled={isBusy}
+          onClick={() => setConfirmation({ type: "cancel", request })}
+        >
+          Cancel request
+        </Button>,
+      );
+    }
+
+    return buttons.length > 0 ? buttons : null;
   }
 
-  const filteredRequests = [];
-
-  for (const request of requests) {
-    if (requestMatchesView(request, view)) {
-      filteredRequests.push(request);
-    }
-  }
-
-  const pages = Math.max(1, Math.ceil(filteredRequests.length / ITEMS_PER_PAGE));
-  const visiblePage = Math.min(page, pages);
-  const startIndex = (visiblePage - 1) * ITEMS_PER_PAGE;
-  const visibleRequests = filteredRequests.slice(
-    startIndex,
-    startIndex + ITEMS_PER_PAGE,
+  // "No assignment" is said only when the assignments request succeeded with
+  // none; a failed or unfinished load never claims the caregiver is not eligible.
+  const hasNoAssignment = assignments.status === "empty";
+  const listStatus = requests.status === "ready" && visible.length === 0 ? "empty" : requests.status;
+  const newRequestLink = (
+    <Link className="button button--primary" to="/caregiver/groceries/new">
+      New request
+    </Link>
   );
+  const emptyCopy =
+    requests.status === "empty"
+      ? {
+          title: "No essentials requests yet",
+          body: "Ask the family for groceries, medicine or supplies a care recipient needs. They approve a budget and decide who buys.",
+          action: hasNoAssignment ? undefined : newRequestLink,
+        }
+      : EMPTY_COPY[view];
+  const confirmRequest = confirmation?.request;
+  // Composed from the loaded counts only; a failed or unfinished load states nothing.
+  const statement = isLoaded ? composeCaregiverStatement(buckets) : "";
 
   return (
-    <main>
-      <CaregiverHeader />
-      <div className="caregiver-page grocery-page">
-        <div className="page-heading page-heading--action grocery-page-heading">
-          <div>
-            <span className="eyebrow">Local care coordination</span>
-            <h1>Groceries and essentials</h1>
-            <p>
-              Request needed items, follow family approval, and record a local
-              purchase without requiring a cash memo.
-            </p>
-          </div>
-          {assignments.length ? (
-            <Link className="button button--primary" to="/caregiver/groceries/new">
-              <PlusIcon size={18} />
-              New request
-            </Link>
-          ) : (
-            <Button disabled>
-              <PlusIcon size={18} />
-              New request
-            </Button>
-          )}
-        </div>
-        {!loading && !assignments.length && (
-          <div className="grocery-context-note">
-            A scheduled, active, or completed care assignment is needed before
-            an essentials request can be created.
+    <>
+      <PageHeader
+        title="Essentials"
+        meta={statement || "Groceries, medicine and supplies you ask the families for."}
+        actions={hasNoAssignment ? undefined : newRequestLink}
+      >
+        {hasNoAssignment && (
+          <div className="alert alert--info">
+            <div>
+              You can ask for essentials once you have a care visit booked or completed.{" "}
+              <Link to="/caregiver/bookings">See your bookings</Link>
+            </div>
           </div>
         )}
-        <div className="grocery-view-tabs" role="group" aria-label="Request view">
-          {[
-            { value: "active", label: "Active" },
-            { value: "history", label: "History" },
-            { value: "all", label: "All requests" },
-          ].map((option) => (
-            <button
-              type="button"
-              className={view === option.value ? "is-active" : ""}
-              aria-pressed={view === option.value}
-              key={option.value}
-              onClick={() => changeView(option.value)}
+        <nav className="tabs" aria-label="Essentials requests">
+          {TABS.map((tab) => (
+            <Link
+              key={tab.id}
+              className="tabs__tab"
+              to={`?view=${tab.id}`}
+              replace
+              aria-current={isLoaded || hasExplicitView ? (view === tab.id ? "page" : undefined) : undefined}
             >
-              {option.label}
-            </button>
+              {tab.label}
+              {isLoaded && (
+                <span
+                  className={
+                    tab.id === "todo" && buckets[tab.id].length > 0 ? "count" : "tabular"
+                  }
+                >
+                  {buckets[tab.id].length}
+                </span>
+              )}
+            </Link>
           ))}
-        </div>
-        {loading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading essentials requests
-          </div>
-        )}
-        {error && <div className="alert alert--error">{error}</div>}
-        {!loading && visibleRequests.length === 0 && (
-          <div className="grocery-empty-state">
-            <ClipboardListIcon size={28} />
-            <h2>No requests in this view</h2>
-            <p>New and completed essentials requests will stay organized here.</p>
-          </div>
-        )}
-        <div className="grocery-request-grid">
-          {visibleRequests.map((request) => {
-            const canUpload = [
-              "purchased",
-              "ordered",
-              "out-for-delivery",
-              "delivered",
-            ].includes(request.status);
+        </nav>
+      </PageHeader>
 
-            return (
-              <GroceryRequestCard
-                request={request}
-                key={request._id}
-                actions={(
-                  <>
-                    {request.status === "submitted" && (
-                      <Button
-                        variant="ghost"
-                        isLoading={workingId === request._id}
-                        onClick={() => changeStatus(request._id, "cancelled")}
-                      >
-                        Cancel request
-                      </Button>
-                    )}
-                    {request.status === "approved"
-                      && request.fulfillmentMethod === "caregiver-purchase" && (
-                        <Button
-                          variant="secondary"
-                          isLoading={workingId === request._id}
-                          onClick={() => changeStatus(request._id, "purchasing")}
-                        >
-                          Start purchasing
-                        </Button>
-                      )}
-                    {["approved", "purchasing"].includes(request.status)
-                      && request.fulfillmentMethod === "caregiver-purchase" && (
-                        <Button onClick={() => {
-                          setModalError("");
-                          setPurchaseRequest(request);
-                        }}>
-                          Record purchase
-                        </Button>
-                      )}
-                    {["purchased", "out-for-delivery"].includes(request.status) && (
-                      <Button
-                        isLoading={workingId === request._id}
-                        onClick={() => changeStatus(request._id, "delivered")}
-                      >
-                        Mark delivered
-                      </Button>
-                    )}
-                    {canUpload && (
-                      <label className="button button--secondary grocery-upload-button">
-                        <UploadIcon size={17} />
-                        {request.receipt ? "Replace receipt" : "Add receipt"}
-                        <input
-                          type="file"
-                          accept=".pdf,image/jpeg,image/png"
-                          disabled={workingId === request._id}
-                          onChange={(event) => uploadReceipt(request._id, event)}
-                        />
-                      </label>
-                    )}
-                  </>
-                )}
-              />
-            );
-          })}
-        </div>
-        <Pagination
-          page={visiblePage}
-          pages={pages}
-          total={filteredRequests.length}
-          label="requests"
-          disabled={loading}
-          onPageChange={setPage}
-        />
+      <div ref={listRef} className="essentials-anchor">
+        <LoadState status={listStatus} error={requests.error} onRetry={requests.reload} empty={emptyCopy}>
+          {() => (
+            <>
+              <h2 className="sr-only">{TABS.find((tab) => tab.id === view).label}</h2>
+              <ul
+                className={view === "todo" ? "essentials-list" : "panel essentials-panel essentials-list"}
+                data-kind={view === "todo" ? "panels" : "rows"}
+              >
+                {pageItems.map((request) => (
+                  <li className="essentials-list__item" key={request._id}>
+                    <GroceryRequestCard
+                      request={request}
+                      role="caregiver"
+                      layout={view === "todo" ? "panel" : "row"}
+                      detail={view === "todo" ? "full" : "summary"}
+                      notice={
+                        cardErrors[request._id] ? (
+                          <div className="alert alert--error" role="alert">{cardErrors[request._id]}</div>
+                        ) : null
+                      }
+                      actions={renderActions(request)}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <Pagination page={page} pages={pages} total={visible.length} label="requests" onPageChange={openPage} />
+            </>
+          )}
+        </LoadState>
       </div>
+
       <GroceryPurchaseModal
-        request={purchaseRequest}
+        request={purchaseTarget}
         role="caregiver"
-        isSubmitting={Boolean(purchaseRequest) && workingId === purchaseRequest._id}
+        isSubmitting={Boolean(purchaseTarget) && working?.id === purchaseTarget._id}
         error={modalError}
-        onClose={() => setPurchaseRequest(null)}
+        onClose={() => setPurchaseTarget(null)}
         onSubmit={recordPurchase}
       />
-    </main>
+      <ConfirmDialog
+        open={confirmation?.type === "cancel"}
+        title="Cancel this request?"
+        body={
+          confirmRequest
+            ? `The family will be told that the request for ${getParentName(confirmRequest)} is cancelled. It cannot be reopened; you would send a new one.`
+            : ""
+        }
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+        tone="danger"
+        busy={working?.action === "cancelled"}
+        onConfirm={runConfirmation}
+        onCancel={() => setConfirmation(null)}
+      />
+      <ConfirmDialog
+        open={confirmation?.type === "delivered"}
+        title="Mark these items as delivered?"
+        body={
+          confirmRequest
+            ? `This tells the family the items for ${getParentName(confirmRequest)} are at home and closes the request. It cannot be changed afterwards.`
+            : ""
+        }
+        confirmLabel="Mark delivered"
+        cancelLabel="Not yet"
+        busy={working?.action === "delivered"}
+        onConfirm={runConfirmation}
+        onCancel={() => setConfirmation(null)}
+      />
+    </>
   );
 }

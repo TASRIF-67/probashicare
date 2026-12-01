@@ -1,480 +1,552 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { AppHeader } from "../../components/AppHeader.jsx";
-import { BridgeLoader } from "../../components/BridgeLoader.jsx";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
+import { Textarea } from "../../components/Textarea.jsx";
+import { ProfileForm } from "../../components/elderly/ProfileForm.jsx";
+import { PROFILE_SECTIONS, ProfileListSection } from "../../components/elderly/ProfileListSection.jsx";
 import {
-  ActivityIcon,
-  AlertIcon,
-  ArchiveIcon,
-  ArrowLeftIcon,
-  BloodIcon,
-  CalendarIcon,
-  FileTextIcon,
-  HeartPulseIcon,
-  LanguagesIcon,
-  MapPinIcon,
-  PencilIcon,
-  PhoneIcon,
-  PillIcon,
-  StethoscopeIcon,
-  UsersIcon,
-} from "../../components/Icons.jsx";
-import { Modal } from "../../components/Modal.jsx";
+  GENDER_OPTIONS,
+  PROFILE_SECTION_KEYS,
+  calculateAge,
+  getMissingDetails,
+  readProfileError,
+} from "../../components/elderly/profileOptions.js";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
+import { LoadState, SkeletonText } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { VisitTime } from "../../components/ui/VisitTime.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { getRecipientName, useRecipient } from "../../context/RecipientContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
 import { normalizeApiError } from "../../services/api.js";
 import { elderlyProfileService } from "../../services/elderlyProfileService.js";
 
-const PROFILE_TABS = [
-  { key: "overview", label: "Overview", icon: ActivityIcon },
-  { key: "medicalHistory", label: "Medical history", icon: FileTextIcon },
-  { key: "allergies", label: "Allergies", icon: AlertIcon },
-  { key: "medications", label: "Medications", icon: PillIcon },
-  { key: "chronicDiseases", label: "Chronic diseases", icon: StethoscopeIcon },
-  { key: "emergencyContacts", label: "Emergency contacts", icon: PhoneIcon },
-];
+const TAB_KEYS = ["overview", ...PROFILE_SECTION_KEYS];
+const CARE_NOTES_LIMIT = 2000;
 
 /**
- * Formats an optional stored date for human-readable display.
- * @param {string|Date|null} value - Stored date.
- * @returns {string} Localized date or `Not recorded`.
- * @sideEffects None.
- */
-function formatDate(value) {
-  if (!value) {
-    return "Not recorded";
-  }
-
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-  });
-  return formatter.format(new Date(value));
-}
-
-/**
- * Calculates completed years from a date of birth.
- * @param {string|Date} dateOfBirth - Elderly person's birth date.
- * @returns {number} Current age in completed years.
- * @sideEffects None.
- */
-function calculateAge(dateOfBirth) {
-  const birth = new Date(dateOfBirth);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const hasNotHadBirthday =
-    today.getMonth() < birth.getMonth() ||
-    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
-  if (hasNotHadBirthday) {
-    age -= 1;
-  }
-
-  return Math.max(0, age);
-}
-
-/**
- * Converts a stored enum-style value into a readable label.
- * @param {unknown} value - Stored string-like value.
- * @returns {string} Capitalized display text or `Not recorded`.
- * @sideEffects None.
- */
-function humanize(value) {
-  if (!value) {
-    return "Not recorded";
-  }
-
-  const text = String(value).replaceAll("-", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * Renders one icon-supported personal detail.
- * @param {{icon: import("react").ComponentType, label: string, value: import("react").ReactNode}} props - Detail icon, label, and value.
+ * Renders one label and value of the personal-information list.
+ * @param {{label: string, children: import("react").ReactNode, wide?: boolean}} props - Label, value and width.
  * @returns {import("react").ReactElement} Definition-list item.
  * @sideEffects None.
  */
-function PersonalDetail({ icon: Icon, label, value }) {
+function Fact({ label, children, wide = false }) {
   return (
-    <div className="modern-detail">
-      <span className="modern-detail__icon"><Icon size={18} /></span>
-      <div><dt>{label}</dt><dd>{value || "Not recorded"}</dd></div>
+    <div className={wide ? "profile-facts__item profile-facts__item--wide" : "profile-facts__item"}>
+      <dt>{label}</dt>
+      <dd>{children || <span className="profile-facts__none">Not added</span>}</dd>
     </div>
   );
 }
 
 /**
- * Renders a consistent empty state for a health-record section.
- * @param {{icon: import("react").ComponentType, title: string, description: string}} props - Empty-state presentation.
- * @returns {import("react").ReactElement} Section empty state.
- * @sideEffects None.
- */
-function SectionEmpty({ icon: Icon, title, description }) {
-  return (
-    <div className="profile-section-empty">
-      <span><Icon size={25} /></span>
-      <h3>{title}</h3>
-      <p>{description}</p>
-    </div>
-  );
-}
-
-/**
- * Renders medical history records.
- * @param {{items: object[]}} props - Stored medical history entries.
- * @returns {import("react").ReactElement} Modern record collection.
- * @sideEffects None.
- */
-function MedicalHistorySection({ items }) {
-  if (!items.length) {
-    return (
-      <SectionEmpty
-        icon={FileTextIcon}
-        title="No medical history recorded"
-        description="Past diagnoses, treatments, and significant medical events will appear here."
-      />
-    );
-  }
-
-  return <div className="health-record-grid">{items.map((item) => <article className="health-record-card" key={item._id}><div className="health-record-card__header"><span className="record-icon"><FileTextIcon size={19} /></span><div><h3>{item.condition}</h3><span className="status-badge">{humanize(item.status)}</span></div></div><dl><div><dt>Diagnosis date</dt><dd>{formatDate(item.diagnosisDate)}</dd></div><div><dt>Hospital or doctor</dt><dd>{item.hospitalOrDoctor || "Not recorded"}</dd></div></dl>{item.treatmentSummary && <p>{item.treatmentSummary}</p>}{item.notes && <div className="record-note">{item.notes}</div>}</article>)}</div>;
-}
-
-/**
- * Renders allergy records with prominent severity labels.
- * @param {{items: object[]}} props - Stored allergy entries.
- * @returns {import("react").ReactElement} Modern allergy collection.
- * @sideEffects None.
- */
-function AllergySection({ items }) {
-  if (!items.length) {
-    return (
-      <SectionEmpty
-        icon={AlertIcon}
-        title="No allergies recorded"
-        description="Known medicine, food, and environmental allergies will appear here."
-      />
-    );
-  }
-
-  return <div className="health-record-grid">{items.map((item) => <article className={`health-record-card allergy-card allergy-card--${item.severity}`} key={item._id}><div className="health-record-card__header"><span className="record-icon"><AlertIcon size={19} /></span><div><h3>{item.allergen}</h3><span className={`severity-badge severity-badge--${item.severity}`}>{humanize(item.severity)}</span></div></div><dl><div><dt>Type</dt><dd>{humanize(item.type)}</dd></div><div><dt>Reaction</dt><dd>{item.reaction || "Not recorded"}</dd></div></dl>{item.notes && <div className="record-note">{item.notes}</div>}</article>)}</div>;
-}
-
-/**
- * Renders current and past medication records.
- * @param {{items: object[]}} props - Stored medication entries.
- * @returns {import("react").ReactElement} Modern medication collection.
- * @sideEffects None.
- */
-function MedicationSection({ items }) {
-  if (!items.length) {
-    return (
-      <SectionEmpty
-        icon={PillIcon}
-        title="No medications recorded"
-        description="Current medicine information will appear here. Scheduling and reminders are handled separately."
-      />
-    );
-  }
-
-  return <div className="health-record-grid">{items.map((item) => <article className="health-record-card" key={item._id}><div className="health-record-card__header"><span className="record-icon record-icon--medicine"><PillIcon size={19} /></span><div><h3>{item.name}</h3><span className={item.isActive ? "status-badge status-badge--success" : "status-badge"}>{item.isActive ? "Active" : "Inactive"}</span></div></div><dl><div><dt>Strength</dt><dd>{item.strength || "Not recorded"}</dd></div><div><dt>Dosage</dt><dd>{item.dosage || "Not recorded"}</dd></div><div><dt>Reason</dt><dd>{item.reason || "Not recorded"}</dd></div><div><dt>Prescribing doctor</dt><dd>{item.prescribingDoctor || "Not recorded"}</dd></div></dl>{item.notes && <div className="record-note">{item.notes}</div>}</article>)}</div>;
-}
-
-/**
- * Renders chronic-disease records.
- * @param {{items: object[]}} props - Stored chronic disease entries.
- * @returns {import("react").ReactElement} Modern chronic disease collection.
- * @sideEffects None.
- */
-function ChronicDiseaseSection({ items }) {
-  if (!items.length) {
-    return (
-      <SectionEmpty
-        icon={StethoscopeIcon}
-        title="No chronic diseases recorded"
-        description="Long-term conditions requiring ongoing awareness will appear here."
-      />
-    );
-  }
-
-  return <div className="health-record-grid">{items.map((item) => <article className="health-record-card" key={item._id}><div className="health-record-card__header"><span className="record-icon record-icon--condition"><StethoscopeIcon size={19} /></span><div><h3>{item.name}</h3><span className="status-badge">{humanize(item.status)}</span></div></div><dl><div><dt>Diagnosis date</dt><dd>{formatDate(item.diagnosisDate)}</dd></div><div><dt>Managing doctor</dt><dd>{item.managingDoctor || "Not recorded"}</dd></div></dl>{item.notes && <div className="record-note">{item.notes}</div>}</article>)}</div>;
-}
-
-/**
- * Renders emergency contacts with the primary contact first.
- * @param {{items: object[]}} props - Stored emergency contacts.
- * @returns {import("react").ReactElement} Modern contact collection.
- * @sideEffects None.
- */
-function EmergencyContactSection({ items }) {
-  if (!items.length) {
-    return (
-      <SectionEmpty
-        icon={PhoneIcon}
-        title="No emergency contacts recorded"
-        description="Add at least one trusted person who can be contacted urgently."
-      />
-    );
-  }
-
-  // The spread makes a copy so sorting does not change React state.
-  const sortedItems = [...items].sort((left, right) => Number(right.isPrimary) - Number(left.isPrimary));
-  return <div className="contact-grid">{sortedItems.map((item) => <article className="contact-card" key={item._id}><span className="profile-avatar">{item.name[0]}</span><div><div className="contact-card__heading"><h3>{item.name}</h3>{item.isPrimary && <span className="status-badge status-badge--success">Primary</span>}</div><p>{item.relationship}</p><a href={`tel:${item.phone}`}><PhoneIcon size={15} /> {item.phone}</a>{item.alternativePhone && <a href={`tel:${item.alternativePhone}`}><PhoneIcon size={15} /> {item.alternativePhone}</a>}{item.address && <span><MapPinIcon size={15} /> {item.address}</span>}</div></article>)}</div>;
-}
-
-/**
- * Displays one family-authorized elderly profile in a modern sectioned layout.
- * @param {void} _unused - This page accepts no props.
+ * A parent's profile: who they are, what the people caring for them need to
+ * know, and who to call. Every section is edited in place.
+ * @param {void} _unused - Route parameters provide the profile identifier.
  * @returns {import("react").ReactElement} Profile overview and health-record tabs.
- * @sideEffects Loads profile data and may archive it, refresh auth state, and navigate.
+ * @sideEffects Loads the profile; saves personal information and care notes; may archive the profile, refresh auth state and navigate.
  */
 export function ElderlyProfileDetailPage() {
   const { profileId } = useParams();
-  const [profile, setProfile] = useState(null);
-  const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState("overview");
-  const [showArchive, setShowArchive] = useState(false);
-  const [isArchiving, setIsArchiving] = useState(false);
-  const { refreshUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user, refreshUser } = useAuth();
+  const recipient = useRecipient();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const loaded = useAsync(() => elderlyProfileService.getProfile(profileId), [profileId]);
+  const profile = loaded.data?.profile || null;
+
+  const [isEditingPersonal, setIsEditingPersonal] = useState(false);
+  const [personalErrors, setPersonalErrors] = useState({});
+  const [isSavingPersonal, setIsSavingPersonal] = useState(false);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [notesDraft, setNotesDraft] = useState("");
+  const [notesError, setNotesError] = useState("");
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [addRequests, setAddRequests] = useState({});
+  const [showArchive, setShowArchive] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+
+  const requestedTab = searchParams.get("tab");
+  const activeTab = TAB_KEYS.includes(requestedTab) ? requestedTab : "overview";
+  const permission = profile?.familyAccess?.permission;
+  const canEdit = permission === "owner" || permission === "editor";
+  const isOwner = permission === "owner";
+  const wantsAdd = searchParams.get("add") === "1";
+  const wantsEdit = searchParams.get("edit");
 
   useEffect(() => {
-    /**
-     * Loads the profile visible to this family member.
-     * @returns {Promise<void>}
-     * @sideEffects Reads the profile API and updates page state.
-     */
-    async function loadProfile() {
-      try {
-        const data = await elderlyProfileService.getProfile(profileId);
-        setProfile(data.profile);
-      } catch (requestError) {
-        const normalizedError = normalizeApiError(requestError);
-        setError(normalizedError.message);
+    // Another parent: close whatever was being edited for the previous one.
+    setIsEditingPersonal(false);
+    setIsEditingNotes(false);
+    setPersonalErrors({});
+    setNotesError("");
+    setAddRequests({});
+    setShowArchive(false);
+  }, [profileId]);
+
+  useEffect(() => {
+    // `?tab=medications&add=1` (from "Still to add" and from other pages) opens that
+    // section's add form; `?edit=notes|personal` opens the editor on the overview.
+    // The instruction is then removed from the address so Back and reload do not repeat it.
+    if (!profile || (!wantsAdd && !wantsEdit)) {
+      return;
+    }
+
+    if (canEdit) {
+      if (wantsAdd && PROFILE_SECTION_KEYS.includes(activeTab)) {
+        setAddRequests((current) => ({ ...current, [activeTab]: (current[activeTab] || 0) + 1 }));
+      }
+
+      if (wantsEdit === "notes") {
+        setNotesDraft(profile.personalInformation?.careNotes || "");
+        setNotesError("");
+        setIsEditingNotes(true);
+      }
+
+      if (wantsEdit === "personal") {
+        setPersonalErrors({});
+        setIsEditingPersonal(true);
       }
     }
 
-    loadProfile();
-  }, [profileId]);
+    const next = new URLSearchParams(searchParams);
+    next.delete("add");
+    next.delete("edit");
+    setSearchParams(next, { replace: true });
+  }, [activeTab, canEdit, profile, searchParams, setSearchParams, wantsAdd, wantsEdit]);
 
   /**
-   * Opens the archive confirmation modal.
+   * Puts a saved profile on screen without reloading.
+   * @param {object} nextProfile - Profile returned by a save.
    * @returns {void}
-   * @sideEffects Updates local modal state.
+   * @sideEffects Updates the loaded profile.
    */
-  function openArchiveModal() {
-    setShowArchive(true);
+  function acceptProfile(nextProfile) {
+    loaded.setData({ profile: nextProfile });
   }
 
   /**
-   * Closes the archive confirmation modal.
-   * @returns {void}
-   * @sideEffects Updates local modal state.
+   * Saves the personal-information card.
+   * @param {{personalInformation: object}} value - Complete form value.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the personal-information API, reloads the parent switcher, shows a toast.
    */
-  function closeArchiveModal() {
-    setShowArchive(false);
+  async function savePersonal(value) {
+    setIsSavingPersonal(true);
+    setPersonalErrors({});
+
+    try {
+      const data = await elderlyProfileService.updatePersonalInformation(profileId, value.personalInformation);
+      acceptProfile(data.profile);
+      setIsEditingPersonal(false);
+      showToast("Personal information saved", "success");
+      // The name in the shell's parent switcher comes from the shared list.
+      recipient.reload();
+    } catch (error) {
+      const { message, details } = readProfileError(normalizeApiError(error));
+      setPersonalErrors({ ...details, form: message });
+    } finally {
+      setIsSavingPersonal(false);
+    }
   }
 
   /**
-   * Displays a selected profile section.
-   * @param {string} tabKey - Profile tab key.
+   * Opens the care-notes editor with the stored text.
    * @returns {void}
-   * @sideEffects Updates the active tab.
+   * @sideEffects Updates local editor state.
    */
-  function selectTab(tabKey) {
-    setActiveTab(tabKey);
+  function startNotes() {
+    setNotesDraft(profile.personalInformation?.careNotes || "");
+    setNotesError("");
+    setIsEditingNotes(true);
+  }
+
+  /**
+   * Saves the care notes. The endpoint replaces the whole personal-information
+   * object, so every stored value is sent back with the new notes.
+   * @param {import("react").FormEvent<HTMLFormElement>} event - Form submission.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the personal-information API and shows a toast.
+   */
+  async function saveNotes(event) {
+    event.preventDefault();
+    setIsSavingNotes(true);
+    setNotesError("");
+
+    try {
+      const data = await elderlyProfileService.updatePersonalInformation(profileId, {
+        ...profile.personalInformation,
+        careNotes: notesDraft.trim(),
+      });
+      acceptProfile(data.profile);
+      setIsEditingNotes(false);
+      showToast("Care notes saved", "success");
+      recipient.reload();
+    } catch (error) {
+      const { message, details } = readProfileError(normalizeApiError(error));
+      setNotesError(Object.values(details)[0] || message);
+    } finally {
+      setIsSavingNotes(false);
+    }
   }
 
   /**
    * Archives the current profile after confirmation.
-   * @param {void} _unused - This function accepts no arguments.
    * @returns {Promise<void>}
-   * @sideEffects Updates MongoDB, refreshes auth, shows feedback, and navigates.
+   * @sideEffects Updates the profile's status, refreshes auth, shows feedback, and navigates.
    */
   async function handleArchive() {
     setIsArchiving(true);
+    setArchiveError("");
+
     try {
       await elderlyProfileService.archiveProfile(profileId);
-      await refreshUser();
-      showToast("Profile archived.", "success");
-      navigate("/elderly-profiles", { replace: true });
-    } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
-      setShowArchive(false);
-    } finally {
+    } catch (error) {
+      // The profile is still there: say so in the dialog instead of replacing the page.
+      setArchiveError(normalizeApiError(error).message);
       setIsArchiving(false);
+      return;
+    }
+
+    try {
+      await refreshUser();
+    } catch {
+      // The archive itself succeeded; the parents list is open either way.
+    }
+
+    setIsArchiving(false);
+    setShowArchive(false);
+    showToast("Profile archived", "success");
+    navigate("/elderly-profiles", { replace: true });
+  }
+
+  const knownProfile = profile || recipient.profiles.find((entry) => entry._id === profileId) || null;
+  const personal = profile?.personalInformation || {};
+  const displayName = knownProfile ? getRecipientName(knownProfile) : "Profile";
+  const fullName = knownProfile?.personalInformation?.fullName || displayName;
+  const age = calculateAge(personal.dateOfBirth);
+  const metaParts = [];
+
+  if (profile) {
+    if (personal.preferredName && personal.preferredName !== personal.fullName) {
+      metaParts.push(`Known as ${personal.preferredName}`);
+    }
+
+    if (age !== null) {
+      metaParts.push(`${age} years old`);
+    }
+
+    if (personal.district) {
+      metaParts.push(personal.district);
     }
   }
 
-  if (error) {
-    return (
-      <main>
-        <AppHeader />
-        <div className="center-page">
-          <h1>Profile unavailable</h1>
-          <p>{error}</p>
-          <Link className="button button--secondary" to="/elderly-profiles">
-            <ArrowLeftIcon size={18} />
-            Return to profiles
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
-  if (!profile) {
-    return (
-      <main>
-        <AppHeader />
-        <div className="page-loader page-loader--bridge">
-          <BridgeLoader label="Opening care profile" />
-        </div>
-      </main>
-    );
-  }
-
-  const personal = profile.personalInformation;
-  let activeMedications = 0;
-  let severeAllergies = 0;
-  let primaryContact;
-
-  for (const medication of profile.medications) {
-    if (medication.isActive) {
-      activeMedications += 1;
-    }
-  }
-
-  for (const allergy of profile.allergies) {
-    if (allergy.severity === "severe") {
-      severeAllergies += 1;
-    }
-  }
-
-  for (const contact of profile.emergencyContacts) {
-    if (contact.isPrimary) {
-      primaryContact = contact;
-      break;
-    }
-  }
+  const severeAllergies = (profile?.allergies || []).filter((allergy) => allergy.severity === "severe");
+  const contacts = profile?.emergencyContacts || [];
+  const primaryContact = contacts.find((contact) => contact.isPrimary) || null;
+  const missing = canEdit ? getMissingDetails(profile) : [];
+  const isOnlyParent = recipient.status === "ready" && recipient.profiles.length <= 1;
 
   return (
-    <main>
-      <AppHeader />
-      <div className="modern-profile-page">
-        <Link className="profile-back-link" to="/elderly-profiles"><ArrowLeftIcon size={17} /> All elderly profiles</Link>
-        <section className="modern-profile-hero">
-          <div className="modern-profile-identity">
-            <span className="profile-avatar profile-avatar--xl">{personal.preferredName?.[0] || personal.fullName[0]}</span>
-            <div>
-              <div className="identity-labels"><span className="status-badge status-badge--success">Active profile</span><span>{profile.familyAccess.relationship}</span></div>
-              <h1>{personal.fullName}</h1>
-              <p>{personal.preferredName ? `Known as ${personal.preferredName}` : "No preferred name recorded"} · {calculateAge(personal.dateOfBirth)} years old</p>
-            </div>
-          </div>
-          <div className="modern-profile-actions">
-            <Link className="button button--primary" to={`/elderly-profiles/${profileId}/edit`}><PencilIcon size={17} /> Edit profile</Link>
-            {profile.familyAccess.permission === "owner" && (
-              <Button variant="ghost" onClick={openArchiveModal}>
-                <ArchiveIcon size={17} />
-                Archive
-              </Button>
-            )}
-          </div>
-        </section>
+    <>
+      <PageHeader
+        back={{ to: "/elderly-profiles", label: "Parents" }}
+        title={fullName}
+        meta={metaParts.length > 0 ? metaParts.join(" · ") : undefined}
+        actions={profile ? (
+          <nav className="profile-links" aria-label={`Care for ${displayName}`}>
+            <Link className="button button--secondary" to={`/wellness/${profileId}`}>Wellness reports</Link>
+            <Link className="button button--secondary" to={`/care-tasks/${profileId}`}>Care tasks</Link>
+            <Link className="button button--primary" to="/caregivers">Book a visit</Link>
+          </nav>
+        ) : null}
+      />
 
-        {severeAllergies > 0 && (
-          <div className="profile-alert" role="status">
-            <span>
-              <AlertIcon />
-            </span>
-            <div>
-              <strong>Severe allergy alert</strong>
-              <p>
-                {severeAllergies} severe allerg
-                {severeAllergies === 1 ? "y is" : "ies are"} recorded. Review
-                allergy details before coordinating care.
+      <LoadState
+        status={loaded.status}
+        error={loaded.error}
+        onRetry={loaded.reload}
+        errorTitle="This profile did not load"
+        loadingLabel="Loading profile"
+        skeleton={<SkeletonText lines={6} />}
+      >
+        {() => (
+          <div className="profile-page">
+            {severeAllergies.length > 0 && (
+              <div className="alert alert--error" role="status">
+                <div className="profile-allergy-alert__text">
+                  <strong className="alert__title">
+                    Severe {severeAllergies.length === 1 ? "allergy" : "allergies"}: {severeAllergies.map((allergy) => allergy.allergen).join(", ")}
+                  </strong>
+                  {severeAllergies.length === 1 && severeAllergies[0].reaction
+                    ? `${severeAllergies[0].reaction}. `
+                    : ""}
+                  Tell every new doctor, pharmacist and caregiver.
+                  {activeTab !== "allergies" && (
+                    <>
+                      {" "}
+                      <Link className="profile-allergy-alert__link" to="?tab=allergies" replace>View allergies</Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {!canEdit && (
+              <p className="profile-page__note">
+                You can read this profile. Only its owner or an editor can change it.
               </p>
+            )}
+
+            <nav className="tabs" aria-label="Profile sections">
+              {TAB_KEYS.map((key) => (
+                <Link
+                  key={key}
+                  className="tabs__tab"
+                  to={key === "overview" ? "?" : `?tab=${key}`}
+                  replace
+                  aria-current={activeTab === key ? "page" : undefined}
+                >
+                  {key === "overview" ? "Overview" : PROFILE_SECTIONS[key].tabLabel}
+                  {key !== "overview" && <span className="tabular">{(profile[key] || []).length}</span>}
+                </Link>
+              ))}
+            </nav>
+
+            <div className="profile-overview" hidden={activeTab !== "overview"}>
+              {missing.length > 0 && (
+                <section className="block profile-missing" aria-labelledby="profile-missing-title">
+                  <div>
+                    <h2 className="block__label" id="profile-missing-title">Still to add</h2>
+                    <p>
+                      Only the basics were asked at the start. Add the rest when you have it to hand, in any order.
+                    </p>
+                  </div>
+                  <ul className="profile-missing__list">
+                    {missing.map((item) => (
+                      <li key={item.key}>
+                        <Link
+                          className="button button--secondary"
+                          to={item.open === "notes" ? "?edit=notes" : `?tab=${item.tab}&add=1`}
+                          replace
+                        >
+                          Add {item.label.charAt(0).toLowerCase()}{item.label.slice(1)}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              <div className="profile-overview__columns">
+                <section className="block profile-block" aria-labelledby="profile-personal-title">
+                  <header className="profile-block__head">
+                    <h2 className="block__label profile-block__label" id="profile-personal-title">Personal information</h2>
+                    {canEdit && !isEditingPersonal && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="profile-edge-button"
+                        aria-label="Edit personal information"
+                        onClick={() => {
+                          setPersonalErrors({});
+                          setIsEditingPersonal(true);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </header>
+                  {isEditingPersonal ? (
+                    <ProfileForm
+                      variant="personal"
+                      idPrefix="personal"
+                      initialProfile={profile}
+                      onSubmit={savePersonal}
+                      onCancel={() => setIsEditingPersonal(false)}
+                      isSubmitting={isSavingPersonal}
+                      errors={personalErrors}
+                      submitLabel="Save personal information"
+                    />
+                  ) : (
+                    <dl className="profile-facts">
+                      <Fact label="Date of birth">
+                        {personal.dateOfBirth && (
+                          <>
+                            <VisitTime kind="date" value={personal.dateOfBirth} weekday={false} />
+                            {age !== null && ` (${age})`}
+                          </>
+                        )}
+                      </Fact>
+                      <Fact label="Gender">
+                        {GENDER_OPTIONS.find((option) => option.value === personal.gender)?.label || personal.gender}
+                      </Fact>
+                      <Fact label="Phone">
+                        {personal.phone && (
+                          <a className="profile-phone tabular" href={`tel:${personal.phone.replace(/[^+\d]/g, "")}`}>
+                            {personal.phone}
+                          </a>
+                        )}
+                      </Fact>
+                      <Fact label="Blood group">
+                        {personal.bloodGroup && personal.bloodGroup !== "unknown" ? personal.bloodGroup : null}
+                      </Fact>
+                      <Fact label="Language">{personal.preferredLanguage}</Fact>
+                      <Fact label="Your relationship">{profile.familyAccess?.relationship || personal.familyRelationship}</Fact>
+                      <Fact label="Home address" wide>
+                        {personal.address && (
+                          <>
+                            <span className="profile-facts__address">{personal.address}</span>
+                            <span className="profile-facts__sub">
+                              {[personal.district && `${personal.district} district`, personal.division && `${personal.division} division`].filter(Boolean).join(", ")}
+                            </span>
+                          </>
+                        )}
+                      </Fact>
+                    </dl>
+                  )}
+                </section>
+
+                <div className="profile-overview__side">
+                  <section className="block profile-block" aria-labelledby="profile-notes-title">
+                    <header className="profile-block__head">
+                      <h2 className="block__label profile-block__label" id="profile-notes-title">Care notes</h2>
+                      {canEdit && !isEditingNotes && (
+                        <Button type="button" variant="ghost" className="profile-edge-button" aria-label="Edit care notes" onClick={startNotes}>
+                          {personal.careNotes ? "Edit" : "Add"}
+                        </Button>
+                      )}
+                    </header>
+                    {isEditingNotes ? (
+                      <form className="form-grid" noValidate onSubmit={saveNotes}>
+                        {notesError && <div className="alert alert--error" role="alert">{notesError}</div>}
+                        <Textarea
+                          id="profile-care-notes"
+                          label="What should a caregiver know?"
+                          hint="Routines, likes and dislikes, what helps on a hard day. Bangla or English."
+                          rows={6}
+                          maxLength={CARE_NOTES_LIMIT}
+                          autoFocus
+                          value={notesDraft}
+                          onChange={(event) => setNotesDraft(event.target.value)}
+                        />
+                        <div className="profile-form__actions">
+                          <Button type="submit" isLoading={isSavingNotes}>Save care notes</Button>
+                          <Button type="button" variant="secondary" disabled={isSavingNotes} onClick={() => setIsEditingNotes(false)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      </form>
+                    ) : personal.careNotes ? (
+                      <p className="profile-notes">{personal.careNotes}</p>
+                    ) : (
+                      <p className="profile-block__empty">
+                        Nothing written yet. Routines, preferences and what helps on a hard day belong here.
+                      </p>
+                    )}
+                  </section>
+
+                  <section className="block profile-block" aria-labelledby="profile-contact-title">
+                    <header className="profile-block__head">
+                      <h2 className="block__label profile-block__label" id="profile-contact-title">First to call</h2>
+                      {contacts.length > 0 && (
+                        <Link className="button button--ghost profile-edge-button" to="?tab=emergencyContacts" replace>
+                          All contacts
+                        </Link>
+                      )}
+                    </header>
+                    {primaryContact ? (
+                      <div className="profile-contact">
+                        <strong className="profile-contact__name">{primaryContact.name}</strong>
+                        <span className="profile-contact__relation">{primaryContact.relationship}</span>
+                        <a className="profile-phone tabular" href={`tel:${primaryContact.phone.replace(/[^+\d]/g, "")}`}>
+                          {primaryContact.phone}
+                        </a>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="profile-block__empty">
+                          {contacts.length > 0
+                            ? "None of the contacts is marked as the one to call first."
+                            : "No emergency contact has been added."}
+                        </p>
+                        {canEdit && (
+                          <div>
+                            <Link
+                              className="button button--secondary"
+                              to={contacts.length > 0 ? "?tab=emergencyContacts" : "?tab=emergencyContacts&add=1"}
+                              replace
+                            >
+                              {contacts.length > 0 ? "Choose a contact" : "Add a contact"}
+                            </Link>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                </div>
+              </div>
+
+              {isOwner && (
+                <section className="profile-archive" aria-labelledby="profile-archive-title">
+                  <div>
+                    <h2 id="profile-archive-title">Archive this profile</h2>
+                    <p>
+                      For a parent who is no longer cared for through ProbashiCare. The record is kept, but it cannot be opened or restored in the app.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="profile-remove-button profile-edge-button"
+                    onClick={() => {
+                      setArchiveError("");
+                      setShowArchive(true);
+                    }}
+                  >
+                    Archive profile
+                  </Button>
+                </section>
+              )}
             </div>
-            <button type="button" onClick={() => selectTab("allergies")}>
-              Review allergies
-            </button>
+
+            {PROFILE_SECTION_KEYS.map((key) => (
+              <div key={key} hidden={activeTab !== key}>
+                <ProfileListSection
+                  sectionKey={key}
+                  profile={profile}
+                  canEdit={canEdit}
+                  addRequest={addRequests[key] || 0}
+                  accountName={user?.name || ""}
+                  onSaved={acceptProfile}
+                />
+              </div>
+            ))}
           </div>
         )}
+      </LoadState>
 
-        <section className="health-snapshot" aria-label="Health summary">
-          <Card className="snapshot-card"><span className="snapshot-card__icon snapshot-card__icon--condition"><HeartPulseIcon /></span><div><strong>{profile.chronicDiseases.length}</strong><span>Chronic conditions</span><small>{profile.chronicDiseases.length ? "Recorded health conditions" : "None recorded"}</small></div></Card>
-          <Card className="snapshot-card"><span className="snapshot-card__icon snapshot-card__icon--medicine"><PillIcon /></span><div><strong>{activeMedications}</strong><span>Active medications</span><small>{profile.medications.length - activeMedications} inactive</small></div></Card>
-          <Card className="snapshot-card"><span className="snapshot-card__icon snapshot-card__icon--allergy"><AlertIcon /></span><div><strong>{profile.allergies.length}</strong><span>Known allergies</span><small>{severeAllergies} severe</small></div></Card>
-          <Card className="snapshot-card"><span className="snapshot-card__icon"><PhoneIcon /></span><div><strong>{profile.emergencyContacts.length}</strong><span>Emergency contacts</span><small>{primaryContact ? `${primaryContact.name} is primary` : "No primary selected"}</small></div></Card>
-        </section>
-
-        <nav className="profile-tabs" aria-label="Profile sections">
-          {PROFILE_TABS.map(({ key, label, icon: Icon }) => <button className={activeTab === key ? "profile-tab profile-tab--active" : "profile-tab"} type="button" aria-current={activeTab === key ? "page" : undefined} onClick={() => setActiveTab(key)} key={key}><Icon size={17} /> {label}<span>{key === "overview" ? "" : profile[key].length}</span></button>)}
-        </nav>
-
-        <section className="profile-tab-content">
-          {activeTab === "overview" && (
-            <div className="profile-overview-grid">
-              <Card className="modern-section-card">
-                <div className="modern-section-card__heading"><div><span className="section-icon"><UsersIcon size={19} /></span><div><h2>Personal information</h2><p>Identity and contact details</p></div></div></div>
-                <dl className="modern-details-grid">
-                  <PersonalDetail icon={CalendarIcon} label="Date of birth" value={formatDate(personal.dateOfBirth)} />
-                  <PersonalDetail icon={UsersIcon} label="Gender" value={humanize(personal.gender)} />
-                  <PersonalDetail icon={BloodIcon} label="Blood group" value={personal.bloodGroup} />
-                  <PersonalDetail icon={PhoneIcon} label="Phone" value={personal.phone} />
-                  <PersonalDetail icon={LanguagesIcon} label="Preferred language" value={personal.preferredLanguage} />
-                  <PersonalDetail icon={MapPinIcon} label="Location" value={`${personal.address}, ${personal.district}, ${personal.division}`} />
-                </dl>
-              </Card>
-              <Card className="modern-section-card care-notes-card">
-                <div className="modern-section-card__heading"><div><span className="section-icon"><FileTextIcon size={19} /></span><div><h2>Care notes</h2><p>Important context for coordinating care</p></div></div></div>
-                {personal.careNotes ? <p>{personal.careNotes}</p> : <SectionEmpty icon={FileTextIcon} title="No care notes" description="General preferences and care context can be added while editing the profile." />}
-              </Card>
-              <Card className="modern-section-card overview-contact-card">
-                <div className="modern-section-card__heading">
-                  <div>
-                    <span className="section-icon">
-                      <PhoneIcon size={19} />
-                    </span>
-                    <div>
-                      <h2>Primary emergency contact</h2>
-                      <p>First person to contact urgently</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => selectTab("emergencyContacts")}
-                  >
-                    View all
-                  </button>
-                </div>
-                {primaryContact ? <div className="primary-contact"><span className="profile-avatar">{primaryContact.name[0]}</span><div><strong>{primaryContact.name}</strong><span>{primaryContact.relationship}</span><a href={`tel:${primaryContact.phone}`}><PhoneIcon size={15} /> {primaryContact.phone}</a></div></div> : <SectionEmpty icon={PhoneIcon} title="No primary contact" description="Choose a primary emergency contact from the contact section." />}
-              </Card>
-            </div>
-          )}
-          {activeTab === "medicalHistory" && <MedicalHistorySection items={profile.medicalHistory} />}
-          {activeTab === "allergies" && <AllergySection items={profile.allergies} />}
-          {activeTab === "medications" && <MedicationSection items={profile.medications} />}
-          {activeTab === "chronicDiseases" && <ChronicDiseaseSection items={profile.chronicDiseases} />}
-          {activeTab === "emergencyContacts" && <EmergencyContactSection items={profile.emergencyContacts} />}
-        </section>
-      </div>
-      <Modal
-        isOpen={showArchive}
-        title="Archive this profile?"
-        onClose={closeArchiveModal}
+      <ConfirmDialog
+        open={showArchive}
+        title={`Archive ${displayName}'s profile?`}
+        body={`${displayName} will leave your list of parents. The record is kept, but it cannot be opened or restored in the app.`}
+        confirmLabel="Archive profile"
+        cancelLabel="Keep profile"
+        tone="danger"
+        busy={isArchiving}
+        onConfirm={handleArchive}
+        onCancel={() => setShowArchive(false)}
       >
-        <p>The health record will be preserved but removed from active profiles. This action is currently not reversible from the interface.</p>
-        <div className="modal-actions">
-          <Button variant="secondary" onClick={closeArchiveModal}>
-            Cancel
-          </Button>
-          <Button isLoading={isArchiving} onClick={handleArchive}>
-            <ArchiveIcon size={17} />
-            Archive profile
-          </Button>
-        </div>
-      </Modal>
-    </main>
+        {isOnlyParent && (
+          <p>
+            {displayName} is the only parent on your account. After archiving you will be asked to add a parent, and Today, visits and reports stay closed until you do.
+          </p>
+        )}
+        {archiveError && <div className="alert alert--error" role="alert">{archiveError}</div>}
+      </ConfirmDialog>
+    </>
   );
 }

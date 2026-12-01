@@ -83,6 +83,32 @@ export function determineSubscriptionAccess(
 }
 
 /**
+ * Decides whether the one-time free trial may start, without writing to MongoDB.
+ * The trial is refused once it has been used, and while a paid plan still gives
+ * Premium access, because starting it would replace the paid period.
+ * @param {object|null} subscription - Stored FamilySubscription-like value.
+ * @param {Date|string|number} [nowValue=new Date()] - Time used for the decision.
+ * @returns {{eligible: boolean, reason: "trial_used"|"paid_plan_active"|null}} Decision and the refusal reason, if any.
+ * @sideEffects None.
+ */
+export function determineTrialEligibility(
+  subscription,
+  nowValue = new Date(),
+) {
+  if (subscription?.trialUsed) {
+    return { eligible: false, reason: "trial_used" };
+  }
+
+  const access = determineSubscriptionAccess(subscription, nowValue);
+
+  if (access.isPremium && access.status === "active") {
+    return { eligible: false, reason: "paid_plan_active" };
+  }
+
+  return { eligible: true, reason: null };
+}
+
+/**
  * Checks whether an effective access result contains one entitlement.
  * @param {{entitlements?: string[]}|null} access - Result from determineSubscriptionAccess.
  * @param {string} entitlement - Required reusable entitlement code.

@@ -1,33 +1,88 @@
-import { GoogleLogin } from "@react-oauth/google";
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
 import {
   BadgeCheckIcon,
-  BriefcaseIcon,
+  CalendarIcon,
+  FileTextIcon,
+  SendIcon,
+  UploadIcon,
   UserPlusIcon,
 } from "../../components/Icons.jsx";
 import { Input } from "../../components/Input.jsx";
 import { SignupModeToggle } from "../../components/SignupModeToggle.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { useTheme } from "../../context/ThemeContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAuthRedirect } from "../../hooks/useAuthRedirect.js";
 import { normalizeApiError } from "../../services/api.js";
 import { authService } from "../../services/authService.js";
+import {
+  GoogleFirst,
+  PASSWORD_HINT,
+  focusFirstInvalid,
+  rememberPendingEmail,
+} from "./authParts.jsx";
 
 const SIGNUP_COPY = {
   family: {
-    title: "Care starts with connection.",
-    description: "Bring your family and their caregivers together. Start with an account, then make it your own.",
+    title: "Create a family account",
+    nextTitle: "What happens next",
+    next: [
+      { icon: SendIcon, text: "We email you a link to confirm your address." },
+      { icon: UserPlusIcon, text: "You sign in and add your parent: name, date of birth, gender, your relationship, district and address." },
+      { icon: CalendarIcon, text: "You can look through caregivers straight away. Booking a visit needs a plan or the free trial." },
+    ],
   },
   caregiver: {
-    title: "Make a difference, every day.",
-    description: "Create your account first, then complete the professional profile reviewed by the ProbashiCare team.",
+    title: "Apply as a caregiver",
+    nextTitle: "Before you start",
+    next: [
+      { icon: SendIcon, text: "We email you a link to confirm your address." },
+      { icon: FileTextIcon, text: "You fill in an application: experience, skills, languages, the area you cover, your rates and the hours you can work. It saves as a draft." },
+      { icon: UploadIcon, text: "You may be asked to upload an identity document." },
+      { icon: BadgeCheckIcon, text: "An administrator reads the application. Families can book you once it is approved." },
+    ],
   },
 };
+
+const SIGNUP_PATHS = {
+  family: "/signup",
+  caregiver: "/caregiver/signup",
+};
+
+/**
+ * Lists what follows sign-up, one point per tinted icon square. It is drawn twice
+ * and shown once: inside the frame's grey story panel beside the form from 900 px,
+ * and as its own grey panel below the form on smaller screens, so the form's first
+ * field stays on the first screen of a phone.
+ * @param {{copy: {nextTitle: string, next: Array<{icon: import("react").ComponentType<object>, text: string}>}, placement: "beside"|"below"}} props - The active mode's copy and where this instance sits.
+ * @returns {import("react").ReactElement} Short list of points.
+ * @sideEffects None.
+ */
+function SignupNext({ copy, placement }) {
+  const className = placement === "below"
+    ? "panel auth-story auth-story--below"
+    : "auth-story auth-story--beside";
+
+  return (
+    <div className={className}>
+      <h2 className="auth-story-title">{copy.nextTitle}</h2>
+      <ol className="auth-story-list">
+        {copy.next.map((point) => {
+          const Icon = point.icon;
+
+          return (
+            <li className="auth-story-point" key={point.text}>
+              <span className="icon-tile" aria-hidden="true"><Icon size={18} /></span>
+              <span>{point.text}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 
 /**
  * Renders the Family and Caregiver signup experience.
@@ -48,7 +103,6 @@ export function SignupPage({ initialMode = "family" }) {
     email: "",
     phone: "",
     password: "",
-    confirmPassword: "",
   });
   const [errorsByMode, setErrorsByMode] = useState({
     family: {},
@@ -71,29 +125,50 @@ export function SignupPage({ initialMode = "family" }) {
     },
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { loginWithGoogle } = useAuth();
-  const { setAccentMode } = useTheme();
+  const { user, loginWithGoogle } = useAuth();
   const { showToast } = useToast();
   const redirectAfterLogin = useAuthRedirect();
+  const navigate = useNavigate();
+  const formRef = useRef(null);
+  const hasRedirectedRef = useRef(false);
 
   useEffect(() => {
     setMode(initialMode);
-    setAccentMode(initialMode);
+  }, [initialMode]);
 
-    return function restoreFamilyAccent() {
-      setAccentMode("family");
-    };
-  }, [initialMode, setAccentMode]);
+  useEffect(() => {
+    // Someone who is already signed in has no use for this form: send them on.
+    if (user && !hasRedirectedRef.current) {
+      hasRedirectedRef.current = true;
+      redirectAfterLogin(user);
+    }
+  }, [user, redirectAfterLogin]);
 
   /**
-   * Changes signup mode without discarding either form.
+   * Changes signup mode without discarding either form. The address follows the
+   * mode (`/signup` or `/caregiver/signup`) so a refresh, the Back button and the
+   * page title agree with what is on screen, and anything already typed that both
+   * forms share is carried across.
    * @param {"family"|"caregiver"} nextMode - Newly selected account type.
    * @returns {void}
-   * @sideEffects Updates page state and the shared theme accent.
+   * @sideEffects Updates page state and replaces the current history entry.
    */
   function handleModeChange(nextMode) {
+    if (nextMode !== "family" && nextMode !== "caregiver") return;
+
+    const source = mode === "family" ? familyForm : caregiverForm;
+    const setTarget = nextMode === "family" ? setFamilyForm : setCaregiverForm;
+
+    setTarget(function carrySharedValues(current) {
+      return {
+        ...current,
+        name: current.name || source.name,
+        email: current.email || source.email,
+        password: current.password || source.password,
+      };
+    });
     setMode(nextMode);
-    setAccentMode(nextMode);
+    navigate(SIGNUP_PATHS[nextMode], { replace: true });
   }
 
   /**
@@ -128,6 +203,7 @@ export function SignupPage({ initialMode = "family" }) {
         [mode]: {
           ...current[mode],
           [fieldName]: undefined,
+          ...(fieldName === "password" ? { confirmPassword: undefined } : {}),
           form: undefined,
         },
       };
@@ -157,8 +233,15 @@ export function SignupPage({ initialMode = "family" }) {
       if (mode === "family") {
         data = await authService.signup(familyForm);
       } else {
-        data = await authService.caregiverSignup(caregiverForm);
+        // The API requires a matching confirmation. The password is typed once,
+        // with the show-password control to check it, and sent as both values.
+        data = await authService.caregiverSignup({
+          ...caregiverForm,
+          confirmPassword: caregiverForm.password,
+        });
       }
+
+      rememberPendingEmail(data.email || (mode === "family" ? familyForm.email : caregiverForm.email));
 
       setMessagesByMode(function storeSuccessMessage(current) {
         return {
@@ -188,9 +271,35 @@ export function SignupPage({ initialMode = "family" }) {
           },
         };
       });
+      focusFirstInvalid(formRef.current);
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  /**
+   * Returns from the "check your inbox" state to the form, with every value kept,
+   * so a mistyped address can be corrected.
+   * @returns {void}
+   * @sideEffects Clears the active mode's success message and resend feedback.
+   */
+  function handleUseDifferentEmail() {
+    setMessagesByMode(function clearSuccessMessage(current) {
+      return {
+        ...current,
+        [mode]: "",
+      };
+    });
+    setResendStateByMode(function clearResendState(current) {
+      return {
+        ...current,
+        [mode]: {
+          isSending: false,
+          message: "",
+          error: "",
+        },
+      };
+    });
   }
 
   /**
@@ -205,10 +314,12 @@ export function SignupPage({ initialMode = "family" }) {
     }
 
     try {
-      const user = await loginWithGoogle(result.credential);
-      showToast("Family account ready.", "success");
-      redirectAfterLogin(user);
+      hasRedirectedRef.current = true;
+      const signedInUser = await loginWithGoogle(result.credential);
+      showToast("Signed in with Google.", "success");
+      redirectAfterLogin(signedInUser);
     } catch (requestError) {
+      hasRedirectedRef.current = false;
       const normalizedError = normalizeApiError(requestError);
 
       setErrorsByMode(function storeGoogleError(current) {
@@ -295,228 +406,208 @@ export function SignupPage({ initialMode = "family" }) {
   const resendState = resendStateByMode[mode];
   const isFamilyMode = mode === "family";
   const loginPath = isFamilyMode ? "/login" : "/login?mode=caregiver";
-  const verificationEmail = isFamilyMode
+  const verificationEmail = (isFamilyMode
     ? familyForm.email
-    : caregiverForm.email;
+    : caregiverForm.email).trim();
+  // The server reports a confirmation mismatch under its own key; the password is
+  // typed once here, so that message belongs to the password field.
+  const passwordError = errors.password || errors.confirmPassword;
+  const hasFieldErrors = Boolean(errors.name || errors.email || errors.phone || passwordError);
+
+  if (message) {
+    return (
+      <AuthLayout
+        layout="single"
+        title="Check your inbox"
+        description={message}
+        variant={mode}
+      >
+        <div className="auth-panel">
+          <p role="status">
+            The confirmation link is for <strong className="auth-address">{verificationEmail}</strong>.
+          </p>
+          <p className="auth-muted">
+            Open the link, then sign in with the password you just chose.
+            The link works for 24 hours.
+          </p>
+          {resendState.message && (
+            <p className="auth-feedback" role="status">
+              {resendState.message}
+            </p>
+          )}
+          {resendState.error && (
+            <div className="alert alert--error" role="alert">
+              {resendState.error}
+            </div>
+          )}
+          <div className="auth-actions">
+            <Link
+              className="button button--primary button--block"
+              to={loginPath}
+              state={{ email: verificationEmail }}
+            >
+              Go to sign in
+            </Link>
+            <Button
+              type="button"
+              variant="secondary"
+              block
+              isLoading={resendState.isSending}
+              onClick={handleResendVerification}
+            >
+              Send the email again
+            </Button>
+            <Button type="button" variant="ghost" block onClick={handleUseDifferentEmail}>
+              Use a different email
+            </Button>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout
-      {...copy}
+      title={copy.title}
       variant={mode}
-      headerAccessory={(
+      story={<SignupNext copy={copy} placement="beside" />}
+    >
+      <div className="auth-panel">
         <SignupModeToggle
           value={mode}
           onChange={handleModeChange}
         />
-      )}
-    >
-      <Card className="auth-card auth-card--signup signup-card">
-        <div className="auth-card__heading">
-          <h2>{isFamilyMode ? "Create your account" : "Join as a caregiver"}</h2>
-          <p>
-            {isFamilyMode
-              ? "A few details to get your family started."
-              : "You will add qualifications and availability after signing in."}
-          </p>
-        </div>
 
-        {errors.form && (
-          <div className="alert alert--error" role="alert">
-            {errors.form}
-          </div>
+        {isFamilyMode && (
+          <GoogleFirst
+            text="signup_with"
+            onSuccess={handleGoogleSuccess}
+            onError={handleGoogleError}
+          />
         )}
 
-        {message ? (
-          <div className="success-panel auth-signup-success" role="status">
-            <BadgeCheckIcon size={28} />
-            <div>
-              <h3>Check your inbox</h3>
-              <p>{message}</p>
-              <p className="auth-verification-recipient">
-                Verification address:
-                {" "}
-                <strong>{verificationEmail}</strong>
-              </p>
+        <form className="form-grid" ref={formRef} noValidate onSubmit={handleSubmit}>
+          {errors.form && (
+            <div className="alert alert--error" role="alert">
+              {hasFieldErrors ? "Check the fields marked below." : errors.form}
             </div>
-            {resendState.message && (
-              <p
-                className="auth-resend-feedback auth-resend-feedback--success"
-                role="status"
-              >
-                {resendState.message}
-              </p>
-            )}
-            {resendState.error && (
-              <p
-                className="auth-resend-feedback auth-resend-feedback--error"
-                role="alert"
-              >
-                {resendState.error}
-              </p>
-            )}
-            <div className="auth-verification-actions">
-              <Button
-                variant="secondary"
-                isLoading={resendState.isSending}
-                onClick={handleResendVerification}
-              >
-                Resend verification email
-              </Button>
-              <Link className="button button--primary" to={loginPath}>
-                Return to sign in
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <>
-            <form onSubmit={handleSubmit}>
-              {isFamilyMode ? (
-                <>
-                  <Input
-                    id="family-name"
-                    name="name"
-                    label="Your name"
-                    placeholder="e.g. Tash Ahmed"
-                    autoComplete="name"
-                    value={familyForm.name}
-                    onChange={handleChange}
-                    error={errors.name}
-                    required
-                  />
-                  <Input
-                    id="family-email"
-                    name="email"
-                    type="email"
-                    label="Email address"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    value={familyForm.email}
-                    onChange={handleChange}
-                    error={errors.email}
-                    required
-                  />
-                  <Input
-                    id="family-password"
-                    name="password"
-                    type="password"
-                    label="Password"
-                    placeholder="At least 8 characters"
-                    showPasswordToggle
-                    autoComplete="new-password"
-                    minLength="8"
-                    value={familyForm.password}
-                    onChange={handleChange}
-                    error={errors.password}
-                    required
-                  />
-                  <small className="field-hint">
-                    Use at least 8 characters.
-                  </small>
-                </>
-              ) : (
-                <>
-                  <Input
-                    id="caregiver-name"
-                    name="name"
-                    label="Full name"
-                    placeholder="e.g. Rina Akter"
-                    autoComplete="name"
-                    value={caregiverForm.name}
-                    onChange={handleChange}
-                    error={errors.name}
-                    required
-                  />
-                  <Input
-                    id="caregiver-email"
-                    name="email"
-                    type="email"
-                    label="Email address"
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    value={caregiverForm.email}
-                    onChange={handleChange}
-                    error={errors.email}
-                    required
-                  />
-                  <Input
-                    id="caregiver-phone-signup"
-                    name="phone"
-                    type="tel"
-                    label="Phone number"
-                    placeholder="e.g. 01712 345678"
-                    autoComplete="tel"
-                    value={caregiverForm.phone}
-                    onChange={handleChange}
-                    error={errors.phone}
-                    required
-                  />
-                  <Input
-                    id="caregiver-password"
-                    name="password"
-                    type="password"
-                    label="Password"
-                    placeholder="At least 8 characters"
-                    showPasswordToggle
-                    autoComplete="new-password"
-                    minLength="8"
-                    value={caregiverForm.password}
-                    onChange={handleChange}
-                    error={errors.password}
-                    required
-                  />
-                  <Input
-                    id="caregiver-confirm-password"
-                    name="confirmPassword"
-                    type="password"
-                    label="Confirm password"
-                    placeholder="Re-enter your password"
-                    showPasswordToggle
-                    autoComplete="new-password"
-                    value={caregiverForm.confirmPassword}
-                    onChange={handleChange}
-                    error={errors.confirmPassword}
-                    required
-                  />
-                </>
-              )}
+          )}
 
-              <Button type="submit" isLoading={isSubmitting}>
-                {isFamilyMode ? (
-                  <>
-                    <UserPlusIcon size={18} />
-                    Create family account
-                  </>
-                ) : (
-                  <>
-                    <BriefcaseIcon size={18} />
-                    Register and apply
-                  </>
-                )}
-              </Button>
-            </form>
+          {isFamilyMode ? (
+            <>
+              <Input
+                id="family-name"
+                name="name"
+                label="Your name"
+                autoComplete="name"
+                autoCapitalize="words"
+                value={familyForm.name}
+                onChange={handleChange}
+                error={errors.name}
+                required
+              />
+              <Input
+                id="family-email"
+                name="email"
+                type="email"
+                label="Email address"
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={familyForm.email}
+                onChange={handleChange}
+                error={errors.email}
+                required
+              />
+              <Input
+                id="family-password"
+                name="password"
+                type="password"
+                label="Password"
+                hint={PASSWORD_HINT}
+                showPasswordToggle
+                autoComplete="new-password"
+                autoCapitalize="none"
+                minLength="8"
+                value={familyForm.password}
+                onChange={handleChange}
+                error={passwordError}
+                required
+              />
+            </>
+          ) : (
+            <>
+              <Input
+                id="caregiver-name"
+                name="name"
+                label="Full name"
+                autoComplete="name"
+                autoCapitalize="words"
+                value={caregiverForm.name}
+                onChange={handleChange}
+                error={errors.name}
+                required
+              />
+              <Input
+                id="caregiver-email"
+                name="email"
+                type="email"
+                label="Email address"
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={caregiverForm.email}
+                onChange={handleChange}
+                error={errors.email}
+                required
+              />
+              <Input
+                id="caregiver-phone-signup"
+                name="phone"
+                type="tel"
+                label="Phone number"
+                hint={"A mobile number you answer, for example 01712\u00A0345678."}
+                autoComplete="tel"
+                inputMode="tel"
+                value={caregiverForm.phone}
+                onChange={handleChange}
+                error={errors.phone}
+                required
+              />
+              <Input
+                id="caregiver-password"
+                name="password"
+                type="password"
+                label="Password"
+                hint={PASSWORD_HINT}
+                showPasswordToggle
+                autoComplete="new-password"
+                autoCapitalize="none"
+                minLength="8"
+                value={caregiverForm.password}
+                onChange={handleChange}
+                error={passwordError}
+                required
+              />
+            </>
+          )}
 
-            {isFamilyMode && (
-              <>
-                <div className="divider">
-                  <span>or continue with</span>
-                </div>
-                <div className="google-button">
-                  <GoogleLogin
-                    text="signup_with"
-                    onSuccess={handleGoogleSuccess}
-                    onError={handleGoogleError}
-                  />
-                </div>
-              </>
-            )}
+          <Button type="submit" block isLoading={isSubmitting}>
+            {isFamilyMode ? "Create family account" : "Create caregiver account"}
+          </Button>
+        </form>
 
-            <p className="auth-card__footer">
-              Already have an account? <Link to={loginPath}>Sign in</Link>
-            </p>
+        <ul className="auth-links">
+          <li>
+            Already have an account?{" "}
+            <Link className="auth-link" to={loginPath}>Sign in</Link>
+          </li>
+        </ul>
 
-          </>
-        )}
-      </Card>
+        <SignupNext copy={copy} placement="below" />
+      </div>
     </AuthLayout>
   );
 }

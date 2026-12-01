@@ -1,24 +1,33 @@
 import { useEffect, useState } from "react";
-import { AppHeader } from "../AppHeader.jsx";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "../Button.jsx";
-import { Card } from "../Card.jsx";
 import { Input } from "../Input.jsx";
 import { Modal } from "../Modal.jsx";
-import {
-  CalendarIcon,
-  CheckIcon,
-  MapPinIcon,
-  PhoneIcon,
-  PlusIcon,
-  StethoscopeIcon,
-  TrashIcon,
-  UserIcon,
-} from "../Icons.jsx";
+import { Select } from "../Select.jsx";
+import { Textarea } from "../Textarea.jsx";
+import { CalendarIcon } from "../Icons.jsx";
+import { CareNote } from "../ui/CareNote.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
+import { ConfirmDialog } from "../ui/ConfirmDialog.jsx";
+import { LoadState, SkeletonRows } from "../ui/LoadState.jsx";
+import { PageHeader } from "../ui/PageHeader.jsx";
+import { StatusTag } from "../ui/StatusTag.jsx";
+import { VisitTime } from "../ui/VisitTime.jsx";
+import { getRecipientName, useRecipient } from "../../context/RecipientContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import {
+  CARE_ZONE_LABEL,
+  careNowInputValue,
+  formatCareDateTime,
+  formatLocalTime,
+  isViewerInCareZone,
+  toCareInstant,
+} from "../../lib/careTime.js";
+import { getErrorMessage } from "../../lib/format.js";
 import { caregiverService } from "../../services/caregiverService.js";
-import { elderlyProfileService } from "../../services/elderlyProfileService.js";
 import { doctorAppointmentService } from "../../services/doctorAppointmentService.js";
-import { normalizeApiError } from "../../services/api.js";
+import { VisitMenu } from "./VisitMenu.jsx";
 
 const EMPTY_FORM = {
   elderlyId: "",
@@ -32,247 +41,309 @@ const EMPTY_FORM = {
   notes: "",
 };
 
+// The backend stores any specialty up to 120 characters; this list covers the common ones.
 const DOCTOR_SPECIALTIES = [
   "General medicine",
   "Cardiology",
+  "Diabetology",
+  "Endocrinology",
   "Neurology",
   "Orthopedics",
-  "Endocrinology",
+  "Ophthalmology",
   "Nephrology",
   "Gastroenterology",
   "Pulmonology",
   "Dermatology",
+  "Dentistry",
   "Psychiatry",
   "Geriatric medicine",
 ];
 
+const OTHER_SPECIALTY = "__other__";
+const NEW_DOCTOR = "__new__";
+const MAX_PREVIOUS_DOCTORS = 6;
+const DOCTOR_FIELDS = ["doctorName", "specialty", "clinicName", "clinicAddress", "contactPhone"];
+
 /**
- * Formats an appointment date for the user's locale.
- * @param {string|Date} value - Stored date value.
- * @returns {string} Readable date and time.
+ * Reads the parent's id from a populated or plain `elderlyId`.
+ * @param {object} appointment - Appointment record.
+ * @returns {string} Elderly profile id, or "".
  * @sideEffects None.
  */
-function formatDateTime(value) {
-  const date = new Date(value);
+function getAppointmentProfileId(appointment) {
+  const value = appointment?.elderlyId;
 
-  if (Number.isNaN(date.getTime())) {
-    return "Unknown date";
-  }
-
-  return date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return String((value && typeof value === "object" ? value._id : value) || "");
 }
 
 /**
- * Returns the best available elderly-profile display name.
- * @param {object|null|undefined} profile - Elderly profile record.
- * @returns {string} Profile display name.
- * @sideEffects None.
+ * Checks whether a visit is still ahead of now.
+ * @param {object} appointment - Appointment record.
+ * @returns {boolean} True when the visit time has not passed.
+ * @sideEffects Reads the current system time.
  */
-function getProfileName(profile) {
-  return (
-    profile?.personalInformation?.fullName
-    || profile?.name
-    || "Elderly profile"
-  );
+function isAhead(appointment) {
+  const appointmentTime = new Date(appointment.appointmentDate).getTime();
+
+  return !Number.isNaN(appointmentTime) && appointmentTime >= Date.now();
 }
 
 /**
- * Checks whether an appointment is scheduled in the future.
+ * Checks whether an appointment belongs on the Upcoming tab: still ahead, and
+ * either scheduled or left without an escort because the caregiver declined
+ * (the family has to act on that, so it must not vanish into History).
  * @param {object} appointment - Appointment record.
  * @returns {boolean} True when the appointment is upcoming.
  * @sideEffects Reads the current system time.
  */
 function isUpcoming(appointment) {
-  const appointmentTime = new Date(
-    appointment.appointmentDate,
-  ).getTime();
-
-  return (
-    !Number.isNaN(appointmentTime)
-    && appointment.status === "scheduled"
-    && appointmentTime >= Date.now()
-  );
+  return isAhead(appointment) && (appointment.status === "scheduled" || appointment.status === "rejected");
 }
 
 /**
- * Returns a readable appointment status.
- * @param {string} status - Stored status.
- * @returns {string} User-facing status label.
+ * Builds the "Previous doctors" choices from the family's own visits: one entry
+ * per doctor and clinic, newest details first. The chosen parent's own doctors
+ * are offered; a parent with none yet is offered the family's other doctors.
+ * @param {object[]} appointments - Every visit this family has recorded.
+ * @param {string} profileId - Parent the new visit is for.
+ * @returns {Array<{key: string, doctorName: string, specialty: string, clinicName: string, clinicAddress: string, contactPhone: string}>} Distinct doctors.
  * @sideEffects None.
  */
-function getStatusLabel(status) {
-  if (status === "completed") {
-    return "Completed";
+function buildPreviousDoctors(appointments, profileId) {
+  const doctors = new Map();
+  const newestFirst = [...appointments].sort(
+    (left, right) => new Date(right.appointmentDate) - new Date(left.appointmentDate),
+  );
+
+  for (const appointment of newestFirst) {
+    const doctorName = String(appointment.doctorName || "").trim();
+    const clinicName = String(appointment.clinicName || "").trim();
+
+    if (!doctorName) {
+      continue;
+    }
+
+    const key = `${doctorName.toLowerCase()}|${clinicName.toLowerCase()}`;
+    const isForProfile = getAppointmentProfileId(appointment) === profileId;
+
+    if (!doctors.has(key)) {
+      doctors.set(key, {
+        key,
+        doctorName,
+        specialty: String(appointment.specialty || "").trim(),
+        clinicName,
+        clinicAddress: String(appointment.clinicAddress || "").trim(),
+        contactPhone: String(appointment.contactPhone || "").trim(),
+        isForProfile,
+      });
+    } else if (isForProfile) {
+      doctors.get(key).isForProfile = true;
+    }
   }
 
-  if (status === "cancelled") {
-    return "Cancelled";
-  }
+  const all = [...doctors.values()];
+  const forProfile = all.filter((doctor) => doctor.isForProfile);
 
-  if (status === "rejected") {
-    return "Caregiver declined";
-  }
+  // This parent's own doctors when there are any; otherwise whatever the family has on record.
+  return (forProfile.length > 0 ? forProfile : all).slice(0, MAX_PREVIOUS_DOCTORS);
+}
 
-  return "Scheduled";
+/**
+ * Turns a phone number as written into a `tel:` link target.
+ * @param {string} phone - Number as stored.
+ * @returns {string} Digits and a leading plus only.
+ * @sideEffects None.
+ */
+function toTelHref(phone) {
+  return "tel:" + String(phone || "").replace(/[^\d+]/g, "");
 }
 
 /**
  * Renders one family doctor-visit record.
- * @param {{appointment: object, isBusy: boolean, onStatusChange: Function, onDelete: Function}} props - Appointment data and actions.
- * @returns {import("react").ReactElement} Doctor visit card.
+ * @param {{appointment: object, isBusy: boolean, onComplete: Function, onCancel: Function, onRemove: Function, onScheduleAgain: Function}} props - Appointment data and actions.
+ * @returns {import("react").ReactElement} Doctor visit row.
  * @sideEffects Calls supplied actions after button clicks.
  */
-function AppointmentCard({
+function AppointmentRow({
   appointment,
   isBusy,
-  onStatusChange,
-  onDelete,
+  onComplete,
+  onCancel,
+  onRemove,
+  onScheduleAgain,
 }) {
+  const escortName = appointment.caregiverUserId?.name || "";
+  const isScheduled = appointment.status === "scheduled";
+  const isDeclined = appointment.status === "rejected";
+  const isOverdue = isScheduled && !isAhead(appointment);
+  const menuItems = [
+    { id: "again", label: "Schedule again", onSelect: () => onScheduleAgain(appointment) },
+    ...(isScheduled ? [{ id: "cancel", label: "Cancel visit", onSelect: () => onCancel(appointment) }] : []),
+    { id: "remove", label: "Remove", tone: "danger", onSelect: () => onRemove(appointment) },
+  ];
+
   return (
-    <article className="doctor-visit-card">
-      <div className="doctor-visit-card__date">
-        <CalendarIcon size={18} />
-        <strong>
-          {formatDateTime(appointment.appointmentDate)}
-        </strong>
-      </div>
-
-      <div className="doctor-visit-card__heading">
-        <div>
-          <span>{appointment.specialty}</span>
-          <h2>{appointment.doctorName}</h2>
-        </div>
-        <span
-          className={
-            `doctor-status doctor-status--${appointment.status}`
-          }
-        >
-          {getStatusLabel(appointment.status)}
-        </span>
-      </div>
-
-      <div className="doctor-visit-card__details">
-        <div>
-          <StethoscopeIcon size={16} />
-          <span>
-            <small>Clinic</small>
-            <strong>{appointment.clinicName}</strong>
+    <li className="panel doctor-visit">
+      <div className="doctor-visit__col">
+        <div className="doctor-visit__head">
+          <span className="icon-tile" aria-hidden="true">
+            <CalendarIcon size={18} />
           </span>
-        </div>
-        <div>
-          <MapPinIcon size={16} />
-          <span>
-            <small>Location</small>
-            <strong>{appointment.clinicAddress}</strong>
-          </span>
-        </div>
-        <div>
-          <PhoneIcon size={16} />
-          <span>
-            <small>Contact</small>
-            <strong>{appointment.contactPhone}</strong>
-          </span>
-        </div>
-        <div>
-          <UserIcon size={16} />
-          <span>
-            <small>Escort</small>
-            <strong>
-              {appointment.caregiverUserId?.name
-                || "Not assigned"}
-            </strong>
-          </span>
-        </div>
-      </div>
-
-      {appointment.notes && (
-        <p className="doctor-visit-card__notes">
-          <strong>Preparation:</strong>{" "}
-          {appointment.notes}
-        </p>
-      )}
-
-      {appointment.googleCalendarEventId && (
-        <p className="doctor-calendar-state">
-          <CheckIcon size={15} />
-          Synchronized with Google Calendar
-        </p>
-      )}
-
-      {appointment.status === "rejected"
-        && appointment.statusReason && (
-          <div className="doctor-response" role="status">
-            <strong>Caregiver response</strong>
-            <p>{appointment.statusReason}</p>
+          <div className="doctor-visit__lead">
+            <h3 className="doctor-visit__when">
+              <VisitTime value={appointment.appointmentDate} zoneLabel="none" />
+            </h3>
+            <p className="doctor-visit__zone">
+              {CARE_ZONE_LABEL}
+              {!isViewerInCareZone(appointment.appointmentDate) && (
+                <> · {formatLocalTime(appointment.appointmentDate)} for you</>
+              )}
+            </p>
           </div>
-        )}
+        </div>
 
-      <div className="doctor-visit-card__actions">
-        {appointment.status === "scheduled" && (
-          <>
-            <Button
-              variant="secondary"
-              disabled={isBusy}
-              onClick={() =>
-                onStatusChange(
-                  appointment._id,
-                  "completed",
-                )
-              }
-            >
-              <CheckIcon size={16} />
+        <p className="doctor-visit__doctor">
+          {appointment.doctorName}
+          {appointment.specialty && <span className="doctor-visit__specialty">{appointment.specialty}</span>}
+        </p>
+
+        <div>
+          {isOverdue ? (
+            <StatusTag tone="attention" icon="clock" label="Not marked completed" />
+          ) : isDeclined ? (
+            <StatusTag tone="attention" icon="alert" label="Escort declined" />
+          ) : (
+            <StatusTag status={appointment.status} domain="doctor" />
+          )}
+        </div>
+
+        <div className="doctor-visit__actions">
+          {isScheduled && (
+            <Button variant="secondary" disabled={isBusy} onClick={() => onComplete(appointment)}>
               Mark completed
             </Button>
-            <Button
-              variant="ghost"
-              disabled={isBusy}
-              onClick={() =>
-                onStatusChange(
-                  appointment._id,
-                  "cancelled",
-                )
-              }
-            >
-              Cancel visit
+          )}
+          {isDeclined && (
+            <Button disabled={isBusy} onClick={() => onScheduleAgain(appointment)}>
+              Schedule again
             </Button>
+          )}
+          <VisitMenu
+            label={`More actions for the visit to ${appointment.doctorName}`}
+            disabled={isBusy}
+            items={isDeclined ? menuItems.filter((item) => item.id !== "again") : menuItems}
+          />
+        </div>
+      </div>
+
+      <div className="doctor-visit__col">
+        <dl className="doctor-facts">
+          <div className="doctor-facts__row">
+            <dt>Clinic</dt>
+            <dd>{appointment.clinicName}</dd>
+          </div>
+          <div className="doctor-facts__row">
+            <dt>Address</dt>
+            <dd>{appointment.clinicAddress}</dd>
+          </div>
+          <div className="doctor-facts__row">
+            <dt>Phone</dt>
+            <dd>
+              <a className="doctor-facts__phone" href={toTelHref(appointment.contactPhone)}>
+                {appointment.contactPhone}
+              </a>
+            </dd>
+          </div>
+          <div className="doctor-facts__row">
+            <dt>Escort</dt>
+            <dd className="doctor-facts__escort">
+              {escortName ? (
+                <>
+                  {escortName}
+                  {isDeclined ? (
+                    <StatusTag tone="attention" label="Declined" />
+                  ) : isScheduled ? (
+                    <StatusTag tone="info" label="Assigned" />
+                  ) : null}
+                </>
+              ) : (
+                <span className="doctor-muted">No caregiver assigned</span>
+              )}
+            </dd>
+          </div>
+          {appointment.notes && (
+            <div className="doctor-facts__row">
+              <dt>Notes</dt>
+              <dd>{appointment.notes}</dd>
+            </div>
+          )}
+          {appointment.googleCalendarEventId && isScheduled && (
+            <div className="doctor-facts__row">
+              <dt>Calendar</dt>
+              <dd>In the shared Google Calendar</dd>
+            </div>
+          )}
+        </dl>
+
+        {isDeclined && (
+          <>
+            <CareNote text={appointment.statusReason} author={escortName || "The caregiver"} />
+            <p className="doctor-visit__ask">
+              This visit has no escort now. Schedule it again with another caregiver, or without one.
+            </p>
           </>
         )}
-        <Button
-          variant="ghost"
-          disabled={isBusy}
-          onClick={() => onDelete(appointment._id)}
-        >
-          <TrashIcon size={16} />
-          Remove
-        </Button>
       </div>
-    </article>
+    </li>
   );
 }
 
 /**
- * Renders the family doctor-appointment planner and history.
+ * Renders the family doctor-visit planner and history for the parent chosen in
+ * the shell.
  * @param {void} _unused - This component accepts no props.
- * @returns {import("react").ReactElement} Appointment workspace and form.
+ * @returns {import("react").ReactElement} Visit list and the scheduling sheet.
  * @sideEffects Loads and changes appointments through authenticated APIs.
  */
 export function DoctorAppointmentPlanner() {
   const { showToast } = useToast();
-  const [profiles, setProfiles] = useState([]);
-  const [caregivers, setCaregivers] = useState([]);
-  const [selectedProfileId, setSelectedProfileId] = useState("");
-  const [appointments, setAppointments] = useState([]);
-  const [selectedTab, setSelectedTab] = useState("upcoming");
+  const recipient = useRecipient();
+  const profiles = recipient.profiles;
+  const selectedProfileId = recipient.current?._id || "";
+  const [searchParams] = useSearchParams();
+  const selectedTab = searchParams.get("view") === "history" ? "history" : "upcoming";
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [busyAppointmentId, setBusyAppointmentId] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState({});
+  const [doctorChoice, setDoctorChoice] = useState("");
+  const [showDoctorFields, setShowDoctorFields] = useState(false);
+  const [isOtherSpecialty, setIsOtherSpecialty] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
 
+  // One request for the family's visits: the list is the chosen parent's, and
+  // "Previous doctors" can draw on every visit the family has recorded.
+  const visits = useAsync(
+    async () => (await doctorAppointmentService.listAppointments()).appointments || [],
+    [],
+    { isEmpty: () => false, enabled: recipient.status === "ready" },
+  );
+  const reloadVisits = visits.reload;
+
+  // Escort choices. A failure here must not block scheduling: the escort is optional.
+  const caregiverOptions = useAsync(
+    async () => (await caregiverService.listCaregivers()).caregivers || [],
+    [],
+    { isEmpty: () => false, enabled: isModalOpen },
+  );
+  const caregivers = caregiverOptions.data || [];
+
+  const allAppointments = visits.data || [];
+  const appointments = allAppointments.filter(
+    (appointment) => getAppointmentProfileId(appointment) === selectedProfileId,
+  );
   const upcomingAppointments = [];
   const appointmentHistory = [];
 
@@ -284,125 +355,38 @@ export function DoctorAppointmentPlanner() {
     }
   }
 
+  // History reads newest first; upcoming stays soonest first (the API's order).
+  appointmentHistory.reverse();
+
   const visibleAppointments =
     selectedTab === "upcoming"
       ? upcomingAppointments
       : appointmentHistory;
 
+  const formProfileId = form.elderlyId || selectedProfileId;
+  const previousDoctors = buildPreviousDoctors(allAppointments, formProfileId);
+  const chosenDoctor = previousDoctors.find((doctor) => doctor.key === doctorChoice) || null;
+  const hasDoctorErrors = DOCTOR_FIELDS.some((field) => formErrors[field]);
+  const doctorFieldsVisible =
+    previousDoctors.length === 0 || doctorChoice === NEW_DOCTOR || showDoctorFields || hasDoctorErrors;
+  const specialtyOptions = DOCTOR_SPECIALTIES.includes(form.specialty) || !form.specialty || isOtherSpecialty
+    ? DOCTOR_SPECIALTIES
+    : [form.specialty, ...DOCTOR_SPECIALTIES];
+  const selectedProfileName = recipient.current ? getRecipientName(recipient.current) : "";
+  const formProfile = profiles.find((profile) => profile._id === formProfileId) || recipient.current;
+  const isDirty =
+    form.appointmentDate !== ""
+    || form.notes !== ""
+    || form.caregiverUserId !== ""
+    || doctorChoice !== ""
+    || DOCTOR_FIELDS.some((field) => form[field] !== "");
+
+  // The disclosure opens by itself when it holds a value (a reopened sheet shows what was entered).
   useEffect(() => {
-    let isCancelled = false;
-
-    /**
-     * Loads profile and caregiver choices.
-     * @returns {Promise<void>}
-     * @sideEffects Requests API data and updates state.
-     */
-    async function loadOptions() {
-      try {
-        const profileResult =
-          await elderlyProfileService.listProfiles("active");
-        const nextProfiles = profileResult.profiles || [];
-
-        if (isCancelled) {
-          return;
-        }
-
-        setProfiles(nextProfiles);
-
-        if (nextProfiles.length > 0) {
-          const firstProfileId = nextProfiles[0]._id;
-          setSelectedProfileId(firstProfileId);
-          setForm((currentForm) => ({
-            ...currentForm,
-            elderlyId: firstProfileId,
-          }));
-        }
-
-        const caregiverResult =
-          await caregiverService.listCaregivers();
-
-        if (!isCancelled) {
-          setCaregivers(caregiverResult.caregivers || []);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          showToast(
-            normalizeApiError(error).message,
-            "error",
-          );
-        }
-      }
+    if (form.notes || form.caregiverUserId) {
+      setShowMore(true);
     }
-
-    loadOptions();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [showToast]);
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    if (!selectedProfileId) {
-      setAppointments([]);
-      setIsLoading(false);
-      return undefined;
-    }
-
-    /**
-     * Loads appointments for the selected elderly profile.
-     * @returns {Promise<void>}
-     * @sideEffects Requests API data and updates state.
-     */
-    async function loadAppointments() {
-      try {
-        setIsLoading(true);
-        const result =
-          await doctorAppointmentService.listAppointments(
-            selectedProfileId,
-          );
-
-        if (!isCancelled) {
-          setAppointments(result.appointments || []);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          showToast(
-            normalizeApiError(error).message,
-            "error",
-          );
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadAppointments();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [selectedProfileId, showToast]);
-
-  /**
-   * Reloads appointments after a mutation.
-   * @returns {Promise<void>}
-   * @sideEffects Requests API data and updates state.
-   */
-  async function reloadAppointments() {
-    if (!selectedProfileId) {
-      return;
-    }
-
-    const result =
-      await doctorAppointmentService.listAppointments(
-        selectedProfileId,
-      );
-    setAppointments(result.appointments || []);
-  }
+  }, [form.notes, form.caregiverUserId]);
 
   /**
    * Updates a form value and clears its field error.
@@ -421,43 +405,90 @@ export function DoctorAppointmentPlanner() {
     setFormErrors((currentErrors) => ({
       ...currentErrors,
       [fieldName]: "",
+      form: "",
     }));
   }
 
   /**
-   * Changes the active elderly profile.
-   * @param {import("react").ChangeEvent<HTMLSelectElement>} event - Profile selection.
+   * Fills the doctor and clinic fields from a previous visit, or clears them
+   * for a doctor the family has not used before.
+   * @param {string} choice - A previous doctor's key, or the "new doctor" value.
    * @returns {void}
-   * @sideEffects Updates profile and form state.
+   * @sideEffects Updates form state.
    */
-  function handleProfileChange(event) {
-    const profileId = event.target.value;
+  function chooseDoctor(choice) {
+    const doctor = previousDoctors.find((entry) => entry.key === choice);
 
-    setSelectedProfileId(profileId);
+    setDoctorChoice(choice);
+    setShowDoctorFields(false);
+    setIsOtherSpecialty(false);
+    setFormErrors((currentErrors) => {
+      const next = { ...currentErrors, form: "" };
+      for (const field of DOCTOR_FIELDS) next[field] = "";
+      return next;
+    });
     setForm((currentForm) => ({
       ...currentForm,
-      elderlyId: profileId,
+      doctorName: doctor?.doctorName || "",
+      specialty: doctor?.specialty || "",
+      clinicName: doctor?.clinicName || "",
+      clinicAddress: doctor?.clinicAddress || "",
+      contactPhone: doctor?.contactPhone || "",
     }));
   }
 
   /**
-   * Opens the scheduling dialog.
+   * Changes the specialty from the list, or switches to a typed one.
+   * @param {import("react").ChangeEvent<HTMLSelectElement>} event - Specialty selection.
+   * @returns {void}
+   * @sideEffects Updates form state.
+   */
+  function handleSpecialtySelect(event) {
+    const value = event.target.value;
+
+    setIsOtherSpecialty(value === OTHER_SPECIALTY);
+    setForm((currentForm) => ({ ...currentForm, specialty: value === OTHER_SPECIALTY ? "" : value }));
+    setFormErrors((currentErrors) => ({ ...currentErrors, specialty: "", form: "" }));
+  }
+
+  /**
+   * Opens the scheduling sheet, optionally starting from an earlier visit.
+   * @param {object} [fromAppointment] - A visit whose doctor and clinic are reused.
    * @returns {void}
    * @sideEffects Updates modal and form state.
    */
-  function openModal() {
+  function openModal(fromAppointment) {
     if (!selectedProfileId) {
       showToast(
-        "Create an elderly profile before scheduling a visit.",
+        "Add a parent before scheduling a visit.",
         "info",
       );
       return;
     }
 
+    const source = fromAppointment && fromAppointment.doctorName ? fromAppointment : null;
+
     setForm({
       ...EMPTY_FORM,
       elderlyId: selectedProfileId,
+      ...(source
+        ? {
+            doctorName: source.doctorName || "",
+            specialty: source.specialty || "",
+            clinicName: source.clinicName || "",
+            clinicAddress: source.clinicAddress || "",
+            contactPhone: source.contactPhone || "",
+          }
+        : {}),
     });
+    setDoctorChoice(
+      source
+        ? `${String(source.doctorName || "").trim().toLowerCase()}|${String(source.clinicName || "").trim().toLowerCase()}`
+        : "",
+    );
+    setShowDoctorFields(false);
+    setIsOtherSpecialty(false);
+    setShowMore(false);
     setFormErrors({});
     setIsModalOpen(true);
   }
@@ -487,25 +518,25 @@ export function DoctorAppointmentPlanner() {
     const errors = {};
 
     if (!form.elderlyId) {
-      errors.elderlyId = "Please select an elderly profile.";
+      errors.elderlyId = "Choose who the visit is for.";
     }
     if (!form.doctorName.trim()) {
-      errors.doctorName = "Doctor name is required.";
+      errors.doctorName = "Enter the doctor's name.";
     }
     if (!form.specialty.trim()) {
-      errors.specialty = "Specialty is required.";
+      errors.specialty = "Choose a specialty.";
     }
     if (!form.clinicName.trim()) {
-      errors.clinicName = "Clinic name is required.";
+      errors.clinicName = "Enter the clinic or hospital.";
     }
     if (!form.clinicAddress.trim()) {
-      errors.clinicAddress = "Clinic address is required.";
+      errors.clinicAddress = "Enter the clinic address.";
     }
     if (!form.contactPhone.trim()) {
-      errors.contactPhone = "Contact phone is required.";
+      errors.contactPhone = "Enter the clinic's phone number.";
     }
     if (!form.appointmentDate) {
-      errors.appointmentDate = "Appointment date is required.";
+      errors.appointmentDate = "Choose the date and time.";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -515,48 +546,41 @@ export function DoctorAppointmentPlanner() {
 
     setIsSubmitting(true);
 
+    let result;
+
     try {
-      const result =
+      result =
         await doctorAppointmentService.createAppointment({
           ...form,
+          // The field is Bangladesh time: say so to the server ("…T10:00:00+06:00").
+          appointmentDate: toCareInstant(form.appointmentDate),
           caregiverUserId:
             form.caregiverUserId || undefined,
         });
-
-      if (form.elderlyId === selectedProfileId) {
-        await reloadAppointments();
-      } else {
-        setSelectedProfileId(form.elderlyId);
-      }
-
-      setIsModalOpen(false);
-
-      if (result.calendarSync?.status === "synced") {
-        showToast(
-          "Appointment saved and added to Google Calendar.",
-          "success",
-        );
-      } else if (result.calendarSync?.status === "failed") {
-        showToast(
-          "Appointment saved. Google Calendar needs configuration attention.",
-          "info",
-        );
-      } else {
-        showToast(
-          "Appointment saved in ProbashiCare.",
-          "success",
-        );
-      }
     } catch (error) {
-      const normalizedError = normalizeApiError(error);
-
       setFormErrors({
-        form: normalizedError.message,
+        form: getErrorMessage(error),
       });
-      showToast(normalizedError.message, "error");
-    } finally {
       setIsSubmitting(false);
+      return;
     }
+
+    // The visit is saved. Close first; a failed refresh must never read as a failed save.
+    setIsSubmitting(false);
+    setIsModalOpen(false);
+    setFormErrors({});
+    showToast(
+      `Visit to ${result.appointment?.doctorName || form.doctorName} scheduled for ${formatCareDateTime(
+        result.appointment?.appointmentDate || toCareInstant(form.appointmentDate),
+      )} ${CARE_ZONE_LABEL}.`,
+      "success",
+    );
+
+    if (form.elderlyId !== selectedProfileId) {
+      recipient.setCurrent(form.elderlyId);
+    }
+
+    reloadVisits({ silent: true });
   }
 
   /**
@@ -576,360 +600,441 @@ export function DoctorAppointmentPlanner() {
         appointmentId,
         nextStatus,
       );
-      await reloadAppointments();
-      showToast(
-        `Appointment marked as ${nextStatus}.`,
-        "success",
-      );
     } catch (error) {
-      showToast(normalizeApiError(error).message, "error");
-    } finally {
+      showToast(getErrorMessage(error), "error");
       setBusyAppointmentId("");
-    }
-  }
-
-  /**
-   * Confirms and removes an appointment.
-   * @param {string} appointmentId - Appointment identifier.
-   * @returns {Promise<void>}
-   * @sideEffects Shows confirmation, deletes, and reloads data.
-   */
-  async function handleDelete(appointmentId) {
-    const shouldDelete = window.confirm(
-      "Remove this appointment from the family history?",
-    );
-
-    if (!shouldDelete) {
       return;
     }
 
+    setBusyAppointmentId("");
+    setPendingAction(null);
+    showToast(
+      nextStatus === "completed" ? "Visit marked completed." : "Visit cancelled.",
+      "success",
+    );
+    reloadVisits({ silent: true });
+  }
+
+  /**
+   * Removes an appointment after the in-app confirmation.
+   * @param {string} appointmentId - Appointment identifier.
+   * @returns {Promise<void>}
+   * @sideEffects Deletes and reloads data.
+   */
+  async function handleDelete(appointmentId) {
     try {
       setBusyAppointmentId(appointmentId);
       await doctorAppointmentService.removeAppointment(
         appointmentId,
       );
-      await reloadAppointments();
-      showToast("Appointment removed.", "success");
     } catch (error) {
-      showToast(normalizeApiError(error).message, "error");
-    } finally {
+      showToast(getErrorMessage(error), "error");
       setBusyAppointmentId("");
+      return;
+    }
+
+    setBusyAppointmentId("");
+    setPendingAction(null);
+    showToast("Visit removed.", "success");
+    reloadVisits({ silent: true });
+  }
+
+  function confirmPendingAction() {
+    if (!pendingAction) return;
+
+    if (pendingAction.type === "remove") {
+      handleDelete(pendingAction.appointment._id);
+    } else {
+      handleStatusChange(pendingAction.appointment._id, pendingAction.type === "complete" ? "completed" : "cancelled");
     }
   }
 
+  const pending = pendingAction?.appointment;
+  const pendingEscort = pending?.caregiverUserId?.name || "";
+  const pendingWhen = pending ? `${formatCareDateTime(pending.appointmentDate)} ${CARE_ZONE_LABEL}` : "";
+  const confirmCopy = {
+    complete: {
+      title: `Mark the visit to ${pending?.doctorName} as completed?`,
+      body: `${pendingWhen}. It moves to History and cannot be reopened.`,
+      confirmLabel: "Mark completed",
+      cancelLabel: "Not yet",
+      tone: "default",
+    },
+    cancel: {
+      title: `Cancel the visit to ${pending?.doctorName}?`,
+      body: `${pendingWhen}. It moves to History as cancelled and cannot be reopened.${
+        pendingEscort ? ` ${pendingEscort} is not told automatically, so let them know.` : ""
+      }`,
+      confirmLabel: "Cancel visit",
+      cancelLabel: "Keep visit",
+      tone: "danger",
+    },
+    remove: {
+      title: `Remove the visit to ${pending?.doctorName}?`,
+      body: `${pendingWhen}. This deletes the record for good.${
+        pendingEscort && pending?.status === "scheduled"
+          ? ` ${pendingEscort} is not told automatically, so let them know.`
+          : ""
+      }`,
+      confirmLabel: "Remove visit",
+      cancelLabel: "Keep it",
+      tone: "danger",
+    },
+  }[pendingAction?.type || "complete"];
+
+  const scheduleLabel = form.appointmentDate
+    ? `Schedule ${formatCareDateTime(toCareInstant(form.appointmentDate))}`
+    : "Schedule visit";
+
+  // ---- Page states that come before the list ----
+  let status = visits.status;
+  let error = visits.error;
+  let onRetry = () => reloadVisits();
+
+  if (recipient.status === "error") {
+    status = "error";
+    error = null;
+    onRetry = () => recipient.reload();
+  } else if (recipient.status !== "ready") {
+    status = "loading";
+  } else if (profiles.length === 0) {
+    status = "empty";
+  } else if (visits.status === "ready" && visibleAppointments.length === 0) {
+    status = "empty";
+  }
+
+  const isListReady = recipient.status === "ready" && visits.status === "ready" && profiles.length > 0;
+  const emptyCopy =
+    profiles.length === 0
+      ? {
+          title: "Add a parent first",
+          body: "Doctor visits are recorded for a parent. Add one, then schedule their visits here.",
+          action: (
+            <Link className="button button--primary" to="/elderly-profiles/new">
+              Add a parent
+            </Link>
+          ),
+        }
+      : selectedTab === "upcoming"
+        ? {
+            title: `No upcoming doctor visits for ${selectedProfileName}`,
+            body: "Schedule a visit once the date is agreed with the doctor. Past visits are under History.",
+          }
+        : {
+            title: `No past doctor visits for ${selectedProfileName}`,
+            body: "Completed, cancelled and past visits are kept here.",
+          };
+
   return (
-    <main>
-      <AppHeader />
-      <div className="feature-page doctor-page">
-        <section className="doctor-hero">
-          <div className="doctor-hero__content">
-            <span className="doctor-hero__icon" aria-hidden="true">
-              <StethoscopeIcon size={24} />
-            </span>
-            <div>
-              <span className="eyebrow">
-                Medical coordination
-              </span>
-              <h1>Doctor visits, clearly organized.</h1>
-              <p>
-                Keep appointments, clinic information, and
-                caregiver escort details in one family space.
-              </p>
-            </div>
-          </div>
-          <Button
-            onClick={openModal}
-            disabled={profiles.length === 0}
-          >
-            <PlusIcon size={18} />
-            Schedule visit
-          </Button>
-          <div className="doctor-hero__metrics">
-            <div>
-              <strong>{upcomingAppointments.length}</strong>
-              <span>Upcoming</span>
-            </div>
-            <div>
-              <strong>{appointmentHistory.length}</strong>
-              <span>In history</span>
-            </div>
-            <div>
-              <strong>{caregivers.length}</strong>
-              <span>Available escorts</span>
-            </div>
-          </div>
-        </section>
-
-        <section className="doctor-toolbar">
-          <div>
-            <span
-              className="doctor-toolbar__icon"
-              aria-hidden="true"
+    <>
+      <PageHeader
+        title="Doctor visits"
+        meta={
+          selectedProfileName
+            ? `For ${selectedProfileName}. Times are ${CARE_ZONE_LABEL}.`
+            : `Times are ${CARE_ZONE_LABEL}.`
+        }
+        actions={isListReady && <Button onClick={() => openModal()}>Schedule visit</Button>}
+      >
+        {isListReady && (
+          <nav className="tabs" aria-label="Doctor visits by time">
+            <Link
+              className="tabs__tab"
+              to="?"
+              replace
+              aria-current={selectedTab === "upcoming" ? "page" : undefined}
             >
-              <UserIcon size={18} />
-            </span>
-            <div>
-              <strong>Care recipient</strong>
-              <small>Authorized elderly profile</small>
-            </div>
-          </div>
-          {profiles.length > 0 ? (
-            <label className="doctor-profile-select">
-              <span className="sr-only">
-                Select elderly profile
-              </span>
-              <select
-                className="input"
-                value={selectedProfileId}
-                onChange={handleProfileChange}
-              >
-                {profiles.map((profile) => (
-                  <option key={profile._id} value={profile._id}>
-                    {getProfileName(profile)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <span className="doctor-toolbar__empty">
-              No active profiles
-            </span>
-          )}
-        </section>
-
-        <Card className="doctor-workspace">
-          <div className="doctor-tabs">
-            <div
-              className="doctor-tabs__list"
-              role="tablist"
-              aria-label="Doctor appointment views"
+              Upcoming <span className="tabular">{upcomingAppointments.length}</span>
+            </Link>
+            <Link
+              className="tabs__tab"
+              to="?view=history"
+              replace
+              aria-current={selectedTab === "history" ? "page" : undefined}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedTab === "upcoming"}
-                className={
-                  selectedTab === "upcoming"
-                    ? "doctor-tab doctor-tab--active"
-                    : "doctor-tab"
-                }
-                onClick={() => setSelectedTab("upcoming")}
-              >
-                Upcoming
-                <span>{upcomingAppointments.length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedTab === "history"}
-                className={
-                  selectedTab === "history"
-                    ? "doctor-tab doctor-tab--active"
-                    : "doctor-tab"
-                }
-                onClick={() => setSelectedTab("history")}
-              >
-                History
-                <span>{appointmentHistory.length}</span>
-              </button>
-            </div>
-            <p>Visits for the selected care recipient</p>
-          </div>
+              History <span className="tabular">{appointmentHistory.length}</span>
+            </Link>
+          </nav>
+        )}
+      </PageHeader>
 
-          {isLoading ? (
-            <div className="doctor-loading" role="status">
-              <span className="spinner" />
-              Loading appointments...
-            </div>
-          ) : visibleAppointments.length === 0 ? (
-            <div className="doctor-empty">
-              <span aria-hidden="true">
-                <CalendarIcon size={26} />
-              </span>
-              <h2>
-                {selectedTab === "upcoming"
-                  ? "No upcoming visits"
-                  : "No appointment history"}
-              </h2>
-              <p>
-                {selectedTab === "upcoming"
-                  ? "Schedule a visit after confirming a date with the doctor."
-                  : "Completed, cancelled, declined, and past visits remain here."}
-              </p>
-              {selectedTab === "upcoming"
-                && profiles.length > 0 && (
-                  <Button
-                    variant="secondary"
-                    onClick={openModal}
-                  >
-                    <PlusIcon size={17} />
-                    Add first appointment
-                  </Button>
-                )}
-            </div>
-          ) : (
-            <div className="doctor-card-list">
-              {visibleAppointments.map((appointment) => (
-                <AppointmentCard
-                  key={appointment._id}
-                  appointment={appointment}
-                  isBusy={
-                    busyAppointmentId === appointment._id
-                  }
-                  onStatusChange={handleStatusChange}
-                  onDelete={handleDelete}
-                />
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
+      <LoadState
+        status={status}
+        error={error}
+        onRetry={onRetry}
+        errorTitle="The doctor visits did not load"
+        loadingLabel="Loading doctor visits"
+        skeleton={<SkeletonRows count={3} />}
+        empty={emptyCopy}
+      >
+        {() => (
+          <ul className="doctor-list" aria-label={selectedTab === "upcoming" ? "Upcoming visits" : "Past visits"}>
+            {visibleAppointments.map((appointment) => (
+              <AppointmentRow
+                key={appointment._id}
+                appointment={appointment}
+                isBusy={
+                  busyAppointmentId === appointment._id
+                }
+                onComplete={(target) => setPendingAction({ type: "complete", appointment: target })}
+                onCancel={(target) => setPendingAction({ type: "cancel", appointment: target })}
+                onRemove={(target) => setPendingAction({ type: "remove", appointment: target })}
+                onScheduleAgain={openModal}
+              />
+            ))}
+          </ul>
+        )}
+      </LoadState>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={confirmCopy.title}
+        body={confirmCopy.body}
+        confirmLabel={confirmCopy.confirmLabel}
+        cancelLabel={confirmCopy.cancelLabel}
+        tone={confirmCopy.tone}
+        busy={Boolean(busyAppointmentId)}
+        onConfirm={confirmPendingAction}
+        onCancel={() => setPendingAction(null)}
+      />
 
       <Modal
         isOpen={isModalOpen}
+        variant="sheet"
         title="Schedule a doctor visit"
+        dirty={isDirty}
         onClose={closeModal}
-        className="doctor-modal"
+        className="doctor-sheet"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={closeModal}
+            >
+              {isDirty ? "Discard" : "Cancel"}
+            </Button>
+            <Button type="submit" form="doctor-visit-form" isLoading={isSubmitting}>
+              {scheduleLabel}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSubmit}>
-          <p className="doctor-modal__intro">
-            Add confirmed clinic details and optionally assign
-            an approved caregiver as escort.
-          </p>
-
-          <div className="doctor-form-section">
-            <div className="doctor-form-section__heading">
-              <span>1</span>
-              <div>
-                <strong>Care recipient and escort</strong>
-                <small>Choose who the visit is for</small>
-              </div>
-            </div>
-            <div className="form-grid">
-              <label className="field">
-                <span>Elderly profile</span>
-                <select
-                  className={
-                    formErrors.elderlyId
-                      ? "input input--error"
-                      : "input"
-                  }
-                  name="elderlyId"
-                  value={form.elderlyId}
-                  onChange={handleChange}
-                >
-                  <option value="">Select a profile</option>
-                  {profiles.map((profile) => (
-                    <option
-                      key={profile._id}
-                      value={profile._id}
-                    >
-                      {getProfileName(profile)}
-                    </option>
-                  ))}
-                </select>
-                {formErrors.elderlyId && (
-                  <small className="field__error">
-                    {formErrors.elderlyId}
-                  </small>
-                )}
-              </label>
-              <label className="field">
-                <span>Escort caregiver (optional)</span>
-                <select
-                  className="input"
-                  name="caregiverUserId"
-                  value={form.caregiverUserId}
-                  onChange={handleChange}
-                >
-                  <option value="">No escort assigned</option>
-                  {caregivers.map((caregiver) => (
-                    <option
-                      key={caregiver._id}
-                      value={caregiver._id}
-                    >
-                      {caregiver.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-
-          <div className="doctor-form-section">
-            <div className="doctor-form-section__heading">
-              <span>2</span>
-              <div>
-                <strong>Doctor and clinic details</strong>
-                <small>Record the confirmed appointment</small>
-              </div>
-            </div>
-            <div className="form-grid">
-              <Input id="doctorName" name="doctorName" label="Doctor name" value={form.doctorName} error={formErrors.doctorName} onChange={handleChange} required />
-              <Input
-                id="specialty"
-                name="specialty"
-                label="Specialty or department"
-                list="doctor-specialty-options"
-                value={form.specialty}
-                error={formErrors.specialty}
-                onChange={handleChange}
-                required
-              />
-              <datalist id="doctor-specialty-options">
-                {DOCTOR_SPECIALTIES.map((specialty) => (
-                  <option value={specialty} key={specialty} />
-                ))}
-              </datalist>
-              <Input id="clinicName" name="clinicName" label="Clinic or hospital" value={form.clinicName} error={formErrors.clinicName} onChange={handleChange} required />
-              <Input id="contactPhone" name="contactPhone" label="Clinic contact" value={form.contactPhone} error={formErrors.contactPhone} onChange={handleChange} required />
-              <Input id="clinicAddress" name="clinicAddress" label="Clinic address" value={form.clinicAddress} error={formErrors.clinicAddress} onChange={handleChange} required />
-              <Input id="appointmentDate" name="appointmentDate" type="datetime-local" label="Date and time" value={form.appointmentDate} error={formErrors.appointmentDate} onChange={handleChange} required />
-            </div>
-          </div>
-
-          <label className="field">
-            <span>Preparation notes (optional)</span>
-            <textarea
-              className="input doctor-notes-input"
-              name="notes"
-              value={form.notes}
-              onChange={handleChange}
-              rows={4}
-              placeholder="Mobility support, medicine, documents, or transport"
+        <form className="doctor-form" id="doctor-visit-form" noValidate onSubmit={handleSubmit}>
+          {profiles.length > 1 ? (
+            <ChoiceChips
+              legend="Who is the visit for?"
+              name="elderlyId"
+              value={form.elderlyId}
+              error={formErrors.elderlyId}
+              onChange={(value) => {
+                if (!value) return;
+                setForm((currentForm) => ({ ...currentForm, elderlyId: value }));
+                setFormErrors((currentErrors) => ({ ...currentErrors, elderlyId: "", form: "" }));
+              }}
+              options={profiles.map((profile) => ({ value: profile._id, label: getRecipientName(profile) }))}
             />
-          </label>
+          ) : (
+            formProfile && <p className="doctor-form__for">For {getRecipientName(formProfile)}</p>
+          )}
 
-          <div className="doctor-calendar-note">
-            <CalendarIcon size={18} />
-            <p>
-              ProbashiCare always saves the visit. Google
-              Calendar is updated only when its shared
-              calendar is configured correctly.
-            </p>
+          {previousDoctors.length > 0 && (
+            <ChoiceChips
+              legend="Previous doctors"
+              name="previous-doctor"
+              value={doctorChoice}
+              hint="Choosing one fills in the specialty, clinic, address and phone."
+              onChange={chooseDoctor}
+              options={[
+                ...previousDoctors.map((doctor) => ({
+                  value: doctor.key,
+                  // The clinic is added only when the same doctor is on record at two clinics.
+                  label:
+                    previousDoctors.filter((other) => other.doctorName === doctor.doctorName).length > 1
+                      ? `${doctor.doctorName}, ${doctor.clinicName}`
+                      : doctor.doctorName,
+                })),
+                { value: NEW_DOCTOR, label: "A new doctor…" },
+              ]}
+            />
+          )}
+
+          {chosenDoctor && !doctorFieldsVisible && (
+            <div className="panel doctor-form__summary">
+              <dl className="doctor-facts">
+                <div className="doctor-facts__row">
+                  <dt>Specialty</dt>
+                  <dd>{form.specialty}</dd>
+                </div>
+                <div className="doctor-facts__row">
+                  <dt>Clinic</dt>
+                  <dd>{form.clinicName}</dd>
+                </div>
+                <div className="doctor-facts__row">
+                  <dt>Address</dt>
+                  <dd>{form.clinicAddress}</dd>
+                </div>
+                <div className="doctor-facts__row">
+                  <dt>Phone</dt>
+                  <dd>{form.contactPhone}</dd>
+                </div>
+              </dl>
+              <Button type="button" variant="ghost" onClick={() => setShowDoctorFields(true)}>
+                Change these details
+              </Button>
+            </div>
+          )}
+
+          {doctorFieldsVisible && (
+            <div className="form-grid form-grid--two">
+              <Input
+                name="doctorName"
+                label="Doctor's name"
+                value={form.doctorName}
+                error={formErrors.doctorName}
+                onChange={handleChange}
+                maxLength={120}
+                autoComplete="off"
+                aria-required="true"
+              />
+              <Select
+                name="specialtyChoice"
+                label="Specialty"
+                placeholder="Choose a specialty"
+                value={isOtherSpecialty ? OTHER_SPECIALTY : form.specialty}
+                error={isOtherSpecialty ? undefined : formErrors.specialty}
+                onChange={handleSpecialtySelect}
+                aria-required="true"
+              >
+                {specialtyOptions.map((specialty) => (
+                  <option value={specialty} key={specialty}>
+                    {specialty}
+                  </option>
+                ))}
+                <option value={OTHER_SPECIALTY}>Other…</option>
+              </Select>
+              {isOtherSpecialty && (
+                <Input
+                  name="specialty"
+                  label="Other specialty"
+                  value={form.specialty}
+                  error={formErrors.specialty}
+                  onChange={handleChange}
+                  maxLength={120}
+                  wide
+                  aria-required="true"
+                />
+              )}
+              <Input
+                name="clinicName"
+                label="Clinic or hospital"
+                value={form.clinicName}
+                error={formErrors.clinicName}
+                onChange={handleChange}
+                maxLength={150}
+                aria-required="true"
+              />
+              <Input
+                name="contactPhone"
+                label="Clinic phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                value={form.contactPhone}
+                error={formErrors.contactPhone}
+                onChange={handleChange}
+                maxLength={30}
+                aria-required="true"
+              />
+              <Input
+                name="clinicAddress"
+                label="Clinic address"
+                value={form.clinicAddress}
+                error={formErrors.clinicAddress}
+                onChange={handleChange}
+                maxLength={250}
+                wide
+                aria-required="true"
+              />
+            </div>
+          )}
+
+          <div className="doctor-form__when">
+            <Input
+              name="appointmentDate"
+              type="datetime-local"
+              label={`Date and time (${CARE_ZONE_LABEL})`}
+              hint="The clinic's local time in Bangladesh, as the doctor gave it."
+              min={careNowInputValue()}
+              value={form.appointmentDate}
+              error={formErrors.appointmentDate}
+              onChange={handleChange}
+              aria-required="true"
+            />
+            {form.appointmentDate && (
+              <p className="doctor-form__echo" aria-live="polite">
+                <VisitTime value={toCareInstant(form.appointmentDate)} showLocal />
+              </p>
+            )}
           </div>
+
+          <details
+            open={showMore}
+            onToggle={(event) => setShowMore(event.currentTarget.open)}
+          >
+            <summary>Add an escort or preparation notes</summary>
+            <div className="form-grid doctor-form__more-body">
+              <Select
+                name="caregiverUserId"
+                label="Caregiver to go with them"
+                hint={
+                  caregiverOptions.status === "error"
+                    ? "The caregiver list did not load. You can schedule now and the visit will have no escort."
+                    : "Optional. The caregiver is told straight away and can decline."
+                }
+                value={form.caregiverUserId}
+                onChange={handleChange}
+                disabled={caregiverOptions.status !== "ready"}
+              >
+                <option value="">
+                  {caregiverOptions.status === "loading" ? "Loading caregivers…" : "No escort"}
+                </option>
+                {caregivers.map((caregiver) => (
+                  <option
+                    key={caregiver._id}
+                    value={caregiver._id}
+                  >
+                    {caregiver.name}
+                  </option>
+                ))}
+              </Select>
+              {caregiverOptions.status === "error" && (
+                <div>
+                  <Button type="button" variant="secondary" onClick={() => caregiverOptions.reload()}>
+                    Load caregivers again
+                  </Button>
+                </div>
+              )}
+              <Textarea
+                name="notes"
+                label="Preparation notes"
+                hint="Optional. What to bring or arrange: reports, medicines, transport."
+                value={form.notes}
+                onChange={handleChange}
+                rows={3}
+                maxLength={1000}
+              />
+            </div>
+          </details>
 
           {formErrors.form && (
             <div className="alert alert--error" role="alert">
               {formErrors.form}
             </div>
           )}
-
-          <div className="modal-actions">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isSubmitting}
-              onClick={closeModal}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={isSubmitting}>
-              Save appointment
-            </Button>
-          </div>
         </form>
       </Modal>
-    </main>
+    </>
   );
 }

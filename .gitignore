@@ -13,6 +13,8 @@ node_modules/
 # Generated builds and test output
 dist/
 **/dist/
+dist-demo/
+**/dist-demo/
 build/
 **/build/
 coverage/

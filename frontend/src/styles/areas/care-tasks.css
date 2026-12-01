@@ -1,0 +1,609 @@
+/*
+ * Area stylesheet: care-tasks
+ * Owned by the care-tasks area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Blocks
+ *   tasks-*      the family's care-task planner (FamilyTaskPlanner)
+ *     .tasks-layout > .tasks-add + .tasks-main
+ *       phone: "Add a task" first, the list under it
+ *       900 px: list left, "Add a task" as a 360 px rail on the right
+ *     .tasks-quick > li > .tasks-quick__chip     one-tap common tasks
+ *     .tasks-custom                              "Something else" + Add task
+ *     .tasks-group > h2 + .tasks-list > .tasks-list__item > .tasks-row | .tasks-edit
+ *   checklist-*  the caregiver's visit checklist (CaregiverChecklist, CaregiverTasksPage)
+ *     .checklist > .checklist__head + .checklist__body
+ *     .checklist-group > .checklist-group__label + .checklist-list
+ *     .checklist-item[data-state] > .checklist-item__tap | __static, .checklist-item__side, .checklist-skip
+ */
+@layer areas {
+  /* ── Family planner ────────────────────────────────────────────────────── */
+
+  .tasks-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel);
+    align-items: start;
+  }
+
+  .tasks-add,
+  .tasks-main {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .tasks-main {
+    gap: var(--gap-panel);
+  }
+
+  .tasks-add__title,
+  .tasks-group__title {
+    margin: 0;
+  }
+
+  @media (min-width: 900px) {
+    .tasks-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, var(--width-rail));
+      column-gap: var(--gap-panel);
+    }
+
+    .tasks-add {
+      position: sticky;
+      top: var(--space-6);
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    .tasks-main {
+      grid-row: 1;
+      grid-column: 1;
+    }
+  }
+
+  .tasks-add__context {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+  }
+
+  .tasks-add__context strong {
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  .tasks-add__blocked {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    line-height: var(--leading-user);
+  }
+
+  .tasks-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tasks-quick > li {
+    display: flex;
+    margin: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* An action chip: a white pill on the grey panel, its plus sign in teal. */
+  .tasks-quick__chip {
+    --button-fg: var(--color-text);
+
+    justify-content: flex-start;
+    padding-inline: var(--space-3) var(--space-4);
+    font-weight: var(--weight-medium);
+    text-align: start;
+  }
+
+  .tasks-quick__chip svg {
+    color: var(--color-accent);
+  }
+
+  .tasks-quick__chip:disabled svg {
+    color: inherit;
+  }
+
+  .tasks-custom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    align-items: start;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .tasks-custom__field {
+    min-width: 0;
+  }
+
+  /* Sits on the input's line: one label row (body line + field gap) above it. */
+  .tasks-custom__submit {
+    margin-top: calc(var(--text-body) * var(--leading-body) + var(--space-1));
+  }
+
+  .tasks-group {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .tasks-group__count {
+    margin-inline-start: var(--space-1);
+  }
+
+  .tasks-group__none {
+    color: var(--color-text-muted);
+  }
+
+  .tasks-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tasks-list__item {
+    margin: 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .tasks-list__item:first-child {
+    border-top: 0;
+  }
+
+  /* --tasks-actions: room kept clear on the title's line for the icon buttons,
+     which sit over the row's top corner so the text below can use the full width. */
+  .tasks-row {
+    --tasks-actions: calc(var(--target-min) * 2);
+
+    position: relative;
+    /* The panel supplies the inset. */
+    padding: var(--space-2) 0;
+  }
+
+  .tasks-list__item:first-child > .tasks-row {
+    padding-top: 0;
+  }
+
+  .tasks-list__item:first-child .tasks-row__actions {
+    top: 0;
+  }
+
+  .tasks-list__item:last-child > .tasks-row {
+    padding-bottom: 0;
+  }
+
+  .tasks-row[data-actions="1"] {
+    --tasks-actions: var(--target-min);
+  }
+
+  .tasks-row__main {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    /* Lines the title up with the 48 px icon buttons beside it. */
+    padding-block: var(--space-2);
+  }
+
+  .tasks-row__title,
+  .tasks-row__text,
+  .tasks-row__note,
+  .tasks-row__meta {
+    margin: 0;
+  }
+
+  .tasks-row__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    min-height: var(--space-8);
+    padding-inline-end: var(--tasks-actions);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .tasks-row__text,
+  .tasks-row__note {
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .tasks-row__note strong {
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  .tasks-row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .tasks-row__actions {
+    position: absolute;
+    top: var(--space-2);
+    inset-inline-end: calc(var(--space-3) * -1);
+    display: flex;
+  }
+
+  /* Finished tasks step back: what is still to do carries the weight. */
+  .tasks-row[data-finished="true"] .tasks-row__title {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+
+  /* The in-place editor: a white rounded box inside the grey panel. */
+  .tasks-edit {
+    display: grid;
+    gap: var(--space-5);
+    margin-block: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  @media (min-width: 600px) {
+    .tasks-edit {
+      padding: var(--space-5);
+    }
+  }
+
+  /* ── Caregiver checklist ───────────────────────────────────────────────── */
+
+  .checklist-page {
+    display: grid;
+    gap: var(--space-4);
+    max-width: var(--width-main);
+  }
+
+  .checklist {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .checklist__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .checklist__head h2 {
+    line-height: var(--leading-user);
+  }
+
+  .checklist__count,
+  .checklist__none {
+    color: var(--color-text-muted);
+  }
+
+  .checklist__body {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .checklist-group + .checklist-group {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .checklist-group__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .checklist-group > .checklist-group__label {
+    padding: var(--space-4) var(--space-panel) var(--space-1);
+  }
+
+  .checklist-earlier {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .checklist-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* --checklist-side: room kept clear on the title's line for Skip or Undo,
+     which sits over the row's top corner so the text below can use the full width. */
+  .checklist-item {
+    --checklist-side: var(--space-16);
+
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin: 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .checklist-item[data-state="completed"],
+  .checklist-item[data-state="skipped"] {
+    --checklist-side: calc(var(--space-16) + var(--space-10));
+  }
+
+  .checklist-item:first-child {
+    border-top: 0;
+  }
+
+  /* The whole row is the "done" button: 56 px at least, as wide as the row. */
+  .checklist-item__tap,
+  .checklist-item__static {
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: calc(var(--target-min) + var(--space-2));
+    padding: var(--space-3) var(--space-panel);
+    color: var(--color-text);
+    text-align: start;
+  }
+
+  .checklist-item__tap {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .checklist-item__tap:active {
+    background: var(--color-action-soft);
+  }
+
+  @media (hover: hover) {
+    .checklist-item__tap:hover {
+      background: var(--color-neutral-soft);
+    }
+  }
+
+  .checklist-item__tap:focus-visible {
+    outline-offset: calc(var(--focus-offset) * -1);
+  }
+
+  .checklist-item__tap:disabled {
+    cursor: progress;
+  }
+
+  .checklist-item__box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    /* Centres the 24 px box on the title's first line. */
+    margin-top: calc((var(--text-18) * var(--leading-user) - var(--space-6)) / 2);
+    border: 1.5px solid var(--color-border-control);
+    border-radius: var(--space-2);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+  }
+
+  .checklist-item__body {
+    display: grid;
+    flex: 1 1 auto;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .checklist-item__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding-inline-end: var(--checklist-side);
+    font-size: var(--text-18);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .checklist-item__text {
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .checklist-item__text strong {
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  .checklist-item__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .checklist-item__side {
+    position: absolute;
+    top: var(--space-1);
+    inset-inline-end: calc(var(--space-panel) - var(--space-3));
+  }
+
+  /* Done and skipped rows are quiet: no fill, muted title, a plain tick. */
+  .checklist-item[data-state="completed"] .checklist-item__title,
+  .checklist-item[data-state="skipped"] .checklist-item__title {
+    color: var(--color-text-muted);
+    font-size: var(--text-16);
+    font-weight: var(--weight-regular);
+  }
+
+  .checklist-item[data-state="completed"] .checklist-item__box,
+  .checklist-item[data-state="skipped"] .checklist-item__box {
+    margin-top: calc((var(--text-16) * var(--leading-user) - var(--space-6)) / 2);
+    border-color: var(--color-border);
+    background: var(--color-neutral-soft);
+  }
+
+  .checklist-skip {
+    display: grid;
+    flex: 1 1 100%;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-panel) var(--space-4);
+  }
+
+  /* ── Week strip (DashboardWeekStrip: family Today and the caregiver's Today) ──
+     A grey panel; seven equal columns that always fit their container (no
+     sideways scroll); today is a teal-tinted tile; a teal dot marks a visit day. */
+
+  .week-strip {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .week-strip__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    min-width: 0;
+  }
+
+  .week-strip__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin: 0;
+  }
+
+  .week-strip__range {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A text link with a full-height target. */
+  .week-strip__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-3) * -1);
+    color: var(--color-action);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+
+  .week-strip__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .week-strip__days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .week-strip__day {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-2) 0;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+  }
+
+  .week-strip__day[aria-current="date"] {
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+  }
+
+  .week-strip__weekday {
+    font-size: var(--text-14);
+    line-height: var(--leading-tight);
+  }
+
+  .week-strip__date {
+    font-size: var(--text-18);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
+  }
+
+  .week-strip__day[data-visits="yes"] {
+    color: var(--color-text);
+  }
+
+  .week-strip__day[aria-current="date"][data-visits="yes"] {
+    color: var(--color-text-on-soft);
+  }
+
+  .week-strip__day[data-visits="yes"] .week-strip__date,
+  .week-strip__day[aria-current="date"] .week-strip__date {
+    font-weight: var(--weight-bold);
+  }
+
+  /* The visit marker: a teal dot; a number beside it when there are several. */
+  .week-strip__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-height: var(--space-4);
+    font-size: var(--text-14);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .week-strip__day[data-visits="yes"] .week-strip__mark::before {
+    content: "";
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-accent);
+  }
+
+  .week-strip__summary {
+    margin: 0;
+    line-height: var(--leading-body);
+  }
+
+  .week-strip__key {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+}

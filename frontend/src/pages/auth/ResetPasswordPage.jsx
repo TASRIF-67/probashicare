@@ -2,21 +2,16 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
-import {
-  BadgeCheckIcon,
-  BriefcaseIcon,
-  SaveIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-} from "../../components/Icons.jsx";
 import { Input } from "../../components/Input.jsx";
-import { CaregiverTheme } from "../../components/caregiver/CaregiverTheme.jsx";
 import { normalizeApiError } from "../../services/api.js";
 import { authService } from "../../services/authService.js";
+import { PASSWORD_HINT } from "./authParts.jsx";
 
 /**
  * Replaces an account password using the one-time token received by email.
+ * The link is checked when the page opens: a link with no token, and a link the
+ * server reports as expired or already used, both lead straight to "request a new
+ * link" instead of a form that cannot succeed.
  * @returns {import("react").ReactElement} Password-reset completion page.
  * @sideEffects Calls the reset API and consumes a valid recovery token.
  */
@@ -25,13 +20,16 @@ export function ResetPasswordPage() {
   const token = searchParams.get("token") || "";
   const isCaregiverMode = searchParams.get("mode") === "caregiver";
   const loginPath = isCaregiverMode ? "/login?mode=caregiver" : "/login";
+  const forgotPath = isCaregiverMode ? "/forgot-password?mode=caregiver" : "/forgot-password";
   const [form, setForm] = useState({
     password: "",
-    confirmPassword: "",
   });
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [linkProblem, setLinkProblem] = useState(
+    token ? "" : "This reset link is incomplete. Request a new link.",
+  );
 
   /**
    * Updates one controlled password field and clears its old validation error.
@@ -53,13 +51,14 @@ export function ResetPasswordPage() {
       return {
         ...currentErrors,
         [fieldName]: "",
+        confirmPassword: "",
         form: "",
       };
     });
   }
 
   /**
-   * Validates matching passwords and consumes the email reset token.
+   * Validates the password and consumes the email reset token.
    * @param {import("react").FormEvent<HTMLFormElement>} event - Form submission event.
    * @returns {Promise<void>} Resolves after validation and the API request finish.
    * @sideEffects Calls the authentication API and updates visible page state.
@@ -72,14 +71,6 @@ export function ResetPasswordPage() {
       nextErrors.password = "Use at least 8 characters.";
     }
 
-    if (form.confirmPassword !== form.password) {
-      nextErrors.confirmPassword = "Passwords must match.";
-    }
-
-    if (!token) {
-      nextErrors.form = "This reset link is incomplete. Request a new link.";
-    }
-
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -89,114 +80,113 @@ export function ResetPasswordPage() {
     setErrors({});
 
     try {
+      // The API requires a matching confirmation. The password is typed once,
+      // with the show-password control to check it, and sent as both values.
       const result = await authService.resetPassword({
         token,
         password: form.password,
-        confirmPassword: form.confirmPassword,
+        confirmPassword: form.password,
       });
       setMessage(result.message);
     } catch (requestError) {
       const normalizedError = normalizeApiError(requestError);
+      const details = normalizedError.details || {};
+
+      if (details.token || (normalizedError.status === 400 && !details.password && !details.confirmPassword)) {
+        // Expired, already used or malformed: the form cannot succeed with this link.
+        setLinkProblem(details.token || normalizedError.message);
+        return;
+      }
+
       setErrors({
-        ...normalizedError.details,
-        form: normalizedError.message,
+        ...details,
+        form: details.password || details.confirmPassword ? "" : normalizedError.message,
       });
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  const content = (
-    <AuthLayout
-      eyebrow={isCaregiverMode ? "Caregiver password reset" : "Family password reset"}
-      title="Restore access without losing your care workspace."
-      description="Choose a new password for the account connected to this secure one-time link."
-      trustItems={["Encrypted password storage", "One-time reset token"]}
-      variant={isCaregiverMode ? "caregiver" : "family"}
-      processItems={["Request link", "Open email", "Choose password"]}
-      activeProcessIndex={2}
-    >
-      <Card className="auth-card auth-card--recovery">
-        <div className="auth-card__account">
-          <span aria-hidden="true">
-            {isCaregiverMode ? <BriefcaseIcon /> : <UsersIcon />}
-          </span>
-          <div>
-            <strong>Secure password reset</strong>
-          </div>
+  if (message) {
+    return (
+      <AuthLayout
+        layout="single"
+        title="Password updated"
+        description={message}
+        variant={isCaregiverMode ? "caregiver" : "family"}
+      >
+        <div className="auth-panel" role="status">
+          <Link className="button button--primary button--block" to={loginPath}>
+            Sign in
+          </Link>
         </div>
-
-        <div className="auth-card__heading">
-          <h2>Choose a new password</h2>
-          <p>Use at least eight characters that you do not use elsewhere.</p>
-        </div>
-
-        {errors.form && (
-          <div className="alert alert--error" role="alert">
-            {errors.form}
-          </div>
-        )}
-
-        {message ? (
-          <div className="auth-recovery-success" role="status">
-            <span aria-hidden="true">
-              <BadgeCheckIcon size={24} />
-            </span>
-            <div>
-              <h3>Password updated</h3>
-              <p>{message}</p>
-            </div>
-            <Link className="button button--primary" to={loginPath}>
-              Continue to sign in
-            </Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit}>
-            <Input
-              id="new-password"
-              name="password"
-              type="password"
-              label="New password"
-              placeholder="At least 8 characters"
-              showPasswordToggle
-              autoComplete="new-password"
-              minLength="8"
-              value={form.password}
-              onChange={handleChange}
-              error={errors.password}
-              required
-            />
-            <Input
-              id="confirm-new-password"
-              name="confirmPassword"
-              type="password"
-              label="Confirm new password"
-              placeholder="Re-enter your new password"
-              showPasswordToggle
-              autoComplete="new-password"
-              value={form.confirmPassword}
-              onChange={handleChange}
-              error={errors.confirmPassword}
-              required
-            />
-            <Button type="submit" isLoading={isSubmitting}>
-              <SaveIcon size={17} />
-              Update password
-            </Button>
-          </form>
-        )}
-
-        <div className="auth-card__assurance">
-          <ShieldCheckIcon size={15} />
-          The emailed link expires after one hour and cannot be reused.
-        </div>
-      </Card>
-    </AuthLayout>
-  );
-
-  if (isCaregiverMode) {
-    return <CaregiverTheme>{content}</CaregiverTheme>;
+      </AuthLayout>
+    );
   }
 
-  return content;
+  if (linkProblem) {
+    return (
+      <AuthLayout
+        layout="single"
+        title="This link did not work"
+        description={linkProblem}
+        variant={isCaregiverMode ? "caregiver" : "family"}
+      >
+        <div className="auth-panel">
+          <p className="auth-muted" role="status">
+            A reset link works once and for one hour. Your password has not been changed.
+          </p>
+          <div className="auth-actions">
+            <Link className="button button--primary button--block" to={forgotPath}>
+              Request a new link
+            </Link>
+            <Link className="button button--ghost button--block" to={loginPath}>
+              Back to sign in
+            </Link>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout
+      layout="single"
+      title="Choose a new password"
+      description="It replaces the old one as soon as you save it."
+      variant={isCaregiverMode ? "caregiver" : "family"}
+    >
+      <div className="auth-panel">
+        <form className="form-grid" noValidate onSubmit={handleSubmit}>
+          {errors.form && (
+            <div className="alert alert--error" role="alert">
+              {errors.form}
+            </div>
+          )}
+          <Input
+            id="new-password"
+            name="password"
+            type="password"
+            label="New password"
+            hint={PASSWORD_HINT}
+            showPasswordToggle
+            autoComplete="new-password"
+            autoCapitalize="none"
+            minLength="8"
+            value={form.password}
+            onChange={handleChange}
+            error={errors.password || errors.confirmPassword}
+            autoFocus
+            required
+          />
+          <Button type="submit" block isLoading={isSubmitting}>
+            Update password
+          </Button>
+        </form>
+        <p className="auth-muted">
+          The emailed link expires after one hour and cannot be reused.
+        </p>
+      </div>
+    </AuthLayout>
+  );
 }

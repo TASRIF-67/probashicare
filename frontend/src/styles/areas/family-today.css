@@ -1,0 +1,281 @@
+/*
+ * Area stylesheet: family-today
+ * Owned by the family-today area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * The family Today page (pages/DashboardPage.jsx, components/dashboard/TodayBlocks.jsx).
+ * Chosen style: a white page; a row of four number cards; then grey rounded
+ * panels (Latest report beside Needs you, This week beside Care team, Recent
+ * reports). The look of a panel and of a number card comes from the shared
+ * `panel` / `stat` classes; this file lays the page out and styles what is
+ * particular to it. The week strip's own classes (week-strip*) live in
+ * care-tasks.css because the caregiver's Today shares the component.
+ */
+@layer areas {
+  /* ── Frame ─────────────────────────────────────────────────────────────── */
+
+  .today {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  /* The page header's own bottom margin would double the gap above the cards. */
+  .today-header {
+    margin-bottom: 0;
+  }
+
+  /* From 900 px: two independent columns, the wider one first, so a long
+     "Needs you" list never leaves a hole beside a short report. */
+  .today-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: var(--gap-panel);
+    align-items: start;
+    min-width: 0;
+  }
+
+  .today-column {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  /* ── Number cards (the look is the shared `stat`; these are its states) ── */
+
+  .today-stat__failed {
+    color: var(--color-urgent);
+    font-weight: var(--weight-strong);
+  }
+
+  .today-stat__skeleton {
+    --skeleton-width: 70%;
+    --skeleton-height: var(--space-6);
+  }
+
+  .today-stat__skeleton--note {
+    --skeleton-width: 90%;
+    --skeleton-height: var(--space-4);
+  }
+
+  .today-stat__retry {
+    min-height: var(--target-compact);
+    margin-block: calc(var(--space-2) * -1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-action);
+    font: inherit;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  /* ── Panels ────────────────────────────────────────────────────────────── */
+
+  .today-panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+    /* Anchored from the "Needs you" number card: clear the phone top bar. */
+    scroll-margin-top: var(--space-16);
+  }
+
+  .today-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+  }
+
+  .today-panel__head--spread {
+    justify-content: space-between;
+  }
+
+  .today-panel__title {
+    margin: 0;
+  }
+
+  .today-needs,
+  .today-report {
+    gap: var(--space-4);
+  }
+
+  .today-panel__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-3) * -1);
+    color: var(--color-action);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+
+  .today-panel__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .today-quiet {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  /* A part that did not load. */
+  .today-error {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .today-error__text {
+    margin: 0;
+    color: var(--color-urgent);
+    line-height: var(--leading-body);
+  }
+
+  /* ── Latest report ─────────────────────────────────────────────────────── */
+
+  .today-report__sentence {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .today-report__notes {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: var(--leading-user);
+  }
+
+  .today-report__signature {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-body);
+  }
+
+  /* ── Needs you ─────────────────────────────────────────────────────────── */
+
+  .today-needs__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .today-needs__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .today-needs__item:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .today-needs__item:last-child {
+    padding-bottom: 0;
+  }
+
+  .today-needs__text {
+    display: grid;
+    flex: 1 1 11rem;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .today-needs__title {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .today-needs__sub {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .today-needs__actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 100%;
+  }
+
+  .today-needs__more {
+    margin-block: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+
+  /* ── This week: the next visit, with both clocks ───────────────────────── */
+
+  .today-next {
+    margin: 0;
+    line-height: var(--leading-user);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Rows (care team, recent reports) ──────────────────────────────────── */
+
+  .today-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .today-rows > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .today-rows__row {
+    border-top: 0;
+  }
+
+  .today-rows__by {
+    font-weight: var(--weight-regular);
+  }
+
+  /* ── Profile gaps ──────────────────────────────────────────────────────── */
+
+  .today-gaps__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}

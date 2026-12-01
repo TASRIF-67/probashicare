@@ -2,6 +2,10 @@
  * Central icon exports keep naming and library choice consistent across the UI.
  * To add an icon, re-export its Lucide component here and consume the alias from
  * feature components instead of importing different icon libraries per page.
+ *
+ * Use icons only where they carry meaning or aid scanning (navigation, status,
+ * an action with no room for a label) — not as decoration beside headings.
+ * Sizes: 20 px in rows and buttons, 24 px in navigation, 16 px inside tags.
  */
 export {
   Archive as ArchiveIcon,
@@ -55,4 +59,18 @@ export {
   UploadCloud as UploadIcon,
   UsersRound as UsersIcon,
   X as CloseIcon,
+  /* Added for the redesigned primitives and shell. */
+  ChevronDown as ChevronDownIcon,
+  ChevronLeft as ChevronLeftIcon,
+  ChevronUp as ChevronUpIcon,
+  CircleCheck as CheckCircleIcon,
+  Ellipsis as MoreIcon,
+  ExternalLink as ExternalLinkIcon,
+  Filter as FilterIcon,
+  House as HomeIcon,
+  Info as InfoIcon,
+  Minus as MinusIcon,
+  Settings as SettingsIcon,
+  TriangleAlert as WarningIcon,
+  Undo2 as UndoIcon,
 } from "lucide-react";

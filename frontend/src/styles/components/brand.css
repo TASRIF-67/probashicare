@@ -1,0 +1,54 @@
+/*
+ * Brand bits emitted by Logo.jsx, ThemeToggle.jsx and BridgeLoader.jsx.
+ *   .logo > .logo__word
+ *       the one-line wordmark "ProbashiCare" at 700; there is no symbol.
+ *       Hook: --logo-size
+ *   .theme-toggle (with a visible label it is a ghost button)
+ *   .bridge-loader (+ --compact): a status line with a spinner
+ */
+@layer components {
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-compact);
+    color: var(--color-text);
+    font-family: var(--font-ui);
+    font-size: var(--logo-size, var(--text-18));
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .logo:hover {
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .theme-toggle--labelled {
+    justify-content: flex-start;
+  }
+
+  .bridge-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    min-height: 40vh;
+    padding: var(--space-6) var(--page-gutter);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  .bridge-loader .spinner {
+    color: var(--color-accent);
+  }
+
+  .bridge-loader--compact {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: var(--space-4) 0;
+  }
+}

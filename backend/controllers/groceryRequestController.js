@@ -21,6 +21,7 @@ import {
   createNotificationsForUsers,
 } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
+import { careMidnightInstant } from "../utils/careTime.js";
 
 const MAXIMUM_LIST_LIMIT = 100;
 const ALLOWED_ITEM_CATEGORIES = [
@@ -464,8 +465,8 @@ export async function createGroceryRequest(request, response) {
       throw new ApiError(422, "Needed-by date is invalid.");
     }
 
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // "Today" is the Bangladesh calendar day, not the server's.
+    const startOfToday = careMidnightInstant();
 
     if (neededBy < startOfToday) {
       throw new ApiError(422, "Needed-by date cannot be in the past.");

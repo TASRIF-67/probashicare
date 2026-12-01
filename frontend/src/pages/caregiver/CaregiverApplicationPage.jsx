@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Button } from "../../components/Button.jsx";
 import { CaregiverApplicationForm } from "../../components/caregiver/CaregiverApplicationForm.jsx";
-import { CaregiverHeader } from "../../components/caregiver/CaregiverHeader.jsx";
+import { LoadState, SkeletonText } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
 import { normalizeApiError } from "../../services/api.js";
 import { caregiverService } from "../../services/caregiverService.js";
 
@@ -14,16 +17,15 @@ import { caregiverService } from "../../services/caregiverService.js";
  * @sideEffects Reads/saves/uploads/submits application data and refreshes authentication state.
  */
 export function CaregiverApplicationPage() {
-  const [application, setApplication] = useState(null);
+  const loaded = useAsync(() => caregiverService.getApplication().then((result) => result.application), []);
   const [errors, setErrors] = useState({});
   const [isBusy, setIsBusy] = useState(false);
+  const [isSubmitted, setIsSubmitted] = useState(false);
   const { refreshUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    caregiverService.getApplication().then(({ application: result }) => setApplication(result)).catch((error) => setErrors({ load: normalizeApiError(error).message }));
-  }, []);
+  const application = loaded.data;
+  const setApplication = loaded.setData;
 
   /**
    * Uploads a selected document and returns the resulting application.
@@ -53,10 +55,29 @@ export function CaregiverApplicationPage() {
       const saved = await caregiverService.saveDraft(value);
       const latest = await uploadIfSelected(file, saved.application);
       setApplication(latest);
-      showToast(file ? "Draft and document saved." : "Application draft saved.", "success");
+      showToast(file ? "Draft and document saved" : "Draft saved", "success");
     } catch (error) {
       const normalized = normalizeApiError(error);
       setErrors({ ...(normalized.details || {}), form: normalized.message });
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  /**
+   * Refreshes the signed-in account and opens the status page. Kept apart from
+   * the submit request: when only this step fails, the application is already
+   * with the reviewers and must not be reported as unsent.
+   * @returns {Promise<void>}
+   * @sideEffects Refreshes auth and navigates.
+   */
+  async function openStatusPage() {
+    setIsBusy(true);
+    try {
+      await refreshUser();
+      navigate("/caregiver/application-status", { replace: true });
+    } catch {
+      setIsSubmitted(true);
     } finally {
       setIsBusy(false);
     }
@@ -75,18 +96,78 @@ export function CaregiverApplicationPage() {
     try {
       await uploadIfSelected(file, application);
       await caregiverService.submitApplication(value);
-      await refreshUser();
-      showToast("Application submitted for review.", "success");
-      navigate("/caregiver/application-status", { replace: true });
     } catch (error) {
       const normalized = normalizeApiError(error);
       setErrors({ ...(normalized.details || {}), form: normalized.message });
-    } finally {
       setIsBusy(false);
+      return;
     }
+
+    showToast("Application submitted", "success");
+    await openStatusPage();
   }
 
-  if (errors.load) return <main><CaregiverHeader /><div className="center-page"><h1>Application unavailable</h1><p>{errors.load}</p></div></main>;
-  if (!application) return <main><CaregiverHeader /><div className="page-loader"><span className="spinner" /> Loading application</div></main>;
-  return <main><CaregiverHeader /><div className="caregiver-page"><div className="page-heading"><span className="eyebrow">Caregiver verification</span><h1>{application.applicationStatus === "rejected" ? "Update and resubmit" : "Complete your application"}</h1><p>{application.isVerificationDocumentRequired ? "Save your progress at any time. All required fields and a verification document are needed for submission." : "Save your progress at any time. Complete the required profile fields; document upload is optional during the current development phase."}</p></div>{application.applicationStatus === "rejected" && <div className="rejection-banner"><strong>Changes requested by the reviewer</strong><p>{application.rejectionReason}</p></div>}<CaregiverApplicationForm application={application} errors={errors} isBusy={isBusy} onSaveDraft={handleSaveDraft} onSubmitApplication={handleSubmitApplication} /></div></main>;
+  const isRejected = application?.applicationStatus === "rejected";
+
+  if (isSubmitted) {
+    return (
+      <>
+        <PageHeader title="Application submitted" />
+        <div className="apply-form shell-reading">
+          <p>
+            Your application is with the reviewers. This page could not refresh your account just now, so it
+            has not moved on by itself.
+          </p>
+          <div className="cluster">
+            <Button type="button" isLoading={isBusy} onClick={openStatusPage}>
+              See application status
+            </Button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={isRejected ? "Update your application" : "Caregiver application"}
+        meta={
+          isRejected
+            ? "Make the changes the reviewer asked for, then resubmit."
+            : "Two short steps. You can save a draft and finish later."
+        }
+      />
+      <LoadState
+        status={loaded.status}
+        error={loaded.error}
+        onRetry={loaded.reload}
+        errorTitle="Your application did not load"
+        loadingLabel="Loading your application"
+        skeleton={<div className="shell-reading"><SkeletonText lines={6} /></div>}
+      >
+        {() => (
+          <>
+            {isRejected && (
+              <div className="alert alert--error apply-returned shell-reading" role="status">
+                <div>
+                  <strong className="alert__title">Returned by the reviewer</strong>
+                  <span className="apply-returned__reason">
+                    {application.rejectionReason || "The reviewer did not leave a reason."}
+                  </span>
+                </div>
+              </div>
+            )}
+            <CaregiverApplicationForm
+              application={application}
+              errors={errors}
+              isBusy={isBusy}
+              onSaveDraft={handleSaveDraft}
+              onSubmitApplication={handleSubmitApplication}
+            />
+          </>
+        )}
+      </LoadState>
+    </>
+  );
 }

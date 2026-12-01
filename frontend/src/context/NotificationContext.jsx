@@ -16,7 +16,7 @@ const POLLING_INTERVAL_MS = 15000;
  * Provides notification data and actions for the authenticated application.
  * @param {{children: import("react").ReactNode}} props - Descendant application tree.
  * @returns {import("react").ReactElement} Notification context provider.
- * @sideEffects Polls unread count and calls notification APIs.
+ * @sideEffects Polls the unread count while the tab is visible and calls notification APIs.
  */
 export function NotificationProvider({ children }) {
   const { user } = useAuth();
@@ -133,20 +133,37 @@ export function NotificationProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    // Admins have no notification surface, so nothing is polled for them.
+    if (!user || user.role === "admin") {
       setNotifications([]);
       setUnreadCount(0);
       return undefined;
     }
 
-    refreshUnreadCount();
+    let intervalId = 0;
 
-    const intervalId = window.setInterval(() => {
+    /**
+     * Polls only while the tab is visible, and refreshes at once when it returns.
+     * @returns {void}
+     * @sideEffects Starts or stops the polling timer and may call the unread-count API.
+     */
+    function syncPolling() {
+      window.clearInterval(intervalId);
+
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
       refreshUnreadCount();
-    }, POLLING_INTERVAL_MS);
+      intervalId = window.setInterval(refreshUnreadCount, POLLING_INTERVAL_MS);
+    }
+
+    syncPolling();
+    document.addEventListener("visibilitychange", syncPolling);
 
     return () => {
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", syncPolling);
     };
   }, [refreshUnreadCount, user]);
 

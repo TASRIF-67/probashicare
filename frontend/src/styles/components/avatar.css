@@ -1,0 +1,41 @@
+/*
+ * Avatar — emitted by <Avatar>. Round; initials in deep teal on the teal tint.
+ * Always with the name beside it.
+ *   .avatar + .avatar--sm (32) | default (40) | .avatar--lg (56)
+ * Hook: --avatar-size
+ *
+ * LEGACY (retire): .profile-avatar* → <Avatar>.
+ */
+@layer components {
+  .avatar,
+  .profile-avatar {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--avatar-size, var(--space-10));
+    height: var(--avatar-size, var(--space-10));
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-size: calc(var(--avatar-size, var(--space-10)) * 0.38);
+    font-weight: var(--weight-bold);
+    line-height: 1;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .avatar--sm {
+    --avatar-size: var(--space-8);
+  }
+
+  .avatar--lg,
+  .profile-avatar--large,
+  .profile-avatar--xl {
+    --avatar-size: 56px;
+  }
+
+  .profile-avatar {
+    text-transform: uppercase;
+  }
+}

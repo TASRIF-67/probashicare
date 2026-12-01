@@ -1,23 +1,19 @@
-import { GoogleLogin } from "@react-oauth/google";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout.jsx";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
-import {
-  BadgeCheckIcon,
-  LogInIcon,
-} from "../../components/Icons.jsx";
 import { Input } from "../../components/Input.jsx";
-import { CaregiverTheme } from "../../components/caregiver/CaregiverTheme.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAuthRedirect } from "../../hooks/useAuthRedirect.js";
 import { normalizeApiError } from "../../services/api.js";
 import { authService } from "../../services/authService.js";
+import { GoogleFirst, forgetPendingEmail } from "./authParts.jsx";
 
 /**
  * Renders family, caregiver, and administrator email login with Family Google login.
+ * One page serves every role: the account decides where sign-in lands, and the page
+ * the visitor was sent here from (`location.state.from`) is restored afterwards.
  * @returns {import("react").ReactElement} Login route content.
  * @sideEffects Submits authentication requests and redirects after successful login.
  */
@@ -26,7 +22,9 @@ export function LoginPage() {
   const location = useLocation();
   const isCaregiverMode = searchParams.get("mode") === "caregiver";
   const verificationNotice = location.state?.verificationNotice || "";
-  const verificationEmail = location.state?.verificationEmail || "";
+  const verificationEmail = location.state?.verificationEmail || location.state?.email || "";
+  const justVerified = location.state?.verified === true;
+  const sessionExpired = location.state?.reason === "expired";
   const [form, setForm] = useState({
     email: verificationEmail,
     password: "",
@@ -36,9 +34,18 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [verificationRequired, setVerificationRequired] = useState(false);
   const [resendFeedback, setResendFeedback] = useState("");
-  const { login, loginWithGoogle } = useAuth();
+  const { user, login, loginWithGoogle } = useAuth();
   const { showToast } = useToast();
   const redirectAfterLogin = useAuthRedirect();
+  const hasRedirectedRef = useRef(false);
+
+  useEffect(() => {
+    // Someone who is already signed in has no use for this form: send them on.
+    if (user && !hasRedirectedRef.current) {
+      hasRedirectedRef.current = true;
+      redirectAfterLogin(user);
+    }
+  }, [user, redirectAfterLogin]);
 
   /**
    * Updates one controlled login field.
@@ -77,10 +84,13 @@ export function LoginPage() {
     setResendFeedback("");
 
     try {
-      const user = await login(form);
-      showToast("Welcome back.", "success");
-      redirectAfterLogin(user);
+      hasRedirectedRef.current = true;
+      const signedInUser = await login(form);
+      forgetPendingEmail();
+      showToast("Signed in.", "success");
+      redirectAfterLogin(signedInUser);
     } catch (requestError) {
+      hasRedirectedRef.current = false;
       const normalizedError = normalizeApiError(requestError);
       setError(normalizedError.message);
       setVerificationRequired(
@@ -133,10 +143,13 @@ export function LoginPage() {
     }
 
     try {
-      const user = await loginWithGoogle(result.credential);
+      hasRedirectedRef.current = true;
+      const signedInUser = await loginWithGoogle(result.credential);
+      forgetPendingEmail();
       showToast("Signed in with Google.", "success");
-      redirectAfterLogin(user);
+      redirectAfterLogin(signedInUser);
     } catch (requestError) {
+      hasRedirectedRef.current = false;
       const normalizedError = normalizeApiError(requestError);
       setError(normalizedError.message);
     }
@@ -151,153 +164,135 @@ export function LoginPage() {
     setError("Google sign-in was not completed.");
   }
 
-  const content = (
+  return (
     <AuthLayout
-      title={isCaregiverMode
-        ? "Your care makes a difference."
-        : "Feel closer to home."}
+      layout="single"
+      title="Sign in"
       description={isCaregiverMode
-        ? "Manage your visits, share updates, and support the families who count on you."
-        : "Stay connected to your loved ones, their caregivers, and the little things that matter."}
+        ? "Caregivers sign in with the email and password they registered with."
+        : "Families can use Google. Caregivers and administrators sign in with email."}
       variant={isCaregiverMode ? "caregiver" : "family"}
     >
-      <Card className="auth-card auth-card--login">
-        <div className="auth-card__heading">
-          <h2>Welcome back</h2>
-          <p>{isCaregiverMode ? "Sign in to your caregiver account." : "Sign in to your family account."}</p>
-        </div>
+      <div className="auth-panel">
+        {sessionExpired && !error && (
+          <div className="alert alert--info" role="status">
+            <div>
+              <strong className="alert__title">You were signed out</strong>
+              Your session ended. Sign in again and you will go back to the page you were on.
+            </div>
+          </div>
+        )}
+
+        {justVerified && !error && (
+          <div className="alert alert--success" role="status">
+            <div>
+              <strong className="alert__title">Your email is confirmed</strong>
+              Sign in with the password you chose.
+            </div>
+          </div>
+        )}
 
         {verificationNotice && (
-          <div className="success-panel auth-verification-notice" role="status">
-            <BadgeCheckIcon size={20} />
+          <div className="alert alert--info" role="status">
             <div>
-              <strong>Verify your new email</strong>
-              <p>{verificationNotice}</p>
+              <strong className="alert__title">Confirm your new email address</strong>
+              {verificationNotice}
             </div>
           </div>
         )}
 
-        {error && (
-          <div className="alert alert--error" role="alert">
-            {error}
-          </div>
+        {!isCaregiverMode && (
+          <GoogleFirst
+            text="signin_with"
+            onSuccess={handleGoogleSuccess}
+            onError={handleGoogleError}
+          />
         )}
 
-        {verificationRequired && (
-          <div className="auth-resend-panel">
-            <div>
-              <strong>Did not receive the email?</strong>
+        <form className="form-grid" noValidate onSubmit={handleSubmit}>
+          {error && (
+            <div className="alert alert--error" role="alert">
+              {error}
+            </div>
+          )}
+
+          {verificationRequired && (
+            <div className="panel auth-resend">
               <p>
-                Request a new verification link for
-                {" "}
-                {isCaregiverMode
-                  ? "this caregiver account"
-                  : "this family account"}.
+                <strong>No email from us?</strong>{" "}
+                We can send a new confirmation link to {form.email.trim() || "your address"}.
               </p>
+              <Button
+                type="button"
+                variant="secondary"
+                isLoading={isResending}
+                onClick={handleResendVerification}
+              >
+                Send a new link
+              </Button>
+              {resendFeedback && (
+                <p className="auth-feedback" role="status">
+                  {resendFeedback}
+                </p>
+              )}
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              isLoading={isResending}
-              onClick={handleResendVerification}
-            >
-              Resend verification email
-            </Button>
-            {resendFeedback && (
-              <p className="auth-resend-feedback" role="status">
-                {resendFeedback}
-              </p>
-            )}
-          </div>
-        )}
+          )}
 
-        <form onSubmit={handleSubmit}>
           <Input
             id="email"
             name="email"
             type="email"
             label="Email address"
-            placeholder="you@example.com"
             autoComplete="email"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
             value={form.email}
             onChange={handleChange}
             required
           />
-          <div className="auth-password-field">
+          <div className="auth-field-group">
             <Input
               id="password"
               name="password"
               type="password"
               label="Password"
-              placeholder="Enter your password"
               showPasswordToggle
               autoComplete="current-password"
+              autoCapitalize="none"
+              autoFocus={Boolean(verificationEmail)}
               value={form.password}
               onChange={handleChange}
               required
             />
             <Link
-              className="auth-forgot-link"
+              className="auth-link"
               to={isCaregiverMode
                 ? "/forgot-password?mode=caregiver"
                 : "/forgot-password"}
+              state={{ email: form.email.trim() }}
             >
               Forgot password?
             </Link>
           </div>
-          <Button type="submit" isLoading={isSubmitting}>
-            <LogInIcon size={18} />
+          <Button type="submit" block isLoading={isSubmitting}>
             Sign in
           </Button>
         </form>
 
-        {!isCaregiverMode && (
-          <>
-            <div className="divider">
-              <span>or continue with</span>
-            </div>
-            <div className="google-button">
-              <GoogleLogin
-                onSuccess={handleGoogleSuccess}
-                onError={handleGoogleError}
-              />
-            </div>
-          </>
-        )}
-
-        <div className="auth-card__links">
-          {isCaregiverMode ? (
-            <>
-              <p>
-                Need a caregiver account?{" "}
-                <Link to="/caregiver/signup">Apply as a caregiver</Link>
-              </p>
-              <p>
-                Signing in for your family?{" "}
-                <Link to="/login">Use family access</Link>
-              </p>
-            </>
-          ) : (
-            <>
-              <p>
-                New to ProbashiCare?{" "}
-                <Link to="/signup">Create a family account</Link>
-              </p>
-              <p>
-                Are you a caregiver?{" "}
-                <Link to="/login?mode=caregiver">Use caregiver access</Link>
-              </p>
-            </>
+        <ul className="auth-links">
+          {!isCaregiverMode && (
+            <li>
+              New to ProbashiCare?{" "}
+              <Link className="auth-link" to="/signup">Create a family account</Link>
+            </li>
           )}
-        </div>
-
-      </Card>
+          <li>
+            {isCaregiverMode ? "Not registered yet?" : "Want to work as a caregiver?"}{" "}
+            <Link className="auth-link" to="/caregiver/signup">Apply as a caregiver</Link>
+          </li>
+        </ul>
+      </div>
     </AuthLayout>
   );
-
-  if (isCaregiverMode) {
-    return <CaregiverTheme>{content}</CaregiverTheme>;
-  }
-
-  return content;
 }

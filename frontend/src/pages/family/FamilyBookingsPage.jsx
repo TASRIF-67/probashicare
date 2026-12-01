@@ -1,23 +1,37 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { AppHeader } from "../../components/AppHeader.jsx";
+import { Fragment, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
-import {
-  CalendarIcon,
-  ClockIcon,
-  FlagIcon,
-  StarIcon,
-} from "../../components/Icons.jsx";
+import { CalendarIcon } from "../../components/Icons.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
-import { bookingService } from "../../services/bookingService.js";
-import { normalizeApiError } from "../../services/api.js";
-import { useToast } from "../../context/ToastContext.jsx";
+import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
+import { VisitTime } from "../../components/ui/VisitTime.jsx";
+import { apiMessage } from "../../components/booking/apiMessage.js";
+import { BookingSchedule } from "../../components/booking/BookingSchedule.jsx";
 import { CaregiverFeedbackModal } from "../../components/booking/CaregiverFeedbackModal.jsx";
+import { RatingStars } from "../../components/booking/RatingStars.jsx";
+import {
+  bookingTypeLabel,
+  hasVisitFromToday,
+  serviceLabel,
+  shortName,
+  splitVisits,
+} from "../../components/booking/bookingFormat.js";
+import { bookingService } from "../../services/bookingService.js";
+import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { plural } from "../../lib/format.js";
+import { getStatusLabel } from "../../lib/statusMap.js";
 
-const RECORDS_PER_PAGE = 3;
+const RECORDS_PER_PAGE = 10;
 const CURRENT_STATUSES = ["pending", "accepted", "confirmed"];
+const ASSIGNED_STATUSES = ["accepted", "confirmed"];
 const CLOSED_STATUSES = ["cancelled", "declined"];
+const DEFAULT_CANCEL_REASON = "Cancelled by family";
+const CANCEL_REASONS = ["Plans changed", "Booked by mistake", "Found other care"];
 
 const BOOKING_VIEWS = [
   {
@@ -30,26 +44,13 @@ const BOOKING_VIEWS = [
   },
   {
     value: "closed",
-    label: "Cancelled & declined",
+    label: "Cancelled and declined",
   },
   {
     value: "all",
-    label: "All bookings",
+    label: "All",
   },
 ];
-
-/**
- * Formats a stored booking date for the family booking history.
- * @param {string|Date} value - Stored booking date.
- * @returns {string} Date formatted for the user's language.
- * @sideEffects None.
- */
-function formatDate(value) {
-  return new Date(value).toLocaleDateString(undefined, {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  });
-}
 
 /**
  * Returns bookings that belong in the selected family history view.
@@ -83,41 +84,6 @@ function filterBookings(bookings, view) {
 }
 
 /**
- * Counts booking records for the family overview cards.
- * @param {Array<object>} bookings - All family bookings.
- * @returns {{current: number, pending: number, completed: number, closed: number}} Status-group totals.
- * @sideEffects None.
- */
-function countBookings(bookings) {
-  const counts = {
-    current: 0,
-    pending: 0,
-    completed: 0,
-    closed: 0,
-  };
-
-  for (const booking of bookings) {
-    if (CURRENT_STATUSES.includes(booking.status)) {
-      counts.current += 1;
-    }
-
-    if (booking.status === "pending") {
-      counts.pending += 1;
-    }
-
-    if (booking.status === "completed") {
-      counts.completed += 1;
-    }
-
-    if (CLOSED_STATUSES.includes(booking.status)) {
-      counts.closed += 1;
-    }
-  }
-
-  return counts;
-}
-
-/**
  * Returns the heading used when a booking view contains no records.
  * @param {string} view - Selected booking view.
  * @returns {string} Empty-state heading.
@@ -129,7 +95,7 @@ function getEmptyHeading(view) {
   }
 
   if (view === "completed") {
-    return "No completed bookings";
+    return "No completed bookings yet";
   }
 
   if (view === "closed") {
@@ -147,18 +113,107 @@ function getEmptyHeading(view) {
  */
 function getEmptyMessage(view) {
   if (view === "current") {
-    return "New pending or accepted caregiver schedules will appear here.";
+    return "A request you send to a caregiver appears here, with every visit time, until the care is finished.";
   }
 
   if (view === "completed") {
-    return "Care visits will move here after the caregiver completes them.";
+    return "A booking moves here after the caregiver marks it completed. You can then rate the care.";
   }
 
   if (view === "closed") {
-    return "Cancelled and declined requests are kept here for your records.";
+    return "Bookings you cancel and requests a caregiver declines are kept here for your records.";
   }
 
-  return "Your caregiver requests will appear here.";
+  return "A request you send to a caregiver appears here, with every visit time.";
+}
+
+/**
+ * The page's statement: how the family's bookings stand, composed only from
+ * the bookings the server returned. Never called before a successful load.
+ * @param {Array<object>} bookings - All family bookings.
+ * @returns {string} One or two plain sentences.
+ * @sideEffects None.
+ */
+function composeStatement(bookings) {
+  let current = 0;
+  let pending = 0;
+  let unrated = 0;
+
+  for (const booking of bookings) {
+    if (CURRENT_STATUSES.includes(booking.status)) {
+      current += 1;
+    }
+
+    if (booking.status === "pending") {
+      pending += 1;
+    }
+
+    if (booking.status === "completed" && !booking.review) {
+      unrated += 1;
+    }
+  }
+
+  if (bookings.length === 0) {
+    return "No bookings yet.";
+  }
+
+  let sentence = "No bookings are current.";
+
+  if (current === 1) {
+    sentence = "1 booking is current.";
+  } else if (current > 1) {
+    sentence = current + " bookings are current.";
+  }
+
+  if (pending === 1) {
+    sentence += current === 1
+      ? " It is waiting for the caregiver's answer."
+      : " 1 is waiting for a caregiver's answer.";
+  } else if (pending > 1) {
+    sentence += pending === current
+      ? " All are waiting for a caregiver's answer."
+      : " " + pending + " are waiting for a caregiver's answer.";
+  } else if (unrated === 1) {
+    sentence += " 1 finished booking has not been rated.";
+  } else if (unrated > 1) {
+    sentence += " " + unrated + " finished bookings have not been rated.";
+  }
+
+  return sentence;
+}
+
+/**
+ * Reads the list view from the address. `?status=pending` (an older link from
+ * Today) opens the current bookings; a `?review=` or `?complaint=` link opens
+ * the completed ones.
+ * @param {URLSearchParams} searchParams - Current query parameters.
+ * @returns {string} One of the booking views.
+ * @sideEffects None.
+ */
+function readView(searchParams) {
+  const requested = searchParams.get("status");
+
+  if (BOOKING_VIEWS.some((view) => view.value === requested)) {
+    return requested;
+  }
+
+  if (CLOSED_STATUSES.includes(requested)) {
+    return "closed";
+  }
+
+  if (!requested && (searchParams.has("review") || searchParams.has("complaint"))) {
+    return "completed";
+  }
+
+  return "current";
+}
+
+/**
+ * @param {string} name - A person's full name.
+ * @returns {string} A short form of it, for sentences.
+ */
+function firstNameOf(name) {
+  return shortName(name, "The caregiver");
 }
 
 /**
@@ -169,152 +224,103 @@ function getEmptyMessage(view) {
 export function FamilyBookingsPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [state, setState] = useState({
-    loading: true,
-    bookings: [],
-    error: "",
-    busyId: "",
-  });
-  const [selectedView, setSelectedView] = useState("current");
+  const bookings = useAsync(async () => {
+    const result = await bookingService.listMyBookings();
+    return result.bookings || [];
+  }, []);
   const [page, setPage] = useState(1);
   const [feedbackBooking, setFeedbackBooking] = useState(null);
   const [feedbackMode, setFeedbackMode] = useState("review");
+  const [bookingToCancel, setBookingToCancel] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [openId, setOpenId] = useState("");
 
-  /**
-   * Loads the latest family bookings from the API.
-   * @returns {Promise<void>}
-   * @sideEffects Replaces booking page state.
-   */
-  async function loadBookings() {
-    try {
-      const result = await bookingService.listMyBookings();
-      setState({
-        loading: false,
-        bookings: result.bookings,
-        error: "",
-        busyId: "",
-      });
-    } catch (requestError) {
-      setState(function showLoadError(current) {
-        return {
-          ...current,
-          loading: false,
-          error: normalizeApiError(requestError).message,
-          busyId: "",
-        };
-      });
-    }
-  }
+  const selectedView = readView(searchParams);
+  const requestedReviewId = searchParams.get("review");
+  const requestedComplaintId = searchParams.get("complaint");
+  const isLoaded = bookings.status === "ready" || bookings.status === "empty";
+  const allBookings = bookings.data || [];
 
+  // A notification link (`/bookings?review=<id>`) opens the review for that
+  // completed booking once the list has loaded.
   useEffect(() => {
-    let active = true;
+    const requestedId = requestedReviewId || requestedComplaintId;
 
-    /**
-     * Loads bookings safely for the page's initial render.
-     * @returns {Promise<void>}
-     * @sideEffects Updates page state while the component remains mounted.
-     */
-    async function loadInitialBookings() {
-      try {
-        const result = await bookingService.listMyBookings();
-
-        if (active) {
-          const requestedReviewId = searchParams.get("review");
-
-          setState({
-            loading: false,
-            bookings: result.bookings,
-            error: "",
-            busyId: "",
-          });
-
-          if (requestedReviewId) {
-            for (const booking of result.bookings) {
-              if (
-                booking._id === requestedReviewId
-                && booking.status === "completed"
-              ) {
-                setSelectedView("completed");
-                setFeedbackMode("review");
-                setFeedbackBooking(booking);
-                break;
-              }
-            }
-          }
-        }
-      } catch (requestError) {
-        if (active) {
-          setState(function showInitialError(current) {
-            return {
-              ...current,
-              loading: false,
-              error: normalizeApiError(requestError).message,
-              busyId: "",
-            };
-          });
-        }
-      }
-    }
-
-    loadInitialBookings();
-
-    return function stopInitialLoad() {
-      active = false;
-    };
-  }, [searchParams]);
-
-  /**
-   * Cancels an active booking after the family confirms the action.
-   * @param {object} booking - Booking selected for cancellation.
-   * @returns {Promise<void>}
-   * @sideEffects Shows browser confirmation, calls the API, and refreshes data.
-   */
-  async function cancelBooking(booking) {
-    const confirmed = window.confirm(
-      "Cancel this booking? It will remain in Cancelled & declined for your records.",
-    );
-
-    if (!confirmed) {
+    if (!requestedId || !isLoaded) {
       return;
     }
 
-    setState(function markBookingBusy(current) {
-      return {
-        ...current,
-        busyId: booking._id,
-        error: "",
-      };
+    const requested = (bookings.data || []).find((booking) => booking._id === requestedId);
+
+    if (requested && requested.status === "completed") {
+      setFeedbackMode(requestedReviewId ? "review" : "complaint");
+      setFeedbackBooking(requested);
+      return;
+    }
+
+    showToast(
+      requested
+        ? "That booking is not completed yet, so it cannot be rated."
+        : "That booking is no longer in your list.",
+      "info",
+    );
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete("review");
+    nextSearchParams.delete("complaint");
+    setSearchParams(nextSearchParams, {
+      replace: true,
     });
+    // The link is handled once per load; later address changes are our own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedReviewId, requestedComplaintId, isLoaded]);
+
+  /**
+   * Opens the confirmation for cancelling an active booking.
+   * @param {object} booking - Booking selected for cancellation.
+   * @returns {void}
+   * @sideEffects Opens the confirmation dialog.
+   */
+  function cancelBooking(booking) {
+    setCancelReason("");
+    setCancelError("");
+    setBookingToCancel(booking);
+  }
+
+  /**
+   * Cancels the booking after the family confirmed the action.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the API, shows a toast, and refreshes data.
+   */
+  async function confirmCancellation() {
+    const booking = bookingToCancel;
+
+    if (!booking) {
+      return;
+    }
+
+    setBusyId(booking._id);
+    setCancelError("");
 
     try {
-      await bookingService.cancelBooking(booking._id);
-      showToast("Booking cancelled and moved to your history.", "success");
+      await bookingService.cancelBooking(booking._id, cancelReason.trim());
+      showToast(
+        "Booking cancelled. " + firstNameOf(booking.caregiver?.name) + " has been told.",
+        "success",
+      );
+      setBookingToCancel(null);
       setPage(1);
-      await loadBookings();
+      bookings.reload({ silent: true });
     } catch (requestError) {
-      setState(function showCancellationError(current) {
-        return {
-          ...current,
-          busyId: "",
-          error: normalizeApiError(requestError).message,
-        };
-      });
+      setCancelError(apiMessage(requestError));
+    } finally {
+      setBusyId("");
     }
   }
 
   /**
-   * Changes the visible booking group and returns pagination to page one.
-   * @param {string} view - New booking view.
-   * @returns {void}
-   * @sideEffects Updates filter and pagination state.
-   */
-  function changeView(view) {
-    setSelectedView(view);
-    setPage(1);
-  }
-
-  /**
-   * Opens the verified rating form or its already-submitted result.
+   * Opens the review form or the review already posted.
    * @param {object} booking - Completed family booking.
    * @returns {void}
    * @sideEffects Selects a booking and opens the feedback modal.
@@ -343,9 +349,10 @@ export function FamilyBookingsPage() {
   function closeFeedback() {
     setFeedbackBooking(null);
 
-    if (searchParams.has("review")) {
+    if (searchParams.has("review") || searchParams.has("complaint")) {
       const nextSearchParams = new URLSearchParams(searchParams);
       nextSearchParams.delete("review");
+      nextSearchParams.delete("complaint");
       setSearchParams(nextSearchParams, {
         replace: true,
       });
@@ -354,206 +361,347 @@ export function FamilyBookingsPage() {
 
   /**
    * Reloads booking feedback after a successful review or complaint.
-   * @returns {Promise<void>}
+   * @returns {void}
    * @sideEffects Calls the booking API, updates history, and closes the modal.
    */
-  async function handleFeedbackSaved() {
-    await loadBookings();
+  function handleFeedbackSaved() {
+    bookings.reload({ silent: true });
     closeFeedback();
   }
 
-  const counts = countBookings(state.bookings);
-  const filteredBookings = filterBookings(state.bookings, selectedView);
+  const filteredBookings = filterBookings(allBookings, selectedView);
   const totalPages = Math.ceil(filteredBookings.length / RECORDS_PER_PAGE);
-  const firstRecordIndex = (page - 1) * RECORDS_PER_PAGE;
-  const visibleBookings = [];
-
-  for (
-    let index = firstRecordIndex;
-    index < firstRecordIndex + RECORDS_PER_PAGE
-      && index < filteredBookings.length;
-    index += 1
-  ) {
-    visibleBookings.push(filteredBookings[index]);
-  }
+  const currentPage = Math.min(page, Math.max(totalPages, 1));
+  const firstRecordIndex = (currentPage - 1) * RECORDS_PER_PAGE;
+  const visibleBookings = filteredBookings.slice(firstRecordIndex, firstRecordIndex + RECORDS_PER_PAGE);
+  const listStatus = isLoaded ? (filteredBookings.length ? "ready" : "empty") : bookings.status;
+  const cancelTarget = bookingToCancel;
+  const cancelVisits = cancelTarget?.occurrences?.length || 0;
 
   return (
-    <main>
-      <AppHeader />
-      <div className="feature-page family-bookings-page">
-        <div className="page-heading">
-          <span className="eyebrow">Care coordination</span>
-          <h1>Your caregiver bookings</h1>
-          <p>
-            Review active care schedules separately from completed,
-            cancelled, and declined booking history.
-          </p>
-        </div>
-
-        <section className="booking-summary-grid" aria-label="Booking overview">
-          <div className="booking-summary-card booking-summary-card--current">
-            <span>Current care</span>
-            <strong>{counts.current}</strong>
-            <small>Pending or accepted schedules</small>
-          </div>
-          <div className="booking-summary-card">
-            <span>Awaiting response</span>
-            <strong>{counts.pending}</strong>
-            <small>Requests caregivers need to review</small>
-          </div>
-          <div className="booking-summary-card">
-            <span>Completed</span>
-            <strong>{counts.completed}</strong>
-            <small>Finished care schedules</small>
-          </div>
-          <div className="booking-summary-card booking-summary-card--closed">
-            <span>Closed</span>
-            <strong>{counts.closed}</strong>
-            <small>Cancelled or declined requests</small>
-          </div>
-        </section>
-
-        <nav className="booking-view-tabs" aria-label="Filter family bookings">
+    <>
+      <PageHeader
+        title="Visits"
+        meta={isLoaded ? composeStatement(allBookings) : undefined}
+        actions={(
+          <Link className="button button--primary" to="/caregivers">
+            Find a caregiver
+          </Link>
+        )}
+      >
+        <nav className="tabs booking-tabs" aria-label="Bookings by status">
           {BOOKING_VIEWS.map((view) => (
-            <button
-              type="button"
-              className={selectedView === view.value
-                ? "booking-view-tab booking-view-tab--active"
-                : "booking-view-tab"}
-              aria-pressed={selectedView === view.value}
+            <Link
               key={view.value}
-              onClick={() => changeView(view.value)}
+              className="tabs__tab"
+              to={"?status=" + view.value}
+              replace
+              aria-current={selectedView === view.value ? "page" : undefined}
+              onClick={() => {
+                setPage(1);
+                setOpenId("");
+              }}
             >
               {view.label}
-              <span>{filterBookings(state.bookings, view.value).length}</span>
-            </button>
+              {isLoaded && (
+                <span className="tabular booking-tabs__count">
+                  {filterBookings(allBookings, view.value).length}
+                </span>
+              )}
+            </Link>
           ))}
         </nav>
+      </PageHeader>
 
-        {state.loading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading bookings
-          </div>
+      <LoadState
+        status={listStatus}
+        error={bookings.error ? apiMessage(bookings.error) : undefined}
+        onRetry={bookings.reload}
+        errorTitle="Your bookings did not load"
+        loadingLabel="Loading bookings"
+        empty={{
+          title: getEmptyHeading(selectedView),
+          body: getEmptyMessage(selectedView),
+          action: selectedView === "current" || selectedView === "all" ? (
+            <Link className="button button--secondary" to="/caregivers">
+              Find a caregiver
+            </Link>
+          ) : undefined,
+        }}
+      >
+        {() => (
+          <>
+            <div className="table-wrap booking-table-wrap">
+              <table className="table table--stack">
+                <caption className="sr-only">
+                  {selectedView === "all"
+                    ? "All bookings"
+                    : BOOKING_VIEWS.find((view) => view.value === selectedView)?.label + " bookings"}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Caregiver</th>
+                    <th scope="col">For</th>
+                    <th scope="col">Dates, in Bangladesh time</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleBookings.map((booking) => {
+                    const caregiverName = booking.caregiver?.name || "Caregiver";
+                    const firstName = firstNameOf(booking.caregiver?.name);
+                    const recipientName = booking.elderlyProfile?.name || "your parent";
+                    const isCurrent = CURRENT_STATUSES.includes(booking.status);
+                    const canCancel = isCurrent && hasVisitFromToday(booking);
+                    const profileId = booking.elderlyProfileId || booking.elderlyProfile?.id;
+                    const visits = splitVisits(booking);
+                    const isOpen = openId === booking._id;
+                    const detailId = "booking-detail-" + booking._id;
+
+                    return (
+                      <Fragment key={booking._id}>
+                        <tr className={isOpen ? "booking-line--open" : undefined}>
+                          <th scope="row">
+                            <span className="booking-who">
+                              <span className="booking-who__name">{caregiverName}</span>
+                              <span className="booking-who__sub">
+                                {serviceLabel(booking.serviceType)}
+                                {" · "}
+                                {bookingTypeLabel(booking.bookingType)}
+                              </span>
+                            </span>
+                          </th>
+                          <td data-label="For">{recipientName}</td>
+                          <td data-label="Dates">
+                            <span className="booking-dates">
+                              {visits.all.length === 1 ? (
+                                <VisitTime date={visits.all[0].date} slot={visits.all[0].timeSlot} zoneLabel="none" />
+                              ) : (
+                                <span>
+                                  <VisitTime kind="date" value={booking.startDate} weekday={false} />
+                                  {" – "}
+                                  <VisitTime kind="date" value={booking.endDate} weekday={false} />
+                                  {visits.all.length > 0 && " · " + plural(visits.all.length, "visit")}
+                                </span>
+                              )}
+                              {isCurrent && visits.all.length > 1 && visits.upcoming.length > 0 && (
+                                <span className="booking-dates__next">
+                                  Next{" "}
+                                  <VisitTime
+                                    date={visits.upcoming[0].date}
+                                    slot={visits.upcoming[0].timeSlot}
+                                    zoneLabel="none"
+                                  />
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td data-label="Status">
+                            <StatusTag status={booking.status} domain="booking" />
+                          </td>
+                          <td className="booking-line__actions">
+                            <span className="booking-line__buttons">
+                              {booking.status === "completed" && !booking.review && (
+                                <Button type="button" onClick={() => openReview(booking)}>
+                                  Rate caregiver
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                aria-expanded={isOpen}
+                                aria-controls={detailId}
+                                onClick={() => setOpenId(isOpen ? "" : booking._id)}
+                              >
+                                {isOpen ? "Close" : "Open"}
+                                <span className="sr-only"> the booking with {caregiverName}</span>
+                              </Button>
+                            </span>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr id={detailId}>
+                            <td colSpan={5} className="booking-detail__cell">
+                              <div className="panel booking-detail__panel">
+                                <div className="booking-detail__part">
+                                  <h3 className="booking-detail__title">
+                                    <CalendarIcon size={18} aria-hidden="true" className="booking-detail__icon" />
+                                    {visits.all.length === 1 ? "The visit" : "The visits"}
+                                  </h3>
+                                  <BookingSchedule booking={booking} showNext={isCurrent} />
+                                  {ASSIGNED_STATUSES.includes(booking.status) && profileId && (
+                                    <p className="booking-row__links">
+                                      <Link className="booking-row__link" to={"/care-tasks/" + profileId}>
+                                        Plan tasks for these visits
+                                      </Link>
+                                      <Link className="booking-row__link" to={"/wellness/" + profileId}>
+                                        Read wellness reports
+                                      </Link>
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="booking-detail__part">
+                                  {booking.status === "pending" && (
+                                    <p className="booking-row__note">
+                                      Waiting for {firstName} to accept or decline. You will be notified either way.
+                                    </p>
+                                  )}
+                                  {ASSIGNED_STATUSES.includes(booking.status) && canCancel && (
+                                    <p className="booking-row__note">
+                                      {firstName} has accepted. Cancelling tells {firstName} straight away.
+                                    </p>
+                                  )}
+                                  {isCurrent && !canCancel && (
+                                    <p className="booking-row__note">
+                                      Every visit date has passed, so this can no longer be cancelled. {firstName} marks
+                                      it completed.
+                                    </p>
+                                  )}
+                                  {booking.status === "declined" && (
+                                    <p className="booking-row__reason">
+                                      <span className="booking-row__label">{firstName}&apos;s reason</span>
+                                      {booking.statusReason || "No reason was given."}
+                                    </p>
+                                  )}
+                                  {booking.status === "cancelled" && (
+                                    <p className="booking-row__reason">
+                                      <span className="booking-row__label">Cancelled by you</span>
+                                      {booking.statusReason && booking.statusReason !== DEFAULT_CANCEL_REASON
+                                        ? booking.statusReason
+                                        : "No reason was given."}
+                                    </p>
+                                  )}
+                                  {booking.status === "completed" && (
+                                    <p className="booking-row__note">
+                                      {booking.completedAt && (
+                                        <>
+                                          Completed <VisitTime value={booking.completedAt} part="date" />
+                                          {". "}
+                                        </>
+                                      )}
+                                      {booking.review ? (
+                                        <>
+                                          You rated this care <RatingStars value={booking.review.rating} />
+                                          {booking.review.moderationStatus === "hidden"
+                                            ? ", hidden by an administrator."
+                                            : ", shown to the caregiver without your name."}
+                                        </>
+                                      ) : (
+                                        "You have not rated this care yet."
+                                      )}
+                                    </p>
+                                  )}
+
+                                  <div className="booking-detail__actions">
+                                    {booking.status === "completed" && (
+                                      <>
+                                        <Button
+                                          type="button"
+                                          variant={booking.review ? "secondary" : "primary"}
+                                          onClick={() => openReview(booking)}
+                                        >
+                                          {booking.review ? "View your review" : "Rate caregiver"}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          variant="secondary"
+                                          onClick={() => openComplaint(booking)}
+                                        >
+                                          {booking.complaint
+                                            ? "Complaint: " + getStatusLabel("complaint", booking.complaint.status).toLowerCase()
+                                            : "Report a concern"}
+                                        </Button>
+                                      </>
+                                    )}
+                                    {booking.status === "declined" && (
+                                      <Link className="button button--secondary" to="/caregivers">
+                                        Find another caregiver
+                                      </Link>
+                                    )}
+                                    {canCancel && (
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        className="booking-danger"
+                                        disabled={Boolean(busyId)}
+                                        onClick={() => cancelBooking(booking)}
+                                      >
+                                        Cancel booking
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              page={currentPage}
+              pages={totalPages}
+              total={filteredBookings.length}
+              label="bookings"
+              disabled={bookings.refreshing}
+              onPageChange={(nextPage) => {
+                setPage(nextPage);
+                setOpenId("");
+              }}
+            />
+          </>
         )}
-        {state.error && <div className="alert alert--error">{state.error}</div>}
+      </LoadState>
 
-        {!state.loading && filteredBookings.length === 0 && (
-          <Card className="empty-state booking-history-empty">
-            <CalendarIcon />
-            <h2>{getEmptyHeading(selectedView)}</h2>
-            <p>{getEmptyMessage(selectedView)}</p>
-          </Card>
-        )}
-
-        <div className="booking-list">
-          {visibleBookings.map((booking) => (
-            <Card
-              className={"booking-record booking-record--" + booking.status}
-              key={booking._id}
-            >
-              <div className="booking-record__heading">
-                <div>
-                  <span className="eyebrow">{booking.bookingType}</span>
-                  <h2>{booking.caregiver?.name || "Caregiver"}</h2>
-                  <p>
-                    Care for {booking.elderlyProfile?.name || "elderly profile"}
-                    {" · " + booking.serviceType}
-                  </p>
-                </div>
-                <span className={"status-badge status-badge--" + booking.status}>
-                  {booking.status}
-                </span>
-              </div>
-              <div className="booking-record__meta">
-                <span>
-                  <CalendarIcon size={16} />
-                  {formatDate(booking.startDate)} - {formatDate(booking.endDate)}
-                </span>
-                <span>
-                  <ClockIcon size={16} />
-                  {booking.occurrences?.length || 0} visit
-                  {booking.occurrences?.length === 1 ? "" : "s"}
-                </span>
-                {booking.completedAt && (
-                  <span>
-                    <StarIcon size={16} />
-                    Completed {formatDate(booking.completedAt)}
-                  </span>
-                )}
-              </div>
-              {booking.statusReason && (
-                <div className="booking-record__reason-box">
-                  <strong>Status note</strong>
-                  <p>{booking.statusReason}</p>
-                </div>
-              )}
-              {CURRENT_STATUSES.includes(booking.status) && (
-                <div className="booking-record__actions">
-                  <span>
-                    Cancelling keeps this record in your booking history.
-                  </span>
-                  <Button
-                    variant="secondary"
-                    isLoading={state.busyId === booking._id}
-                    disabled={Boolean(state.busyId)}
-                    onClick={() => cancelBooking(booking)}
-                  >
-                    Cancel booking
-                  </Button>
-                </div>
-              )}
-              {booking.status === "completed" && (
-                <div className="booking-record__feedback">
-                  <div>
-                    <strong>
-                      {booking.review
-                        ? "Feedback submitted"
-                        : "How was this care experience?"}
-                    </strong>
-                    <span>
-                      {booking.review
-                        ? booking.review.rating + " of 5 stars · visible anonymously"
-                        : "Your verified rating helps families choose confidently."}
-                    </span>
-                  </div>
-                  <div>
-                    <Button
-                      variant={booking.review ? "secondary" : "primary"}
-                      onClick={() => openReview(booking)}
-                    >
-                      <StarIcon size={16} />
-                      {booking.review ? "View feedback" : "Rate caregiver"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => openComplaint(booking)}
-                    >
-                      <FlagIcon size={16} />
-                      {booking.complaint ? "Complaint status" : "Report concern"}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Card>
-          ))}
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title={cancelTarget
+          ? "Cancel this booking with " + (cancelTarget.caregiver?.name || "the caregiver") + "?"
+          : "Cancel this booking?"}
+        body={cancelTarget
+          ? (cancelTarget.status === "pending"
+            ? "The request is withdrawn before " + firstNameOf(cancelTarget.caregiver?.name) + " answers it."
+            : firstNameOf(cancelTarget.caregiver?.name) + " is told straight away, and "
+              + (cancelVisits === 1 ? "the visit is" : "every visit still to come (of " + plural(cancelVisits, "visit") + ") is")
+              + " cancelled.")
+            + " The booking stays under “Cancelled and declined” for your records. This cannot be undone."
+          : ""}
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep booking"
+        tone="danger"
+        busy={Boolean(busyId)}
+        onConfirm={confirmCancellation}
+        onCancel={() => setBookingToCancel(null)}
+      >
+        <div className="booking-confirm">
+          <ChoiceChips
+            legend="Reason (optional)"
+            name="booking-cancel-reason"
+            allowOther
+            otherInputLabel="Your reason"
+            hint="The caregiver sees the reason."
+            value={cancelReason}
+            onChange={setCancelReason}
+            options={CANCEL_REASONS}
+          />
+          {cancelError && (
+            <div className="alert alert--error" role="alert">{cancelError}</div>
+          )}
         </div>
+      </ConfirmDialog>
 
-        <Pagination
-          page={page}
-          pages={totalPages}
-          total={filteredBookings.length}
-          label="bookings"
-          disabled={state.loading}
-          onPageChange={setPage}
-        />
-      </div>
       <CaregiverFeedbackModal
         booking={feedbackBooking}
         initialMode={feedbackMode}
         onClose={closeFeedback}
         onSaved={handleFeedbackSaved}
       />
-    </main>
+    </>
   );
 }

@@ -1,117 +1,35 @@
 import { Link } from "react-router-dom";
-import { ArrowRightIcon, CalendarIcon } from "../Icons.jsx";
+import { calendarDateKey, careDateKey, formatCalendarDate } from "../../lib/careTime.js";
+import { plural } from "../../lib/format.js";
 
 const EXCLUDED_BOOKING_STATUSES = ["cancelled", "declined"];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Converts a booking or occurrence date into a stable calendar-day key.
- * @param {string|Date|null|undefined} value - Stored date value.
- * @returns {string} Calendar key in YYYY-MM-DD form, or an empty string.
- * @sideEffects None.
- */
-function getCalendarKey(value) {
-  if (!value) {
-    return "";
-  }
-
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
-    return value.slice(0, 10);
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const year = date.getFullYear();
-  let month = String(date.getMonth() + 1);
-  let day = String(date.getDate());
-
-  if (month.length === 1) {
-    month = "0" + month;
-  }
-
-  if (day.length === 1) {
-    day = "0" + day;
-  }
-
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Returns the Monday that begins the supplied date's local calendar week.
- * @param {Date} date - Date inside the requested week.
- * @returns {Date} Local midnight on that week's Monday.
- * @sideEffects None.
- */
-function getWeekStart(date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const weekday = start.getDay();
-  let daysSinceMonday = weekday - 1;
-
-  if (weekday === 0) {
-    daysSinceMonday = 6;
-  }
-
-  start.setDate(start.getDate() - daysSinceMonday);
-  return start;
-}
-
-/**
- * Formats the visible date range for a seven-day dashboard strip.
- * @param {Date} start - Week start date.
- * @param {Date} end - Week end date.
- * @returns {string} Compact range such as Aug 17–23 or Aug 30–Sep 5.
- * @sideEffects None.
- */
-function formatWeekRange(start, end) {
-  const startMonth = start.toLocaleDateString(undefined, { month: "short" });
-  const endMonth = end.toLocaleDateString(undefined, { month: "short" });
-
-  if (startMonth === endMonth) {
-    return `${startMonth} ${start.getDate()}–${end.getDate()}`;
-  }
-
-  return `${startMonth} ${start.getDate()}–${endMonth} ${end.getDate()}`;
-}
-
-/**
- * Collects visit counts for calendar dates represented by active booking records.
+ * Counts visits per Bangladesh calendar day across the supplied bookings.
+ * Cancelled and declined bookings are left out; a booking with no listed
+ * occurrences counts once on its start date.
  * @param {object[]} bookings - Family or caregiver booking records.
- * @returns {Record<string, number>} Visit counts indexed by YYYY-MM-DD day keys.
+ * @returns {Record<string, number>} Visit counts keyed by "YYYY-MM-DD".
  * @sideEffects None.
  */
 function collectVisitCounts(bookings) {
   const visitCounts = {};
 
-  for (const booking of bookings) {
+  for (const booking of bookings || []) {
     if (EXCLUDED_BOOKING_STATUSES.includes(booking.status)) {
       continue;
     }
 
     const occurrences = booking.occurrences || [];
+    const dates = occurrences.length > 0 ? occurrences.map((occurrence) => occurrence.date) : [booking.startDate];
 
-    if (occurrences.length === 0) {
-      const bookingDateKey = getCalendarKey(booking.startDate);
+    for (const date of dates) {
+      const key = calendarDateKey(date);
 
-      if (bookingDateKey) {
-        const currentCount = visitCounts[bookingDateKey] || 0;
-        visitCounts[bookingDateKey] = currentCount + 1;
+      if (key) {
+        visitCounts[key] = (visitCounts[key] || 0) + 1;
       }
-
-      continue;
-    }
-
-    for (const occurrence of occurrences) {
-      const occurrenceDateKey = getCalendarKey(occurrence.date);
-
-      if (!occurrenceDateKey) {
-        continue;
-      }
-
-      const currentCount = visitCounts[occurrenceDateKey] || 0;
-      visitCounts[occurrenceDateKey] = currentCount + 1;
     }
   }
 
@@ -119,83 +37,114 @@ function collectVisitCounts(bookings) {
 }
 
 /**
- * Displays the current week and marks dates containing real booking occurrences.
+ * Lists the seven days (Monday to Sunday) of the week that holds today in Dhaka.
+ * Each day is a date-only value at UTC midnight, the form `formatCalendarDate` expects.
+ * @param {Date} now - The current moment.
+ * @returns {Date[]} Seven days.
+ * @sideEffects None.
+ */
+function getWeekDays(now) {
+  const today = new Date(`${careDateKey(now)}T00:00:00Z`);
+  const daysSinceMonday = (today.getUTCDay() + 6) % 7;
+  const monday = today.getTime() - daysSinceMonday * DAY_MS;
+
+  return Array.from({ length: 7 }, (_, index) => new Date(monday + index * DAY_MS));
+}
+
+/**
+ * Shows the current week in Bangladesh and marks the days that have a visit.
+ * Seven equal columns that always fit the width they are given (no sideways
+ * scroll on a phone). Used by the family Today page and the caregiver's Today.
+ *
  * @param {object} props - Weekly calendar properties.
  * @param {object[]} props.bookings - Loaded family or caregiver bookings.
- * @param {string} props.schedulePath - Route used to open the full schedule.
- * @param {string} [props.title] - Visible schedule heading.
- * @returns {import("react").ReactElement} Accessible seven-day booking strip.
- * @sideEffects Reads the current local calendar date.
+ * @param {string} props.schedulePath - Route of the full schedule.
+ * @param {string} [props.title] - Text of the link to the full schedule.
+ * @param {string} [props.label] - Panel title.
+ * @param {import("react").ReactNode} [props.children] - An extra line under the summary (the family page states the next visit with both clocks).
+ * @returns {import("react").ReactElement} Seven-day strip with a one-line summary.
+ * @sideEffects Reads the current time once per render.
  */
 export function DashboardWeekStrip({
   bookings,
   schedulePath,
-  title = "Weekly schedule",
+  title = "View schedule",
+  label = "This week",
+  children,
 }) {
-  const today = new Date();
-  const todayKey = getCalendarKey(today);
-  const weekStart = getWeekStart(today);
-  const weekDays = [];
+  const now = new Date();
+  const todayKey = careDateKey(now);
+  const weekDays = getWeekDays(now);
   const visitCounts = collectVisitCounts(bookings);
+  let visitsThisWeek = 0;
+  let visitsLeft = 0;
 
-  for (let index = 0; index < 7; index += 1) {
-    const date = new Date(weekStart);
-    date.setDate(weekStart.getDate() + index);
-    weekDays.push(date);
+  for (const day of weekDays) {
+    const key = calendarDateKey(day);
+    const count = visitCounts[key] || 0;
+
+    visitsThisWeek += count;
+
+    if (key >= todayKey) {
+      visitsLeft += count;
+    }
   }
 
-  const weekEnd = weekDays[weekDays.length - 1];
+  let summary = "No visits this week.";
+
+  if (visitsThisWeek > 0) {
+    summary = `${plural(visitsThisWeek, "visit")} this week`;
+    summary += visitsLeft === visitsThisWeek ? "." : `, ${visitsLeft} still to come.`;
+  }
 
   return (
-    <section className="dashboard-week-strip" aria-labelledby="dashboard-week-title">
-      <header className="dashboard-week-strip__heading">
-        <div>
-          <span className="eyebrow">This week</span>
-          <h2 id="dashboard-week-title">{formatWeekRange(weekStart, weekEnd)}</h2>
-        </div>
-        <Link to={schedulePath}>
-          <CalendarIcon size={16} aria-hidden="true" />
-          {title}
-          <ArrowRightIcon size={15} aria-hidden="true" />
-        </Link>
-      </header>
-
-      <div className="dashboard-week-strip__scroller">
-        <div className="dashboard-week-strip__days">
-          {weekDays.map((date) => {
-            const dateKey = getCalendarKey(date);
-            const visitCount = visitCounts[dateKey] || 0;
-            const isToday = dateKey === todayKey;
-            let dayClassName = "dashboard-week-day";
-
-            if (isToday) {
-              dayClassName += " dashboard-week-day--today";
-            }
-
-            if (visitCount > 0) {
-              dayClassName += " dashboard-week-day--scheduled";
-            }
-
-            return (
-              <div
-                className={dayClassName}
-                key={dateKey}
-                aria-current={isToday ? "date" : undefined}
-                aria-label={`${date.toLocaleDateString()}, ${visitCount} scheduled visit${visitCount === 1 ? "" : "s"}`}
-              >
-                <span>
-                  {date.toLocaleDateString(undefined, { weekday: "short" })}
-                </span>
-                <strong>{date.getDate()}</strong>
-                <i aria-hidden="true" />
-                {visitCount > 1 && (
-                  <small>{visitCount} visits</small>
-                )}
-              </div>
-            );
-          })}
-        </div>
+    <section className="panel week-strip" aria-labelledby="week-strip-title">
+      <div className="week-strip__head">
+        <h2 className="block__title week-strip__title" id="week-strip-title">
+          {label}
+          <span className="week-strip__range">
+            {formatCalendarDate(weekDays[0], { weekday: false })} to {formatCalendarDate(weekDays[6], { weekday: false })}
+          </span>
+        </h2>
+        {schedulePath && (
+          <Link className="week-strip__link" to={schedulePath}>
+            {title}
+          </Link>
+        )}
       </div>
+
+      <ol className="week-strip__days">
+        {weekDays.map((day) => {
+          const key = calendarDateKey(day);
+          const count = visitCounts[key] || 0;
+          const isToday = key === todayKey;
+          const [weekday, dayOfMonth] = formatCalendarDate(day).split(" ");
+
+          return (
+            <li
+              className="week-strip__day"
+              key={key}
+              aria-current={isToday ? "date" : undefined}
+              data-visits={count > 0 ? "yes" : undefined}
+            >
+              <span className="week-strip__weekday" aria-hidden="true">{weekday}</span>
+              <span className="week-strip__date" aria-hidden="true">{dayOfMonth}</span>
+              <span className="week-strip__mark" aria-hidden="true">
+                {count > 1 ? count : ""}
+              </span>
+              <span className="sr-only">
+                {formatCalendarDate(day)}
+                {isToday ? ", today" : ""}: {count === 0 ? "no visit" : plural(count, "visit")}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <p className="week-strip__summary">
+        {summary} <span className="week-strip__key">A dot marks a visit day. Dates are in Bangladesh.</span>
+      </p>
+      {children}
     </section>
   );
 }

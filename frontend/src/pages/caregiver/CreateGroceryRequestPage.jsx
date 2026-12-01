@@ -1,69 +1,34 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CaregiverHeader } from "../../components/caregiver/CaregiverHeader.jsx";
 import { GroceryRequestForm } from "../../components/grocery/GroceryRequestModal.jsx";
-import {
-  ArrowLeftIcon,
-  ClipboardListIcon,
-  ShoppingBasketIcon,
-} from "../../components/Icons.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
-import { normalizeApiError } from "../../services/api.js";
+import { useAsync } from "../../hooks/useAsync.js";
+import { getErrorMessage } from "../../lib/format.js";
 import { groceryRequestService } from "../../services/groceryRequestService.js";
 
 /**
- * Displays a dedicated workspace for creating an essentials request.
- * @returns {import("react").ReactElement} Full-page caregiver request experience.
- * @sideEffects Loads caregiver assignments, creates a request, shows feedback, and navigates.
+ * The caregiver's new essentials request: choose the recipient, repeat the last
+ * request or pick from the catalogue, and send it to the family.
+ * @returns {import("react").ReactElement} Full-page caregiver request form.
+ * @sideEffects Loads caregiver assignments and previous requests, creates a request, shows feedback, and navigates.
  */
 export function CreateGroceryRequestPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const [assignments, setAssignments] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const assignments = useAsync(() => groceryRequestService.listAssignments(), [], {
+    isEmpty: (data) => !data?.assignments?.length,
+  });
+  // Only used to offer "Repeat last request"; the form works without it.
+  const previous = useAsync(() => groceryRequestService.listCaregiverRequests({ page: 1, limit: 100 }), []);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let isActive = true;
-
-    /**
-     * Loads care assignments that are allowed to receive grocery requests.
-     * @returns {Promise<void>}
-     * @sideEffects Calls the assignment API and updates page state.
-     */
-    async function loadAssignments() {
-      setIsLoading(true);
-
-      try {
-        const data = await groceryRequestService.listAssignments();
-
-        if (isActive) {
-          setAssignments(data.assignments || []);
-          setError("");
-        }
-      } catch (requestError) {
-        if (isActive) {
-          setError(normalizeApiError(requestError).message);
-        }
-      } finally {
-        if (isActive) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadAssignments();
-
-    return function stopAssignmentLoad() {
-      isActive = false;
-    };
-  }, []);
-
   /**
-   * Creates the request and returns to the essentials workspace.
+   * Creates the request and returns to the essentials list.
    * @param {object} payload - Existing grocery request API contract.
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} Whether the request was sent.
    * @sideEffects Calls the create API, shows a toast, and changes routes.
    */
   async function createRequest(payload) {
@@ -71,84 +36,57 @@ export function CreateGroceryRequestPage() {
     setError("");
 
     try {
-      const data = await groceryRequestService.createRequest(payload);
-      showToast(data.message, "success");
-      navigate("/caregiver/groceries");
+      await groceryRequestService.createRequest(payload);
+      showToast("Request sent to the family", "success");
+      navigate("/caregiver/groceries?view=waiting");
+      return true;
     } catch (requestError) {
-      const message = normalizeApiError(requestError).message;
-      setError(message);
-      showToast(message, "error");
+      setError(getErrorMessage(requestError));
+      return false;
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <main>
-      <CaregiverHeader />
-      <div className="caregiver-page grocery-create-page">
-        <Link className="profile-back-link" to="/caregiver/groceries">
-          <ArrowLeftIcon size={17} />
-          Back to essentials
-        </Link>
-
-        <div className="page-heading grocery-create-heading">
-          <span className="eyebrow">New household request</span>
-          <h1>Request groceries or essentials</h1>
-          <p>
-            Build a clear list for one care recipient. The family can review
-            the request, decide how it will be purchased, and follow its status.
-          </p>
-        </div>
-
-        {isLoading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading care assignments
-          </div>
-        )}
-
-        {!isLoading && assignments.length === 0 && (
-          <section className="grocery-create-empty">
-            <ClipboardListIcon size={30} />
-            <h2>No eligible care assignment</h2>
-            <p>
-              You need a scheduled, active, or completed assignment before
-              creating an essentials request.
-            </p>
+    <>
+      <PageHeader title="New essentials request" back={{ to: "/caregiver/groceries", label: "Essentials" }} />
+      <LoadState
+        status={assignments.status}
+        error={assignments.error}
+        onRetry={assignments.reload}
+        loadingLabel="Loading the people you care for"
+        empty={{
+          title: "No one to ask for yet",
+          body: "You can ask for essentials once you have a care visit booked or completed with a family.",
+          action: (
             <Link className="button button--secondary" to="/caregiver/bookings">
-              View bookings
+              See your bookings
             </Link>
-          </section>
+          ),
+        }}
+      >
+        {() => (
+          <>
+            {previous.status === "error" && (
+              <div className="alert alert--warning essentials-new__notice">
+                <div>Your earlier requests did not load, so "Repeat last request" is not offered yet.</div>
+                <button type="button" className="button button--secondary alert__action" onClick={() => previous.reload()}>
+                  Try again
+                </button>
+              </div>
+            )}
+            <GroceryRequestForm
+              assignments={assignments.data.assignments}
+              previousRequests={previous.data?.requests || null}
+              isSubmitting={isSubmitting}
+              error={error}
+              resetKey="grocery-request-page"
+              onSubmit={createRequest}
+            />
+          </>
         )}
-
-        {!isLoading && assignments.length > 0 && (
-          <div className="grocery-create-layout">
-            <section className="grocery-create-form-card">
-              <GroceryRequestForm
-                assignments={assignments}
-                isSubmitting={isSubmitting}
-                error={error}
-                resetKey="grocery-request-page"
-                onCancel={() => navigate("/caregiver/groceries")}
-                onSubmit={createRequest}
-              />
-            </section>
-            <aside className="grocery-create-guide">
-              <span aria-hidden="true">
-                <ShoppingBasketIcon size={22} />
-              </span>
-              <h2>Keep the request easy to review</h2>
-              <ul>
-                <li>Use a separate row for every item.</li>
-                <li>Add a familiar unit such as kg, packet, or bottle.</li>
-                <li>Mark urgent only when the item is needed quickly.</li>
-                <li>A receipt remains optional for local purchases.</li>
-              </ul>
-            </aside>
-          </div>
-        )}
-      </div>
-    </main>
+      </LoadState>
+    </>
   );
 }

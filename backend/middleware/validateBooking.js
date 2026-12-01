@@ -5,6 +5,7 @@ import { User } from "../models/User.js";
 import { getAuthorizedElderlyProfile } from "../services/elderlyProfileAccessService.js";
 import mongoose from "mongoose";
 import { buildOccurrences, parseDateOnly, parseTimeSlot, weekday } from "../utils/bookingSchedule.js";
+import { careStartOfToday } from "../utils/careTime.js";
 
 const DAY_NAMES = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 const MAX_OCCURRENCES = 366;
@@ -33,8 +34,7 @@ export async function validateBookingRequest(request, _response, next) {
   if (new Set(slots.map((slot) => slot.weekday)).size !== slots.length) errors.slots = "Choose only one slot per weekday.";
 
   if (startDate && endDate) {
-    const now = new Date();
-    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const today = careStartOfToday();
     const spanDays = Math.floor((endDate - startDate) / 86400000) + 1;
     if (startDate < today) errors.startDate = "Bookings cannot start in the past.";
     if (endDate < startDate) errors.endDate = "End date cannot be before the start date.";

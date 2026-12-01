@@ -1,0 +1,69 @@
+/*
+ * Alert — an inline message next to its cause. Class contract, no component.
+ * A soft tinted panel in the matching status tint, with a bold title.
+ *   <div class="alert alert--error" role="alert">…</div>
+ *   .alert              grey (a neutral notice)
+ *   .alert--info        blue tint
+ *   .alert--success     green tint
+ *   .alert--warning     amber tint
+ *   .alert--error       red tint
+ * Optional parts: an icon as the first child (svg), .alert__title, and an
+ * action (.alert__action) pushed to the end. No outer margin: the parent's gap
+ * positions it.
+ */
+@layer components {
+  .alert {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--alert-bg, var(--color-neutral-soft));
+    color: var(--color-text);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+
+  .alert > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--alert-fg, var(--color-text-muted));
+  }
+
+  .alert__title {
+    display: block;
+    color: var(--alert-fg, var(--color-text));
+    font-weight: var(--weight-bold);
+  }
+
+  .alert__action {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .alert--info {
+    --alert-bg: var(--color-info-soft);
+    --alert-fg: var(--color-info);
+  }
+
+  .alert--success {
+    --alert-bg: var(--color-success-soft);
+    --alert-fg: var(--color-success);
+  }
+
+  .alert--warning {
+    --alert-bg: var(--color-attention-soft);
+    --alert-fg: var(--color-attention);
+  }
+
+  .alert--error {
+    --alert-bg: var(--color-urgent-soft);
+    --alert-fg: var(--color-urgent);
+  }
+
+  /* A plain-text error (no title) carries the red itself. */
+  .alert--error:not(:has(.alert__title)) {
+    color: var(--color-urgent);
+  }
+}

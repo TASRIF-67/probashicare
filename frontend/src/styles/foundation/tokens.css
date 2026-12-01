@@ -1,0 +1,256 @@
+/*
+ * ProbashiCare design tokens — the owner's chosen style.
+ *
+ * The only file allowed to contain colour, font-size, shadow or z-index
+ * literals. Everything else refers to these names.
+ *
+ * A white page with light grey rounded panels on it. One brand hue, teal:
+ * --color-accent is the chosen teal (#0D9488) for icons, tinted icon squares,
+ * the focus ring and selected borders; --color-action is the same teal one
+ * shade deeper, for filled buttons, links and any teal that carries text, so
+ * labels reach 4.5:1. Green, amber, red and blue appear only in status labels
+ * and alerts, as soft tints. Manrope for everything; Noto Sans Bengali for
+ * Bengali. Rounded: 12 (fields) / 18 (panels) / 22 (sheets) / pill (buttons,
+ * chips, tags).
+ *
+ * Cascade order for the whole app (also declared inline in index.html so it is
+ * fixed before any stylesheet loads):
+ */
+@layer tokens, base, layout, components, areas, utilities;
+
+/*
+ * Breakpoints are written literally in media queries (custom properties cannot
+ * be used there):  600px · 900px · 1200px.  CSS is phone-first.
+ */
+
+@layer tokens {
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
+
+    /* Colour — light (default) */
+    --color-canvas: #FFFFFF;
+    --color-surface: #FFFFFF;
+    --color-sunken: #F5F6F7;
+    --color-border: #E2E4E8;
+    /* #8B9199 in the spec; one step deeper so the outline is 3:1 on the grey
+       panel as well as on white. */
+    --color-border-control: #898F97;
+    --color-text: #17181A;
+    --color-text-muted: #62676E;
+    --color-accent: #0D9488;
+    /* #0B8076 in the spec; one step deeper so teal text is 4.5:1 on the grey
+       panel as well as on white. */
+    --color-action: #0B7F75;
+    --color-action-pressed: #0A6F66;
+    --color-text-on-action: #FFFFFF;
+    --color-action-soft: #E4F3F1;
+    --color-text-on-soft: #0A6F66;
+    --color-success: #17713B;
+    --color-success-soft: #DDF5E5;
+    --color-attention: #8A5A00;
+    --color-attention-soft: #FCEFC7;
+    --color-urgent: #A52222;
+    --color-urgent-soft: #FCE3E1;
+    --color-info: #1F5FA8;
+    --color-info-soft: #E3EEFB;
+    --color-neutral-soft: #EDEEF0;
+    --color-focus: #0D9488;
+    --color-scrim: rgb(23 24 26 / 0.45);
+
+    /* Additions: the solid red of destructive buttons, its pressed state and
+       the text on it. */
+    --color-urgent-solid: #A52222;
+    --color-urgent-pressed: #8A1C1C;
+    --color-text-on-urgent: #FFFFFF;
+
+    /* Elevation — overlays only (dialog, sheet, menu, toast): a soft shadow,
+       no heavy border. Panels and cards cast none. */
+    --shadow-overlay: 0 2px 6px rgb(23 24 26 / 0.06), 0 16px 40px rgb(23 24 26 / 0.16);
+    --shadow-sheet: 0 -2px 6px rgb(23 24 26 / 0.05), 0 -16px 40px rgb(23 24 26 / 0.14);
+
+    /* Glyphs used where no element exists to hold an icon (native select). */
+    --icon-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2362676E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    --color-canvas: #121416;
+    --color-surface: #1A1D20;
+    --color-sunken: #1F2327;
+    --color-border: #31363C;
+    --color-border-control: #7A828B;
+    --color-text: #ECEEF0;
+    --color-text-muted: #A7ADB4;
+    --color-accent: #2DC4B6;
+    --color-action: #2DC4B6;
+    --color-action-pressed: #5AD4C8;
+    --color-text-on-action: #062421;
+    --color-action-soft: #16332F;
+    --color-text-on-soft: #7FE0D5;
+    --color-success: #6FD49A;
+    --color-success-soft: #17301F;
+    --color-attention: #F0C36A;
+    --color-attention-soft: #3A2E12;
+    --color-urgent: #F2A29B;
+    --color-urgent-soft: #3F1D1A;
+    --color-info: #9CC3EA;
+    --color-info-soft: #1B2D3F;
+    --color-neutral-soft: #2A2F34;
+    --color-focus: #2DC4B6;
+    --color-scrim: rgb(0 0 0 / 0.6);
+
+    --color-urgent-solid: #A52222;
+    --color-urgent-pressed: #8A1C1C;
+    --color-text-on-urgent: #FFFFFF;
+
+    --shadow-overlay: 0 2px 6px rgb(0 0 0 / 0.3), 0 16px 40px rgb(0 0 0 / 0.5);
+    --shadow-sheet: 0 -2px 6px rgb(0 0 0 / 0.3), 0 -16px 40px rgb(0 0 0 / 0.5);
+
+    --icon-chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23A7ADB4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  :root {
+    /*
+     * Kept only so nothing breaks; neutralised. There are no heavy rules and no
+     * marigold in this style. Do not use these names in new code.
+     */
+    --color-rule: var(--color-border);
+    --rule-strong: 1px solid var(--color-border);
+    --rule-medium: 1px solid var(--color-border);
+    --rule-hair: 1px solid var(--color-border);
+    --color-highlight: var(--color-attention-soft);
+    --color-text-on-highlight: var(--color-attention);
+
+    /* Spacing — names are the step (multiples of 4 px). */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --space-16: 64px;
+
+    /* Roomy by default: padding inside a panel and the gap between panels.
+       Tighter on phones (below). */
+    --space-panel: 18px;
+    --gap-panel: 16px;
+
+    /* Type. One family for everything, headings included. --font-display and
+       --font-voice are kept as names and equal --font-ui. */
+    --font-ui: "Manrope", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: var(--font-ui);
+    --font-voice: var(--font-ui);
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+    --text-12: 0.75rem;
+    --text-13: 0.8125rem;
+    --text-14: 0.875rem;
+    --text-15: 0.9375rem;
+    --text-16: 1rem;
+    --text-18: 1.125rem;
+    --text-20: 1.25rem;
+    --text-22: 1.375rem;
+    --text-24: 1.5rem;
+    --text-30: 1.875rem;
+    --text-40: 2.5rem;
+    /* Kept as a name: a "statement" is ordinary text now (17 px, 600). */
+    --text-statement: 1.0625rem;
+
+    --leading-display: 1.25;
+    --leading-tight: 1.25;
+    --leading-body: 1.5;
+    --leading-user: 1.6;
+
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-strong: 600;
+    --weight-bold: 700;
+    --weight-display: 700;
+
+    /* Shape — very rounded; buttons, chips, tags and count badges are pills. */
+    --radius-sm: 12px;
+    --radius-md: 18px;
+    --radius-lg: 22px;
+    --radius-full: 999px;
+    /* Small tiles and icon squares. */
+    --radius-tile: 10px;
+
+    /* Stacking */
+    --z-sticky: 10;
+    --z-tabbar: 20;
+    --z-overlay: 40;
+    --z-toast: 50;
+    --z-skip: 60;
+
+    /* Motion */
+    --duration-fast: 120ms;
+    --duration-base: 200ms;
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+    /* Layout */
+    --width-page: 1120px;
+    --width-main: 680px;
+    --width-rail: 350px;
+    --width-reading: 640px;
+    --width-sidebar: 240px;
+    --height-tabbar: 64px;
+    --page-gutter: 16px;
+
+    /* Targets and density. Components read --control-height / --text-body;
+       [data-density="compact"] (admin) switches both. Body text is 15 px. */
+    --target-min: 48px;
+    --target-compact: 40px;
+    --control-height: 46px;
+    --text-body: var(--text-15);
+
+    /* Focus ring: 3 px teal, 2 px offset, on every focusable element. */
+    --focus-ring: 3px solid var(--color-focus);
+    --focus-offset: 2px;
+
+    /*
+     * DEPRECATED legacy aliases. The old stylesheets are no longer loaded; these
+     * exist only so a stray inline style or script that still reads an old name
+     * resolves to the new palette. Do not use them in new code.
+     */
+    --bg: var(--color-canvas);
+    --background: var(--color-canvas);
+    --surface: var(--color-surface);
+    --surface-2: var(--color-sunken);
+    --surface-soft: var(--color-sunken);
+    --text: var(--color-text);
+    --muted: var(--color-text-muted);
+    --border: var(--color-border);
+    --border-strong: var(--color-border-control);
+    --primary: var(--color-action);
+    --primary-hover: var(--color-action-pressed);
+    --on-primary: var(--color-text-on-action);
+    --accent: var(--color-action-soft);
+    --danger: var(--color-urgent);
+    --warning: var(--color-attention);
+    --info: var(--color-info);
+    --shadow: none;
+  }
+
+  @media (min-width: 600px) {
+    :root {
+      --page-gutter: 24px;
+      --space-panel: 24px;
+      --gap-panel: 22px;
+    }
+  }
+
+  [data-density="compact"] {
+    --control-height: var(--target-compact);
+    --text-body: var(--text-14);
+  }
+
+  [data-density="touch"] {
+    --control-height: 46px;
+    --text-body: var(--text-15);
+  }
+}

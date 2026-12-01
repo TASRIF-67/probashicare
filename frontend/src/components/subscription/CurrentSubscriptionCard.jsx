@@ -1,197 +1,119 @@
-﻿import { Card } from "../Card.jsx";
-import { CalendarIcon, ClockIcon, ShieldCheckIcon } from "../Icons.jsx";
+import { useId } from "react";
+import { ShieldCheckIcon } from "../Icons.jsx";
+import { StatusTag } from "../ui/StatusTag.jsx";
+import { formatLocalTime } from "../../lib/careTime.js";
+import { formatViewerDate, plural } from "../../lib/format.js";
 
 /**
- * Separates a stored subscription timestamp into readable date and time labels.
- * @param {string|Date|null} value - Stored date value.
- * @returns {{date: string, time: string}} Localized date and exact local time labels.
- * @sideEffects None.
+ * A billing moment in the viewer's own zone: "19 Dec 2026, 2:52 pm".
+ * (Billing dates are the viewer's; only care events are stated in Bangladesh time.)
+ * @param {string|Date|null} value - Stored instant.
+ * @returns {string} Date and time, or "" when there is none.
+ * @sideEffects Reads the device time zone.
  */
-function formatDateParts(value) {
-  if (!value) {
-    return {
-      date: "Not available",
-      time: "Time unavailable",
-    };
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return {
-      date: "Not available",
-      time: "Time unavailable",
-    };
-  }
-
-  return {
-    date: date.toLocaleDateString(undefined, {
-      dateStyle: "medium",
-    }),
-    time: date.toLocaleTimeString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    }),
-  };
+export function formatBillingDateTime(value) {
+  const date = formatViewerDate(value, { year: true });
+  return date ? date + ", " + formatLocalTime(value, { withDay: false }) : "";
 }
 
 /**
- * Describes the remaining subscription period without hiding the exact expiry.
- * @param {string|Date|null} expiryValue - Subscription expiry date.
- * @returns {string} Remaining days, hours, minutes, or expiry state.
+ * The name to show for a plan: "Monthly" → "Monthly Premium"; a name that
+ * already says what it is ("Day Pass") is left alone.
+ * @param {string|undefined} name - Plan name from the server.
+ * @returns {string} Display name.
+ * @sideEffects None.
+ */
+export function planTitle(name) {
+  const text = String(name || "").trim();
+
+  if (!text) {
+    return "Premium";
+  }
+
+  return /pass|plan|premium/i.test(text) ? text : text + " Premium";
+}
+
+/**
+ * Describes the time left before an expiry in the largest sensible unit.
+ * @param {string|Date|null} expiryValue - Subscription expiry.
+ * @returns {string} "18 days left", "5 hours left", "less than an hour left", or "" when it has passed.
  * @sideEffects Reads the current browser time.
  */
 function formatRemainingTime(expiryValue) {
   if (!expiryValue) {
-    return "No expiry for Core access";
+    return "";
   }
 
   const milliseconds = new Date(expiryValue).getTime() - Date.now();
 
-  if (milliseconds <= 0) {
-    return "Expired";
+  if (!(milliseconds > 0)) {
+    return "";
   }
 
-  const totalMinutes = Math.ceil(milliseconds / (60 * 1000));
-  const days = Math.floor(totalMinutes / (24 * 60));
-  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
-  const minutes = totalMinutes % 60;
+  const hours = Math.floor(milliseconds / (60 * 60 * 1000));
 
-  if (days > 0) {
-    return days + " day" + (days === 1 ? "" : "s") + ", " + hours + " hour" + (hours === 1 ? "" : "s") + " remaining";
+  if (hours >= 48) {
+    return plural(Math.floor(hours / 24), "day") + " left";
   }
 
-  if (hours > 0) {
-    return hours + " hour" + (hours === 1 ? "" : "s") + ", " + minutes + " minute" + (minutes === 1 ? "" : "s") + " remaining";
+  if (hours >= 1) {
+    return plural(hours, "hour") + " left";
   }
 
-  return minutes + " minute" + (minutes === 1 ? "" : "s") + " remaining";
+  return "less than an hour left";
 }
 
 /**
- * Calculates elapsed-period progress for a visual subscription timeline.
- * @param {string|Date|null} startValue - Period activation time.
- * @param {string|Date|null} endValue - Period expiry time.
- * @returns {number} Percentage from zero through one hundred.
- * @sideEffects Reads the current browser time.
+ * The Family account's plan as one panel: the plan, its status, exactly when
+ * it ends, and the one action. Everything comes from the server's record.
+ * @param {{subscription: object|null, access: object|null, action?: import("react").ReactNode}} props - Backend subscription record, effective access, and the action to show beside it (Renew, Choose a plan).
+ * @returns {import("react").ReactElement} Current-plan panel.
+ * @sideEffects Reads current time for the remaining-time note.
  */
-function calculateProgress(startValue, endValue) {
-  if (!startValue || !endValue) {
-    return 0;
-  }
-
-  const start = new Date(startValue).getTime();
-  const end = new Date(endValue).getTime();
-  const duration = end - start;
-
-  if (duration <= 0) {
-    return 0;
-  }
-
-  const elapsed = Date.now() - start;
-  const percentage = Math.round((elapsed / duration) * 100);
-  return Math.min(100, Math.max(0, percentage));
-}
-
-/**
- * Presents the Family account's current plan, status, activation, expiry, and remaining period.
- * @param {{subscription: object|null, access: object|null}} props - Backend subscription record and effective access.
- * @returns {import("react").ReactElement} Enhanced current-plan summary card.
- * @sideEffects Reads current time for remaining-time and progress presentation.
- */
-export function CurrentSubscriptionCard({ subscription, access }) {
+export function CurrentSubscriptionCard({ subscription, access, action }) {
+  const headingId = useId();
   const isTrial = subscription?.status === "trialing";
-  const planName =
-    subscription?.planSnapshot?.name ||
-    (isTrial ? "Seven-day free trial" : "Core family access");
-  const startTime =
-    subscription?.currentPeriodStartedAt ||
-    subscription?.trialStartedAt ||
-    null;
-  const expiryTime = access?.expiresAt || subscription?.currentPeriodEndsAt || null;
-  const progress = calculateProgress(startTime, expiryTime);
   const status = access?.status || subscription?.status || "none";
-  const startDisplay = formatDateParts(startTime);
-  const expiryDisplay = formatDateParts(expiryTime);
+  const expiryTime = access?.expiresAt || subscription?.currentPeriodEndsAt || null;
   const isExpired = expiryTime
     ? new Date(expiryTime).getTime() <= Date.now()
     : false;
+  const hasPlan = status !== "none" && Boolean(expiryTime);
+  const planName = !hasPlan
+    ? "No Premium plan"
+    : subscription?.planSnapshot?.name
+      ? planTitle(subscription.planSnapshot.name)
+      : isTrial || subscription?.trialEndsAt === expiryTime ? "Free trial" : "Premium";
+  const remaining = formatRemainingTime(expiryTime);
 
   return (
-    <Card className="current-plan-card">
-      <header className="current-plan-card__header">
-        <div className="current-plan-card__identity">
-          <span className="current-plan-card__icon">
-            <ShieldCheckIcon />
-          </span>
-          <div>
-            <span className="eyebrow">{access?.accessLevel || "core"} access</span>
-            <span className="current-plan-card__name-row">
-              <h2>{planName}</h2>
-              <span className={"status-badge status-badge--" + status}>
-                {status}
-              </span>
-            </span>
-          </div>
+    <section className="panel plan-current" aria-labelledby={headingId}>
+      <span className="icon-tile" aria-hidden="true">
+        <ShieldCheckIcon size={18} />
+      </span>
+      <div className="plan-current__main">
+        <div className="plan-current__heading">
+          <h2 className="plan-current__name" id={headingId}>{planName}</h2>
+          <StatusTag status={status} domain="subscription" />
         </div>
-        <a className="current-plan-card__action" href="#plan-options-title">
-          {expiryTime ? "Manage plan" : "Choose a plan"}
-          <span aria-hidden="true">→</span>
-        </a>
-      </header>
-
-      {expiryTime && (
-        <div className="current-plan-card__period">
-          <div className="current-plan-card__period-summary">
-            <strong>{formatRemainingTime(expiryTime)}</strong>
-            <span>{progress}% of the current access period used</span>
-          </div>
-
-          <div
-            className="current-plan-progress"
-            role="progressbar"
-            aria-label="Subscription period used"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow={progress}
-          >
-            <span style={{ width: progress + "%" }} />
-          </div>
-
-          <div className="current-plan-card__dates">
-            <div>
-              <span><CalendarIcon size={15} /> Activated</span>
-              <strong>{startDisplay.date}</strong>
-              <small>{startDisplay.time}</small>
-            </div>
-            <div>
-              <span><ClockIcon size={15} /> Exact expiry</span>
-              <strong>{expiryDisplay.date}</strong>
-              <small>{expiryDisplay.time}</small>
-            </div>
-          </div>
-
-          <p className="current-plan-card__renewal-note">
-            Manual renewal: Premium access remains available until the exact expiry shown above.
+        {hasPlan && (
+          <p className="plan-current__when">
+            {isExpired || status === "cancelled" ? "Ended " : "Ends "}
+            <time dateTime={new Date(expiryTime).toISOString()}>{formatBillingDateTime(expiryTime)}</time>
+            {remaining && status !== "cancelled" && (
+              <span className="plan-current__left"> · {remaining}</span>
+            )}
           </p>
-        </div>
-      )}
-
-      {!expiryTime && (
-        <p className="current-plan-card__core-note">
-          Core access keeps existing care information available without an expiry date.
+        )}
+        <p className="plan-current__note">
+          {access?.isPremium
+            ? "Premium stays on until then. Renew whenever you like: a new period is added after this one."
+            : hasPlan
+              ? "Booking a new caregiver, wellness trends, alerts and report summaries are paused. Existing bookings and care history remain available."
+              : "Profiles, existing bookings, report history, care tasks, essentials and doctor visits are free. Premium adds booking caregivers, wellness trends, alerts and report summaries."}
         </p>
-      )}
-
-      <footer className="current-plan-card__assurance">
-        <span>
-          <ShieldCheckIcon size={16} />
-          {isExpired
-            ? "This access period has ended. Choose a plan to restore Premium access."
-            : "Your current care access continues uninterrupted until the displayed expiry."}
-        </span>
-        <a href="#payment-history">View payment history</a>
-      </footer>
-    </Card>
+      </div>
+      {action && <div className="plan-current__action">{action}</div>}
+    </section>
   );
 }

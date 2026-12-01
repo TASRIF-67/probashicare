@@ -1,0 +1,1204 @@
+/*
+ * Area stylesheet: public
+ * Owned by the public area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * The owner's chosen style: a white page, Manrope, teal, light-grey rounded
+ * panels, pill buttons, soft status labels, tinted icon squares. The page's
+ * pictures are product visuals built from the design system (pages/home/).
+ *
+ * Home page (pages/HomePage.jsx)
+ *   .home-main
+ *     .home-hero        copy · .home-hero-visual (the app preview with two floating cards)
+ *     .home-strip       four facts as icon tiles
+ *     .home-section     .home-section-head, then:
+ *       .home-starts    three numbered panels, each with a vignette
+ *       .home-features  alternating rows: copy · .home-visual
+ *       .home-stepper   the caregiver review pipeline
+ *       .home-wide      the two clocks and taka
+ *       .home-plans     three plan panels
+ *       .home-band      the teal-tinted band for caregivers
+ *     .home-not         what the service is not
+ *
+ * Product visuals (pages/home/HomeVisuals.jsx)
+ *   .home-app*          the window frame holding a miniature Today page
+ *   .home-float*        a white card floating over the preview (the only shadows)
+ *   .home-mini*         a white card inside a grey panel
+ *   .home-report*  .home-trend*  .home-places*  .home-chip  .home-fake
+ */
+@layer areas {
+  .home-main {
+    display: block;
+    --home-gap: var(--gap-panel);
+    --home-section-space: var(--space-16);
+  }
+
+  .home-main:focus {
+    outline: none;
+  }
+
+  .home-muted {
+    color: var(--color-text-muted);
+  }
+
+  /* A soft label above a heading. */
+  .home-kicker {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  /* On a grey or tinted ground the label turns white so it still reads as a label. */
+  .home-kicker--plain {
+    background: var(--color-surface);
+  }
+
+  .home-card-title {
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-panel-title {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-note {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  /* Icon tiles on a grey or tinted ground, and the neutral one. */
+  .home-tile-plain {
+    --tile-bg: var(--color-surface);
+  }
+
+  .home-tile-neutral {
+    --tile-bg: var(--color-neutral-soft);
+    --tile-fg: var(--color-text-muted);
+  }
+
+  .home-number {
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A teal check before each point. */
+  .home-checks {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-checks > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .home-check {
+    margin-top: 2px;
+    color: var(--color-accent);
+  }
+
+  /* ── Hero ──────────────────────────────────────────────────────────────── */
+
+  .home-hero {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-6) var(--home-section-space);
+  }
+
+  .home-title {
+    font-size: var(--text-30);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-lede {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-16);
+  }
+
+  .home-actions {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .home-hero-actions {
+    margin-top: var(--space-2);
+  }
+
+  .home-fineprint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .home-fineprint-link {
+    white-space: nowrap;
+  }
+
+  .home-hero-visual {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    margin-top: var(--space-5);
+  }
+
+  /* On phones the notice tucks under the frame's foot; the clocks chip waits for more room. */
+  .home-hero-visual > .home-hero-clocks {
+    display: none;
+  }
+
+  .home-hero-visual > .home-hero-notice {
+    justify-self: start;
+    margin: calc(var(--space-4) * -1) var(--space-4) 0;
+  }
+
+  /* ── The app preview: a window frame holding a miniature Today page ────── */
+
+  .home-app {
+    display: grid;
+    min-width: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+    color: var(--color-text);
+    font-size: var(--text-13);
+    line-height: var(--leading-body);
+  }
+
+  .home-app-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .home-app-dots {
+    display: inline-flex;
+    gap: var(--space-1);
+  }
+
+  .home-app-dots > i {
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--color-neutral-soft);
+  }
+
+  .home-app-word {
+    font-weight: var(--weight-bold);
+  }
+
+  .home-app-body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .home-app-title {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-app-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .home-app-stat {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-sunken);
+  }
+
+  .home-app-stat > .icon-tile {
+    margin-bottom: var(--space-2);
+  }
+
+  .home-app-figure {
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-app-panels {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .home-app-panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-sunken);
+  }
+
+  .home-app-panel > p {
+    margin: 0;
+  }
+
+  .home-app-needs {
+    display: none;
+  }
+
+  .home-app-quote {
+    padding-inline-start: var(--space-3);
+    border-inline-start: 3px solid var(--color-border);
+    color: var(--color-text-muted);
+  }
+
+  .home-app-button {
+    --button-height: var(--space-8);
+
+    justify-self: start;
+    padding-inline: var(--space-3);
+    font-size: var(--text-13);
+  }
+
+  /* A button drawn inside a picture: it looks right and does nothing. */
+  .home-fake {
+    cursor: default;
+    pointer-events: none;
+  }
+
+  /* ── Cards floating over the preview (the only shadows on the page) ────── */
+
+  .home-float {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+    color: var(--color-text);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .home-float--chip {
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-full);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+  }
+
+  .home-float--notice {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* ── Small white cards used inside grey panels ─────────────────────────── */
+
+  .home-mini {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .home-mini > p,
+  .home-float > p {
+    margin: 0;
+  }
+
+  .home-mini-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .home-mini-head--spread {
+    justify-content: space-between;
+  }
+
+  .home-mini-stack {
+    display: grid;
+    min-width: 0;
+  }
+
+  .home-mini-title {
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+  }
+
+  .home-mini-line {
+    font-weight: var(--weight-strong);
+  }
+
+  .home-mini-meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+  }
+
+  .home-mini-figure {
+    color: var(--color-text);
+    font-size: var(--text-22);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-mini-person {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .home-mini-tags,
+  .home-mini-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .home-mini-when {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    font-weight: var(--weight-strong);
+  }
+
+  .home-mini-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-mini-list > li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: 0;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .home-mini-list > li:first-child {
+    border-top: 0;
+  }
+
+  /* A slot chip: a white pill with the control outline. */
+  .home-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-full);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── The example visit report ──────────────────────────────────────────── */
+
+  .home-report {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .home-report-who {
+    margin: calc(var(--space-2) * -1) 0 0;
+    line-height: var(--leading-user);
+  }
+
+  .home-report-tiles {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  /* A reading: a white tile on the grey panel. A row on phones, a card from 600 px. */
+  .home-report-tile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .home-report-tile dt {
+    font-size: var(--text-13);
+  }
+
+  .home-report-tile dd {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-report-rows {
+    display: grid;
+    margin: 0;
+  }
+
+  .home-report-rows > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .home-report-rows > div:first-child {
+    border-top: 0;
+  }
+
+  .home-report-rows dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  /* ── The trend chart ───────────────────────────────────────────────────── */
+
+  .home-trend {
+    gap: var(--space-4);
+  }
+
+  .home-trend-plot {
+    position: relative;
+  }
+
+  .home-trend-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .home-trend-grid {
+    stroke: var(--color-border);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .home-trend-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Markers carry a ring in the card's own colour so they sit cleanly on the line. */
+  .home-trend-dot {
+    fill: var(--color-accent);
+    stroke: var(--color-surface);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .home-trend-label {
+    position: absolute;
+    transform: translate(-85%, 45%);
+    padding-inline: var(--space-1);
+    color: var(--color-text);
+    font-size: var(--text-13);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-trend-axis {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--text-12);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Two clocks joined by an arc ───────────────────────────────────────── */
+
+  .home-places {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+  }
+
+  .home-places-arc {
+    grid-column: 1 / -1;
+    display: block;
+    width: 100%;
+    max-width: calc(var(--space-16) * 5);
+    height: auto;
+    margin-inline: auto;
+    overflow: visible;
+  }
+
+  .home-places-path {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 2 7;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .home-places-dot {
+    fill: var(--color-accent);
+  }
+
+  .home-clock {
+    gap: 0;
+    justify-items: start;
+  }
+
+  /* ── The strip of facts ────────────────────────────────────────────────── */
+
+  .home-strip {
+    padding-bottom: var(--home-section-space);
+  }
+
+  .home-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-fact {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    margin: 0;
+    min-width: 0;
+  }
+
+  .home-fact-title {
+    margin: 0;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-fact-body {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  /* ── Sections ──────────────────────────────────────────────────────────── */
+
+  .home-section {
+    display: grid;
+    gap: var(--space-6);
+    padding-bottom: var(--home-section-space);
+    scroll-margin-top: calc(var(--space-16) + var(--space-6));
+  }
+
+  .home-section-head {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: var(--width-reading);
+  }
+
+  .home-section-head > p {
+    margin: 0;
+  }
+
+  .home-section-title {
+    font-size: var(--text-24);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  /* ── Three steps ───────────────────────────────────────────────────────── */
+
+  .home-starts {
+    display: grid;
+    gap: var(--home-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-start {
+    display: grid;
+    grid-template-rows: auto auto auto 1fr;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .home-start > p {
+    margin: 0;
+  }
+
+  .home-start > .home-number {
+    margin-bottom: var(--space-2);
+  }
+
+  .home-start-visual {
+    align-self: end;
+    margin-top: var(--space-4);
+  }
+
+  /* ── Feature rows ──────────────────────────────────────────────────────── */
+
+  .home-features {
+    display: grid;
+    gap: var(--space-12);
+  }
+
+  .home-feature {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .home-feature-copy {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .home-feature-copy > p {
+    margin: 0;
+  }
+
+  .home-feature-title {
+    font-size: var(--text-22);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-visual {
+    display: grid;
+    align-content: center;
+    min-width: 0;
+  }
+
+  /* ── The review pipeline: tiles joined by a line ───────────────────────── */
+
+  .home-stepper {
+    --tile-size: var(--space-10);
+
+    display: grid;
+    gap: var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-stepper-step {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4);
+    margin: 0;
+  }
+
+  .home-stepper-tile {
+    --tile-size: var(--space-10);
+  }
+
+  .home-stepper-text {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    padding-top: var(--space-2);
+  }
+
+  .home-stepper-text > p {
+    margin: 0;
+  }
+
+  /* The joining line: downwards on phones, across from 900 px. */
+  .home-stepper-step:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--space-10) + var(--space-2));
+    bottom: calc((var(--space-6) - var(--space-2)) * -1);
+    left: calc(var(--space-10) / 2);
+    border-inline-start: 2px solid var(--color-border);
+  }
+
+  .home-review-notes {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .home-review-notes > p {
+    margin: 0;
+  }
+
+  /* ── The wide panel: two places, one view ──────────────────────────────── */
+
+  .home-wide {
+    display: grid;
+    gap: var(--space-6);
+    align-items: center;
+  }
+
+  .home-wide-copy {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .home-wide-copy > p {
+    margin: 0;
+  }
+
+  .home-wide-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    color: var(--color-text-muted);
+  }
+
+  /* ── Plans ─────────────────────────────────────────────────────────────── */
+
+  .home-plans {
+    display: grid;
+    gap: var(--home-gap);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-plan {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .home-plan-price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-30);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-plan-once {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
+  .home-plan-points {
+    align-content: start;
+  }
+
+  .home-plan-action {
+    justify-self: start;
+    margin-top: var(--space-2);
+  }
+
+  .home-plan-terms {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .home-plan-terms > p {
+    margin: 0;
+  }
+
+  /* ── For caregivers: the teal-tinted band ──────────────────────────────── */
+
+  .home-band {
+    display: grid;
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-5);
+    border-radius: var(--radius-lg);
+    background: var(--color-action-soft);
+  }
+
+  .home-band-copy {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .home-band-copy > p {
+    margin: 0;
+  }
+
+  .home-band-copy > .home-actions {
+    margin-top: var(--space-2);
+  }
+
+  .home-band-steps {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-band-step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .home-band-step p {
+    margin: var(--space-1) 0 0;
+  }
+
+  /* ── What the service is not ───────────────────────────────────────────── */
+
+  .home-not {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+    padding-bottom: var(--space-4);
+  }
+
+  .home-not p {
+    max-width: calc(var(--width-reading) + var(--space-16));
+    margin: var(--space-1) 0 0;
+  }
+
+  /* ── /unauthorized (pages/UnauthorizedPage.jsx) ────────────────────────── */
+
+  .pub-denied {
+    display: grid;
+    gap: var(--space-5);
+    width: 100%;
+    max-width: var(--width-reading);
+    margin-inline: auto;
+    padding-top: var(--space-8);
+  }
+
+  .pub-denied-panel {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .pub-denied-panel > p {
+    margin: 0;
+  }
+
+  .pub-denied-text {
+    color: var(--color-text-muted);
+  }
+
+  .pub-denied-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  /* ── From 600 px ───────────────────────────────────────────────────────── */
+
+  @media (min-width: 600px) {
+    .home-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3);
+    }
+
+    .home-app-stats {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .home-app-panels {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .home-app-needs {
+      display: grid;
+    }
+
+    .home-report-tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .home-report-tile {
+      display: grid;
+      align-content: start;
+      justify-content: stretch;
+    }
+
+    .home-report-tile .home-mini-figure {
+      display: block;
+    }
+
+    .home-plans {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .home-band {
+      padding: var(--space-10);
+    }
+
+    /* Between 600 and 900 px a step is a row: its words beside its picture. */
+    .home-start {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+      column-gap: var(--space-6);
+    }
+
+    .home-start > * {
+      grid-column: 1;
+    }
+
+    .home-start > .home-start-visual {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      align-self: center;
+      margin-top: 0;
+    }
+
+    /* A stacked feature picture keeps a comfortable width. */
+    .home-feature > .home-visual,
+    .home-feature > .home-report {
+      width: 100%;
+      max-width: calc(var(--space-16) * 9);
+    }
+
+    .home-review-notes,
+    .home-plan-terms {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--home-gap);
+    }
+  }
+
+  /* ── From 900 px ───────────────────────────────────────────────────────── */
+
+  @media (min-width: 900px) {
+    .home-main {
+      --home-section-space: calc(var(--space-16) + var(--space-8));
+    }
+
+    /* Copy on the left, centred against the preview, which spans every row. */
+    .home-hero {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      grid-template-rows: 1fr auto auto auto auto auto 1fr;
+      column-gap: var(--space-12);
+      row-gap: var(--space-5);
+      padding-top: var(--space-12);
+    }
+
+    .home-hero > * {
+      grid-column: 1;
+    }
+
+    .home-hero-kicker {
+      grid-row: 2;
+    }
+
+    .home-title {
+      grid-row: 3;
+    }
+
+    .home-lede {
+      grid-row: 4;
+      font-size: var(--text-18);
+    }
+
+    .home-hero-actions {
+      grid-row: 5;
+      margin-top: 0;
+    }
+
+    .home-fineprint {
+      grid-row: 6;
+    }
+
+    .home-hero-visual {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      align-self: center;
+      margin-top: 0;
+      padding: var(--space-5) 0 var(--space-8) var(--space-6);
+    }
+
+    .home-hero-visual > .home-hero-clocks {
+      position: absolute;
+      top: 0;
+      right: var(--space-8);
+      display: grid;
+    }
+
+    .home-hero-visual > .home-hero-notice {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      margin: 0;
+    }
+
+    /* Room at the foot of the frame for the notice that overlaps it. */
+    .home-app-body {
+      padding: var(--space-5) var(--space-5) var(--space-12);
+    }
+
+    .home-facts {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--home-gap);
+    }
+
+    .home-section {
+      gap: var(--space-8);
+    }
+
+    .home-starts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .home-start {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr;
+    }
+
+    .home-start > .home-start-visual {
+      grid-column: 1;
+      grid-row: auto;
+      align-self: end;
+      margin-top: var(--space-4);
+    }
+
+    .home-feature > .home-visual,
+    .home-feature > .home-report {
+      max-width: none;
+    }
+
+    .home-features {
+      gap: var(--space-16);
+    }
+
+    .home-feature {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      column-gap: var(--space-16);
+      align-items: center;
+    }
+
+    /* Swap sides on every second row. */
+    .home-feature:nth-child(even) {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    }
+
+    .home-feature:nth-child(even) > .home-feature-copy {
+      order: 2;
+    }
+
+    .home-visual {
+      padding: var(--space-8);
+    }
+
+    .home-stepper {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-8);
+    }
+
+    .home-stepper-step {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+
+    .home-stepper-text {
+      padding-top: 0;
+    }
+
+    .home-stepper-step:not(:last-child)::after {
+      top: calc(var(--space-10) / 2);
+      right: calc((var(--space-8) - var(--space-3)) * -1);
+      bottom: auto;
+      left: calc(var(--space-10) + var(--space-3));
+      border-inline-start: 0;
+      border-top: 2px solid var(--color-border);
+    }
+
+    .home-wide {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      column-gap: var(--space-16);
+      padding: var(--space-12);
+    }
+
+    .home-band {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      column-gap: var(--space-16);
+      align-items: center;
+      padding: var(--space-12);
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .home-title {
+      font-size: var(--text-40);
+    }
+
+    .home-hero {
+      column-gap: var(--space-16);
+    }
+  }
+}

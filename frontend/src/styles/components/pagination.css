@@ -1,0 +1,78 @@
+/*
+ * Pagination — emitted only by <Pagination>.
+ *   nav.record-pagination > Previous · .record-pagination__pages · Next
+ *   .record-pagination__page (current page: aria-current="page" — teal tint)
+ *   .record-pagination__summary
+ */
+@layer components {
+  .record-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-4);
+  }
+
+  .record-pagination__pages {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+  }
+
+  .record-pagination__page {
+    display: inline-grid;
+    place-items: center;
+    min-width: calc(var(--control-height) - var(--space-1));
+    height: calc(var(--control-height) - var(--space-1));
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
+  }
+
+  @media (hover: hover) {
+    .record-pagination__page:hover {
+      background: var(--color-neutral-soft);
+    }
+  }
+
+  .record-pagination__page[aria-current="page"] {
+    border-color: var(--color-accent);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-weight: var(--weight-strong);
+  }
+
+  .record-pagination__page:disabled {
+    color: var(--color-text-muted);
+  }
+
+  .record-pagination__summary {
+    margin-inline-start: auto;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 599.98px) {
+    /* Page numbers give way to Previous / Next and the summary. */
+    .record-pagination__pages {
+      display: none;
+    }
+
+    .record-pagination__summary {
+      order: -1;
+      flex-basis: 100%;
+      margin: 0;
+    }
+
+    .record-pagination > .button {
+      flex: 1;
+    }
+  }
+}

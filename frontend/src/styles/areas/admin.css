@@ -1,0 +1,436 @@
+/*
+ * Area stylesheet: admin
+ * Owned by the admin area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Admin runs at compact density (40 px controls, 14 px body) in the product's
+ * look: a white page, grey rounded panels, number cards first on the overview,
+ * tables directly on white, pill buttons and chips, soft status labels.
+ *   .admin-overview       number cards, then two panels side by side
+ *   .admin-panel          panel furniture: title link, notes, rows
+ *   .admin-toolbar        search, filter chips and the result count above a table
+ *   .admin-cell           two-line table cell
+ *   .admin-review         evidence panels + sticky document and decision rail
+ *   .admin-dl             label / value pairs for evidence
+ */
+@layer areas {
+  /* ---- Text atoms ---- */
+  .admin-muted {
+    color: var(--color-text-muted);
+  }
+
+  .admin-time {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .admin-mono {
+    font-family: var(--font-mono);
+    font-size: var(--text-12);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-caption {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  /* ---- Overview ---- */
+  .admin-overview {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .admin-overview__panels {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+    align-items: start;
+  }
+
+  @media (min-width: 1200px) {
+    .admin-overview__panels {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
+
+  /* ---- Panel furniture (the grey panel itself is the shared `panel`) ---- */
+  .admin-panel__link {
+    margin-inline-start: auto;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+
+  .admin-panel__note {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .admin-panel__text {
+    margin: 0 0 var(--space-3);
+  }
+
+  .admin-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .admin-attention__count {
+    align-self: flex-start;
+    margin-top: 2px;
+  }
+
+  .admin-recent__meta {
+    display: grid;
+    justify-items: end;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+  }
+
+  /* ---- Table toolbar ---- */
+  .admin-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    margin-bottom: var(--space-4);
+  }
+
+  .admin-search {
+    position: relative;
+    display: block;
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: 24rem;
+  }
+
+  .admin-search__icon {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--space-3);
+    margin-block: auto;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .admin-search__input {
+    padding-inline-start: var(--space-10);
+  }
+
+  .admin-toolbar__count {
+    margin: 0;
+    margin-inline-start: auto;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .admin-toolbar__chips {
+    min-width: 0;
+  }
+
+  /* ---- Table content ---- */
+  .admin-list {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .admin-section-title {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .admin-cell {
+    display: inline-grid;
+    gap: 0;
+    min-width: 0;
+    vertical-align: middle;
+  }
+
+  .admin-cell__title {
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    overflow-wrap: break-word;
+  }
+
+  .admin-cell__sub {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
+    overflow-wrap: break-word;
+  }
+
+  /* Names stay on one line where the table has the room (a wide desktop);
+     on a laptop they may wrap so that no column is pushed out of view. */
+  @media (min-width: 1400px) {
+    .admin-td-nowrap {
+      white-space: nowrap;
+    }
+
+    .admin-td-status {
+      min-width: 11rem;
+    }
+  }
+
+  .admin-row-link {
+    color: var(--color-text);
+    font-weight: var(--weight-bold);
+    text-decoration: none;
+  }
+
+  .admin-row-link:hover {
+    color: var(--color-action);
+    text-decoration: underline;
+  }
+
+  .admin-row--link {
+    cursor: pointer;
+  }
+
+  .admin-th-action {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .admin-td-action {
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .admin-td-text {
+    min-width: 14rem;
+    max-width: 30rem;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-td-wrap {
+    max-width: 18rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* Laptop widths: the long-text column gives way before any column is cut off. */
+  @media (max-width: 1399.98px) {
+    .admin-td-text {
+      min-width: 10rem;
+    }
+  }
+
+  /* Narrower still: emails may break rather than push the row actions out of view. */
+  @media (max-width: 1199.98px) {
+    .admin-cell__sub {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .admin-note {
+    display: block;
+    max-width: 22rem;
+    margin-top: var(--space-1);
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+    white-space: normal;
+  }
+
+  .admin-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .admin-rating__star {
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  @media (max-width: 599.98px) {
+    /* Long text reads as a block under its label, not squeezed beside it. */
+    .admin-td-text,
+    .admin-td-wrap {
+      display: block;
+      max-width: none;
+      text-align: start;
+    }
+
+    .admin-td-text::before,
+    .admin-td-wrap::before {
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .admin-td-action {
+      justify-content: flex-start;
+      padding-top: var(--space-2);
+      text-align: start;
+    }
+
+    .admin-note {
+      max-width: none;
+    }
+
+    .admin-toolbar__count {
+      flex-basis: 100%;
+      margin-inline-start: 0;
+    }
+
+    .admin-search {
+      max-width: none;
+    }
+  }
+
+  /* Loading: hairline rows in the shape of the table that is coming. */
+  .admin-skeleton__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  /* ---- Payments summary ---- */
+  .admin-summary {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+    margin-bottom: var(--space-8);
+  }
+
+  .admin-payments {
+    min-width: 0;
+  }
+
+  .admin-plans {
+    max-width: 36rem;
+    margin-top: var(--space-8);
+  }
+
+  /* ---- Application review ---- */
+  .admin-review {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .admin-evidence {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .admin-review__rail {
+    display: grid;
+    align-content: start;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  @media (min-width: 900px) {
+    .admin-review {
+      grid-template-columns: minmax(0, 1fr) 21.25rem;
+      align-items: start;
+    }
+
+    .admin-review__rail {
+      position: sticky;
+      top: var(--space-6);
+    }
+  }
+
+  .admin-prose {
+    max-width: var(--width-reading);
+    margin: 0 0 var(--space-3);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-6);
+    margin: 0;
+  }
+
+  .admin-dl dt {
+    color: var(--color-text-muted);
+  }
+
+  .admin-dl dd {
+    margin: 0 0 var(--space-3);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-dl dd:last-child {
+    margin-bottom: 0;
+  }
+
+  @media (min-width: 600px) {
+    .admin-dl {
+      grid-template-columns: 11rem minmax(0, 1fr);
+      row-gap: var(--space-2);
+    }
+
+    .admin-dl dd {
+      margin-bottom: 0;
+    }
+  }
+
+  .admin-previous__text {
+    margin: var(--space-1) 0 0;
+    line-height: var(--leading-user);
+  }
+
+  .admin-rail__file {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-weight: var(--weight-bold);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-rail__actions {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* A field or message inside a confirm dialog, set off from the sentence above it. */
+  .admin-dialog-field {
+    margin-top: var(--space-4);
+  }
+
+  .admin-dialog-hint {
+    margin-top: var(--space-3);
+  }
+
+  /* ---- Complaint sheet ---- */
+  .admin-complaint {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .admin-complaint__sheet {
+    --modal-width: 640px;
+  }
+
+  .admin-complaint__missing {
+    flex: 1 1 100%;
+    text-align: end;
+  }
+}

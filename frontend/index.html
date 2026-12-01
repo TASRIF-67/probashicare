@@ -2,12 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Cascade order for the whole app, fixed before any stylesheet loads.
+         Keep in step with src/styles/foundation/tokens.css. -->
+    <style>
+      @layer tokens, base, layout, components, areas, utilities;
+    </style>
     <script>
+      // Theme bootstrap: light, unless the person explicitly chose dark (stored
+      // preference). The system colour scheme is deliberately not followed.
+      // Storage can throw (private mode, blocked site data), so it is guarded.
       (() => {
-        const saved = localStorage.getItem("probashicare-theme");
-        const theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        let theme = "light";
+        try {
+          if (localStorage.getItem("probashicare-theme") === "dark") theme = "dark";
+        } catch {
+          /* keep light */
+        }
         document.documentElement.dataset.theme = theme;
       })();
     </script>

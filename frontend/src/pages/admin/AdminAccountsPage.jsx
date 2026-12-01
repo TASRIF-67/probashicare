@@ -1,77 +1,84 @@
 import { useEffect, useState } from "react";
-import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
+import { useSearchParams } from "react-router-dom";
 import {
-  ClockIcon,
-  RefreshIcon,
-  SearchIcon,
-  ShieldCheckIcon,
-  TrashIcon,
-  UsersIcon,
-} from "../../components/Icons.jsx";
-import { Modal } from "../../components/Modal.jsx";
+  AdminCell,
+  AdminFilterChips,
+  AdminSearch,
+  AdminTableSkeleton,
+  AdminTimestamp,
+  AdminToolbar,
+  useDebouncedValue,
+} from "../../components/admin/AdminParts.jsx";
+import { Button } from "../../components/Button.jsx";
+import { Pagination } from "../../components/Pagination.jsx";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { getErrorMessage, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
 import { normalizeApiError } from "../../services/api.js";
 
-/**
- * Formats an account creation timestamp.
- * @param {string|Date} value - API timestamp.
- * @returns {string} Localized short date.
- * @sideEffects None.
- */
-function formatDate(value) {
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" }).format(new Date(value));
-}
+// The accounts endpoint returns up to 200 matches in one response, so paging is done here.
+const ROWS_PER_PAGE = 20;
+
+const VERIFICATION_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "verified", label: "Verified" },
+  { value: "unverified", label: "Not verified" },
+];
+
+const SIGN_IN_LABELS = {
+  email: "Email and password",
+  google: "Google",
+  "email-and-google": "Email and Google",
+};
 
 /**
  * Renders admin-only family account management inside the shared admin shell.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Account metrics, filters, table, and deletion modal.
+ * @returns {import("react").ReactElement} Toolbar, accounts table and the delete confirmation.
  * @sideEffects Loads family users and deletes confirmed unlinked accounts.
  */
 export function AdminAccountsPage() {
-  const [users, setUsers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [search, setSearch] = useState("");
-  const [verificationFilter, setVerificationFilter] = useState("all");
+  const [error, setError] = useState("");
   const { showToast } = useToast();
+  const appliedSearch = useDebouncedValue(search.trim());
 
-  /**
-   * Loads family accounts from the protected admin API.
-   * @param {string} [searchValue=search] - Optional current search value.
-   * @returns {Promise<void>}
-   * @sideEffects Calls the API and updates page state.
-   */
-  async function loadUsers(searchValue = search) {
-    setIsLoading(true);
-    setError("");
-    try {
-      const data = await adminService.listFamilyUsers(searchValue);
-      setUsers(data.users);
-    } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
-    } finally {
-      setIsLoading(false);
-    }
-  }
+  const requestedFilter = searchParams.get("verification") || "all";
+  const verificationFilter = VERIFICATION_OPTIONS.some((option) => option.value === requestedFilter)
+    ? requestedFilter
+    : "all";
+
+  const accounts = useAsync(
+    async () => (await adminService.listFamilyUsers(appliedSearch)).users || [],
+    [appliedSearch],
+    { isEmpty: () => false },
+  );
 
   useEffect(() => {
-    loadUsers("");
-  }, []);
+    setPage(1);
+  }, [appliedSearch, verificationFilter]);
 
-  /**
-   * Applies the current name/email search through the admin API.
-   * @param {import("react").FormEvent<HTMLFormElement>} event - Search form submission.
-   * @returns {Promise<void>}
-   * @sideEffects Calls the account-list API and updates visible results.
-   */
-  async function handleSearch(event) {
-    event.preventDefault();
-    await loadUsers(search);
+  function changeVerification(value) {
+    const next = new URLSearchParams(searchParams);
+
+    if (value === "all") next.delete("verification");
+    else next.set("verification", value);
+
+    setSearchParams(next, { replace: true });
+  }
+
+  function clearFilters() {
+    setSearch("");
+    changeVerification("all");
   }
 
   /**
@@ -86,74 +93,189 @@ export function AdminAccountsPage() {
     setError("");
     try {
       const result = await adminService.deleteFamilyUser(selectedUser.id);
-      setUsers((current) => current.filter((item) => item.id !== result.deletedUserId));
+      accounts.setData((current) => (current || []).filter((item) => item.id !== result.deletedUserId));
       setSelectedUser(null);
       showToast("Family account deleted.", "success");
     } catch (requestError) {
-      setError(normalizeApiError(requestError).message);
-      setSelectedUser(null);
+      // Shown inside the dialog, next to the action that failed.
+      setError(getErrorMessage(requestError, normalizeApiError(requestError).message));
     } finally {
       setIsDeleting(false);
     }
   }
 
+  function closeDelete() {
+    if (isDeleting) return;
+    setSelectedUser(null);
+    setError("");
+  }
+
+  const users = accounts.data || [];
   const visibleUsers = users.filter((familyUser) => {
     if (verificationFilter === "verified") return familyUser.isVerified;
     if (verificationFilter === "unverified") return !familyUser.isVerified;
     return true;
   });
+  const pages = Math.max(1, Math.ceil(visibleUsers.length / ROWS_PER_PAGE));
+  const currentPage = Math.min(page, pages);
+  const pageUsers = visibleUsers.slice((currentPage - 1) * ROWS_PER_PAGE, currentPage * ROWS_PER_PAGE);
+  const hasFilters = Boolean(search) || verificationFilter !== "all";
+  const isReady = accounts.status === "ready";
 
   return (
     <>
-      <div className="admin-heading">
-        <div><span className="eyebrow">Identity oversight</span><h1>Family accounts</h1><p>Review registrations, verification state, and linked care records.</p></div>
-        <Button variant="secondary" onClick={() => loadUsers(search)} isLoading={isLoading}><RefreshIcon size={18} /> Refresh data</Button>
-      </div>
-      <section className="admin-metrics" aria-label="Account overview">
-        <Card className="metric-card"><span className="metric-card__icon"><UsersIcon /></span><div><small>Total family accounts</small><strong>{users.length}</strong><span>Registered on the platform</span></div></Card>
-        <Card className="metric-card"><span className="metric-card__icon metric-card__icon--success"><ShieldCheckIcon /></span><div><small>Verified accounts</small><strong>{users.filter((item) => item.isVerified).length}</strong><span>Ready to sign in</span></div></Card>
-        <Card className="metric-card"><span className="metric-card__icon metric-card__icon--pending"><ClockIcon /></span><div><small>Awaiting verification</small><strong>{users.filter((item) => !item.isVerified).length}</strong><span>Email not confirmed</span></div></Card>
-      </section>
-      <Card className="account-panel">
-        <div className="account-toolbar">
-          <div><h2>Account directory</h2><p>{visibleUsers.length} account{visibleUsers.length === 1 ? "" : "s"} shown</p></div>
-          <div className="account-toolbar__controls">
-            <form className="admin-search" onSubmit={handleSearch}>
-              <SearchIcon size={18} />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search family accounts" placeholder="Search name or email" />
-              <button type="submit" aria-label="Submit search">Search</button>
-            </form>
-            <select className="admin-filter" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)} aria-label="Filter by verification">
-              <option value="all">All statuses</option>
-              <option value="verified">Verified</option>
-              <option value="unverified">Unverified</option>
-            </select>
-          </div>
-        </div>
-        <div className="account-table-header" aria-hidden="true"><span>Account</span><span>Status</span><span>Care records</span><span>Joined</span><span>Action</span></div>
-        {error && <div className="alert alert--error">{error}</div>}
-        {isLoading ? (
-          <div className="page-loader-inline"><span className="spinner" /> Loading accounts</div>
-        ) : (
-          <div className="account-list">
-            {!visibleUsers.length && <div className="empty-state"><h2>No matching accounts</h2><p>Try another search or verification filter.</p></div>}
-            {visibleUsers.map((familyUser) => (
-              <article className="account-row" key={familyUser.id}>
-                <span className="profile-avatar">{familyUser.name[0]}</span>
-                <div className="account-row__identity"><strong>{familyUser.name}</strong><span>{familyUser.email}</span></div>
-                <div className="account-row__status"><span className={familyUser.isVerified ? "status-badge status-badge--success" : "status-badge"}>{familyUser.isVerified ? "Verified" : "Unverified"}</span><small>{familyUser.authMethod.replaceAll("-", " ")}</small></div>
-                <div className="account-row__records"><strong>{familyUser.linkedElderlyProfileCount}</strong><span>linked profile{familyUser.linkedElderlyProfileCount === 1 ? "" : "s"}</span></div>
-                <time dateTime={familyUser.createdAt}>{formatDate(familyUser.createdAt)}</time>
-                <button className="icon-button delete-action" disabled={familyUser.linkedElderlyProfileCount > 0} title={familyUser.linkedElderlyProfileCount > 0 ? "Linked health records must be transferred or archived first." : "Delete family account"} aria-label={`Delete ${familyUser.email}`} onClick={() => setSelectedUser(familyUser)}><TrashIcon size={18} /></button>
-              </article>
-            ))}
+      <PageHeader
+        title="Family accounts"
+        meta="Every family that has registered, with its email status and the parents linked to it."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => accounts.reload({ silent: true })}
+            isLoading={accounts.refreshing}
+            disabled={accounts.status === "loading"}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      <AdminToolbar
+        label="Search and filter accounts"
+        count={isReady ? plural(visibleUsers.length, "account") + (hasFilters ? " match" : "") : null}
+      >
+        <AdminSearch label="Search by name or email" value={search} onChange={setSearch} />
+        <AdminFilterChips
+          label="Filter by email status"
+          name="account-verification"
+          value={verificationFilter}
+          onChange={changeVerification}
+          options={VERIFICATION_OPTIONS}
+        />
+        {hasFilters && (
+          <Button variant="ghost" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </AdminToolbar>
+
+      <LoadState
+        status={isReady && visibleUsers.length === 0 ? "empty" : accounts.status}
+        error={accounts.error}
+        onRetry={accounts.reload}
+        errorTitle="The accounts did not load"
+        loadingLabel="Loading family accounts"
+        skeleton={<AdminTableSkeleton />}
+        empty={
+          hasFilters
+            ? {
+                title: "No account matches these filters",
+                body: "Search looks at the name and the email address.",
+                action: (
+                  <Button variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ),
+              }
+            : { title: "No family accounts yet", body: "Families appear here as soon as they register." }
+        }
+      >
+        {() => (
+          <div className="admin-list">
+            <div className="table-wrap">
+              <table className="table table--compact table--stack">
+                <thead>
+                  <tr>
+                    <th scope="col">Account</th>
+                    <th scope="col">Email status</th>
+                    <th scope="col">Sign-in</th>
+                    <th scope="col" className="table__num">
+                      Parents linked
+                    </th>
+                    <th scope="col">Joined</th>
+                    <th scope="col" className="admin-th-action">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageUsers.map((familyUser) => {
+                    const linkedCount = familyUser.linkedElderlyProfileCount || 0;
+
+                    return (
+                      <tr key={familyUser.id}>
+                        <th scope="row">
+                          <AdminCell title={familyUser.name || "Unnamed account"} sub={familyUser.email} />
+                        </th>
+                        <td data-label="Email status">
+                          <StatusTag status={familyUser.isVerified ? "verified" : "unverified"} domain="account" />
+                        </td>
+                        <td data-label="Sign-in">{SIGN_IN_LABELS[familyUser.authMethod] || "Email and password"}</td>
+                        <td data-label="Parents linked" className="table__num">
+                          {linkedCount}
+                        </td>
+                        <td data-label="Joined">
+                          <AdminTimestamp value={familyUser.createdAt} />
+                        </td>
+                        <td className="admin-td-action">
+                          {linkedCount > 0 ? (
+                            <span className="admin-muted">Has linked parents</span>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              aria-label={`Delete ${familyUser.email}`}
+                              onClick={() => {
+                                setError("");
+                                setSelectedUser(familyUser);
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {pageUsers.some((familyUser) => familyUser.linkedElderlyProfileCount > 0) && (
+              <p className="admin-caption">
+                An account with linked parents holds care records, so it cannot be deleted from here.
+              </p>
+            )}
+            <Pagination
+              page={currentPage}
+              pages={pages}
+              total={visibleUsers.length}
+              label="accounts"
+              onPageChange={setPage}
+            />
           </div>
         )}
-      </Card>
-      <Modal isOpen={Boolean(selectedUser)} title="Delete family account?" onClose={() => setSelectedUser(null)}>
-        <p>This permanently removes <strong>{selectedUser?.email}</strong> and any unused verification links. This cannot be undone.</p>
-        <div className="modal-actions"><Button variant="secondary" onClick={() => setSelectedUser(null)}>Cancel</Button><Button isLoading={isDeleting} onClick={handleDelete}><TrashIcon size={17} /> Delete account</Button></div>
-      </Modal>
+      </LoadState>
+
+      <ConfirmDialog
+        open={Boolean(selectedUser)}
+        title={`Delete ${selectedUser?.name || "this"} account?`}
+        body={
+          <>
+            This permanently removes <strong>{selectedUser?.email}</strong> and any unused verification links. It
+            cannot be undone.
+          </>
+        }
+        confirmLabel="Delete account"
+        cancelLabel="Keep account"
+        tone="danger"
+        busy={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={closeDelete}
+      >
+        {error && (
+          <div className="alert alert--error admin-dialog-field" role="alert">
+            {error}
+          </div>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

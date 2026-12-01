@@ -1,0 +1,171 @@
+/*
+ * Modal and sheet — emitted by <Modal> (and <ConfirmDialog>), in a portal.
+ *   .modal-backdrop (+ --sheet)
+ *     .modal (+ .modal--sheet, .modal--wide)
+ *       .modal__header   title (18 px, 700) + close
+ *       .modal__body     scrolls
+ *       .modal__footer   optional pinned actions (Modal `footer` prop)
+ *   .modal-actions       button row at the end of a form inside the body
+ * Hook: --modal-width (default 520 px; .modal--wide is 720 px)
+ *
+ * variant="dialog": centred at every width (confirmations, short content).
+ * variant="sheet":  bottom sheet below 600 px, centred dialog above.
+ * White, radius 22, a soft shadow, no border. Overlays are the only surfaces
+ * that cast a shadow.
+ */
+@layer components {
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-scrim);
+    overscroll-behavior: contain;
+    animation: pc-fade-in var(--duration-base) var(--ease-standard);
+  }
+
+  .modal {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--modal-width, 520px), 100%);
+    max-height: calc(100vh - var(--space-8));
+    max-height: calc(100dvh - var(--space-8));
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-overlay);
+    animation: pc-rise-in var(--duration-base) var(--ease-standard);
+  }
+
+  .modal--wide {
+    --modal-width: 720px;
+  }
+
+  .modal__header {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-3) var(--space-2) var(--space-5);
+  }
+
+  .modal__header h2 {
+    margin: 0;
+    padding-block: var(--space-3) 0;
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .modal__body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: var(--space-2) var(--space-5) var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .modal__footer {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-5);
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+  }
+
+  @media (min-width: 600px) {
+    .modal__header {
+      padding: var(--space-4) var(--space-4) var(--space-2) var(--space-6);
+    }
+
+    .modal__body {
+      padding: var(--space-2) var(--space-6) var(--space-6);
+    }
+
+    .modal__footer {
+      padding: var(--space-4) var(--space-6);
+    }
+  }
+
+  /* Phones: actions stack full-width, the main action nearest the thumb. */
+  @media (max-width: 599.98px) {
+    .modal-actions,
+    .modal__footer {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+
+    .modal-backdrop--sheet {
+      place-items: end stretch;
+      padding: 0;
+    }
+
+    .modal--sheet {
+      width: 100%;
+      max-height: calc(100vh - var(--space-10));
+      max-height: calc(100dvh - var(--space-10));
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      box-shadow: var(--shadow-sheet);
+      animation-name: pc-sheet-in;
+    }
+
+    .modal--sheet > .modal__body:last-child {
+      padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  /* "Discard changes?" — shown over a dirty modal instead of closing it. */
+  .modal__guard {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-scrim);
+    animation: pc-fade-in var(--duration-fast) var(--ease-standard);
+  }
+
+  .modal__guard-panel {
+    display: grid;
+    gap: var(--space-2);
+    width: min(360px, 100%);
+    padding: var(--space-6);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .modal__guard-panel h3 {
+    margin: 0;
+    font-size: var(--text-18);
+  }
+
+  .modal__guard-panel p {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .modal__guard-panel .modal-actions {
+    margin-top: var(--space-3);
+  }
+}

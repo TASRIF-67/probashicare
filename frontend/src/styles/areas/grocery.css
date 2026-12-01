@@ -1,0 +1,1192 @@
+/*
+ * Area stylesheet: grocery (Essentials) — the owner's chosen style.
+ * Owned by the grocery area engineer. Every class defined here starts with this
+ * area's block prefix (essentials-, grocery-, store-) and sits inside the layer
+ * below. Use tokens only (no colour, font-size, shadow or z-index literals) and
+ * never write a selector whose subject is a primitive class — use the
+ * primitive's custom-property hook or put your own class on the element.
+ *
+ * A page is white with light grey rounded panels on it; rows inside a panel are
+ * divided by hairlines; controls on a panel are white; buttons and chips are
+ * pills; teal is the only brand hue.
+ *
+ *   essentials-panel                       the grey rounded panel (with `panel`)
+ *   essentials-list / essentials-request   a list of requests: one panel each
+ *                                          (data-kind="panels") or rows inside
+ *                                          one panel (data-kind="rows")
+ *   essentials-steps / essentials-facts    the stage line; what is recorded
+ *   essentials-items                       the requested items (name, quantity)
+ *   essentials-decision / essentials-amount  the family's approval controls
+ *   essentials-sheet                       purchase and decline sheets
+ *   essentials-new / essentials-repeat / essentials-actionbar   new request page
+ *   grocery-catalog / grocery-product / grocery-stepper / grocery-cart
+ *   store-locator / store-list / store-row / store-map
+ */
+@layer areas {
+  /* ── The panel ─────────────────────────────────────────────────────────── */
+
+  /* The grey rounded panel itself is the shared `panel`; this marks the ones
+     this area lays out. */
+  .essentials-panel {
+    min-width: 0;
+  }
+
+  /* Tab labels: the full phrase where it fits, a short one on phones. */
+  .essentials-tab-short {
+    display: inline;
+  }
+
+  .essentials-tab-long {
+    display: none;
+  }
+
+  @media (min-width: 600px) {
+    .essentials-tab-short {
+      display: none;
+    }
+
+    .essentials-tab-long {
+      display: inline;
+    }
+  }
+
+  /* ── Request lists ─────────────────────────────────────────────────────── */
+
+  .essentials-anchor {
+    scroll-margin-top: var(--space-4);
+  }
+
+  .essentials-list {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .essentials-list__item {
+    min-width: 0;
+    margin: 0;
+  }
+
+  /* One panel per request: the ones waiting on the reader. */
+  .essentials-list[data-kind="panels"] {
+    gap: var(--gap-panel, var(--space-5));
+    padding: 0;
+  }
+
+  /* Like things: rows inside one panel, divided by hairlines. */
+  .essentials-list[data-kind="rows"] {
+    padding-block: var(--space-2);
+  }
+
+  .essentials-list[data-kind="rows"] > .essentials-list__item {
+    padding-block: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-list[data-kind="rows"] > .essentials-list__item:first-child {
+    border-top: 0;
+  }
+
+  /* ── One request ───────────────────────────────────────────────────────── */
+
+  .essentials-request {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .essentials-request__main {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .essentials-request__side {
+    min-width: 0;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-request__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-3);
+    align-items: start;
+    min-width: 0;
+  }
+
+  .essentials-panel > .essentials-request__main > .essentials-request__head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  /* The tinted icon square is the shared `icon-tile`. */
+  .essentials-request__icon {
+    align-self: start;
+  }
+
+  .essentials-request__heading {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .essentials-request__title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    min-width: 0;
+  }
+
+  /* A name, often Bangla: room for conjuncts. */
+  .essentials-request__title {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .essentials-request__sub {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-request__needed {
+    margin: 0;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  /* The amount as a figure: what was paid, or what was approved. */
+  .essentials-request__amount {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+    margin: 0;
+    text-align: end;
+  }
+
+  .essentials-request__figure {
+    font-size: var(--text-20);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    white-space: nowrap;
+  }
+
+  .essentials-request__figure-label {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-request__body {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .essentials-panel > .essentials-request__main > .essentials-request__body {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-request__status {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .essentials-request__next {
+    max-width: var(--width-reading);
+    margin: 0;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-request__detail {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .essentials-request__label {
+    margin: 0 0 calc(var(--space-3) * -1);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-request__fold {
+    min-width: 0;
+    border-block: 1px solid var(--color-border);
+  }
+
+  .essentials-request__fold[open] {
+    padding-bottom: var(--space-4);
+  }
+
+  .essentials-request__fold-text {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+    padding-block: var(--space-2);
+  }
+
+  .essentials-request__fold-count {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-request__fold-names {
+    position: relative;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-user);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .essentials-request__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  @media (min-width: 900px) {
+    /* The facts on the left, the decision beside them, a hairline between. */
+    .essentials-request[data-layout="decision"] {
+      grid-template-columns: minmax(0, 1fr) 21rem;
+      gap: var(--space-8);
+    }
+
+    .essentials-request[data-layout="decision"] > .essentials-request__side {
+      padding-top: 0;
+      padding-inline-start: var(--space-8);
+      border-top: 0;
+      border-inline-start: 1px solid var(--color-border);
+    }
+
+    /* Without a decision form the request uses the width: progress and record,
+       then items and notes. */
+    .essentials-request:not([data-layout="decision"]) .essentials-request__body[data-columns="2"] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-4) var(--space-10);
+      align-items: start;
+    }
+
+    .essentials-request:not([data-layout="decision"]) .essentials-request__fold {
+      border-top: 0;
+    }
+  }
+
+  /* ── The stage line: plain text, in order, with dates ──────────────────── */
+
+  .essentials-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-steps__step {
+    margin: 0;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .essentials-steps__step + .essentials-steps__step::before {
+    content: "\2192";
+    margin-inline: var(--space-2);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+
+  .essentials-steps__step[data-state="done"] {
+    color: var(--color-text);
+  }
+
+  .essentials-steps__step[data-state="done"] > .essentials-steps__label {
+    font-weight: var(--weight-strong);
+  }
+
+  .essentials-steps__date {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── What is recorded ──────────────────────────────────────────────────── */
+
+  .essentials-facts {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    max-width: var(--width-reading);
+    margin: 0;
+  }
+
+  .essentials-facts__row {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: baseline;
+  }
+
+  .essentials-facts__row > dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-facts__row > dd {
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .essentials-facts__aside {
+    display: inline-block;
+    margin-inline-start: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
+  .essentials-facts__more {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
+  .essentials-facts__reference {
+    font-family: var(--font-mono);
+    font-size: var(--text-14);
+  }
+
+  .essentials-receipt {
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+
+  /* ── Requested items: name and quantity, hairlines between ─────────────── */
+
+  .essentials-items {
+    display: grid;
+    min-width: 0;
+    max-width: var(--width-reading);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .essentials-items__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-4);
+    align-items: baseline;
+    margin: 0;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-items__name {
+    min-width: 0;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .essentials-items__note {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .essentials-items__quantity {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  /* ── The family's decision ─────────────────────────────────────────────── */
+
+  .essentials-decision {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .essentials-decision__hint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-decision__actions {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .essentials-decision__missing {
+    margin: 0;
+  }
+
+  .essentials-decision__secondary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .essentials-decision--pending {
+    justify-items: start;
+    gap: var(--space-3);
+  }
+
+  .essentials-decision__pending-title {
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  /* A taka amount: a white field with the sign inside it. */
+  .essentials-amount {
+    min-width: 0;
+  }
+
+  .essentials-amount__control {
+    position: relative;
+    display: block;
+    max-width: 14rem;
+  }
+
+  .essentials-amount__symbol {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--space-3);
+    display: grid;
+    place-items: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-18);
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+  }
+
+  .essentials-amount__input {
+    padding-inline-start: var(--space-8);
+    font-size: var(--text-18);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
+  }
+
+  /* The purchase total: the one number the sheet is for. */
+  .essentials-amount--large .essentials-amount__control {
+    max-width: 18rem;
+  }
+
+  .essentials-amount--large .essentials-amount__symbol {
+    inset-inline-start: var(--space-4);
+    font-size: var(--text-24);
+  }
+
+  .essentials-amount--large .essentials-amount__input {
+    height: var(--space-16);
+    padding-inline-start: var(--space-10);
+    font-size: var(--text-24);
+  }
+
+  .essentials-upload {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .essentials-upload:focus-within {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  /* ── Sheets: record a purchase, decline ────────────────────────────────── */
+
+  .essentials-purchase {
+    --modal-width: 600px;
+  }
+
+  .essentials-sheet {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .essentials-sheet__context {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+  }
+
+  .essentials-sheet__details {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-sheet__group {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .essentials-sheet__legend {
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .essentials-sheet__chosen {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft, var(--color-text));
+    line-height: var(--leading-user);
+  }
+
+  /* ── New request ───────────────────────────────────────────────────────── */
+
+  .essentials-new {
+    display: grid;
+    gap: var(--gap-panel, var(--space-5));
+    min-width: 0;
+  }
+
+  .essentials-new__notice {
+    margin-bottom: var(--space-5);
+  }
+
+  .essentials-new__main,
+  .essentials-new__side {
+    display: grid;
+    align-content: start;
+    gap: var(--gap-panel, var(--space-5));
+    min-width: 0;
+  }
+
+  .essentials-new__group {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .essentials-new__note {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  /* Panel title: 16 px, bold. */
+  .essentials-section-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  /* "Repeat last request": what it would add, and one white pill. */
+  .essentials-repeat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+    min-width: 0;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-repeat__text {
+    display: grid;
+    flex: 1 1 16rem;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .essentials-repeat__title {
+    margin: 0;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+  }
+
+  .essentials-repeat__items {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+  }
+
+  .essentials-repeat__done {
+    margin: 0;
+    color: var(--color-text-on-soft, var(--color-action));
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  /* The action bar: the count in bold, then the one button. */
+  .essentials-actionbar {
+    justify-content: space-between;
+  }
+
+  .essentials-actionbar__error {
+    flex: 1 1 100%;
+  }
+
+  .essentials-actionbar__summary {
+    display: grid;
+    flex: 1 1 8rem;
+    gap: 0;
+    min-width: 0;
+    margin: 0;
+    line-height: var(--leading-body);
+  }
+
+  .essentials-actionbar__count {
+    justify-self: start;
+    color: var(--color-text);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .essentials-actionbar__names {
+    position: relative;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .essentials-actionbar__missing {
+    color: var(--color-text-muted);
+  }
+
+  @media (min-width: 900px) {
+    .essentials-new[data-variant="page"] {
+      grid-template-columns: minmax(0, 1fr) 27rem;
+      align-items: start;
+    }
+
+    .essentials-new[data-variant="page"] > .essentials-new__side {
+      position: sticky;
+      top: var(--space-6);
+    }
+
+    .essentials-new[data-variant="page"] > .essentials-actionbar {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* ── Catalogue: soft white tiles on the panel ──────────────────────────── */
+
+  .grocery-catalog {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .grocery-catalog__filter {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+
+  .grocery-catalog__filters {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .grocery-catalog__none {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  /* Phones: one compact tile per item, picture at the side. From 600 px: a
+     grid of picture tiles. */
+  .grocery-products {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grocery-product {
+    display: grid;
+    grid-template-columns: var(--space-12) minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .grocery-product__image {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 1;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  /* One sprite sheet, 4 x 4; enlarged slightly so each picture's gutter falls
+     outside its frame. */
+  .grocery-product__image > img {
+    position: absolute;
+    width: 432%;
+    max-width: none;
+    height: 432%;
+    user-select: none;
+  }
+
+  .grocery-product__text {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .grocery-product__name {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .grocery-product__unit {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .grocery-product__control {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  @media (min-width: 600px) {
+    .grocery-products {
+      grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+      gap: var(--space-3);
+    }
+
+    .grocery-product {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: var(--space-2);
+      padding: var(--space-3);
+    }
+
+    .grocery-product__control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      justify-content: stretch;
+      margin-top: var(--space-1);
+    }
+
+    .grocery-product__add {
+      width: 100%;
+    }
+
+    /* In the picture grid the stepper takes the place of the Add button. */
+    .grocery-product__control > .grocery-stepper {
+      display: grid;
+      grid-template-columns: var(--target-min) minmax(0, 1fr) var(--target-min);
+    }
+  }
+
+  /* ── Quantity stepper: a white pill — minus, number, plus ──────────────── */
+
+  .grocery-stepper {
+    display: inline-grid;
+    grid-template-columns: var(--target-min) 2.75rem var(--target-min);
+    align-items: stretch;
+    min-width: 0;
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+  }
+
+  .grocery-stepper__button {
+    display: grid;
+    place-items: center;
+    min-width: var(--target-min);
+    min-height: calc(var(--target-min) - var(--space-1));
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-action);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .grocery-stepper__button:active {
+    background: var(--color-action-soft);
+  }
+
+  @media (hover: hover) {
+    .grocery-stepper__button:hover {
+      background: var(--color-action-soft);
+    }
+  }
+
+  .grocery-stepper__button:focus-visible,
+  .grocery-stepper__value:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .grocery-stepper__value {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    text-align: center;
+  }
+
+  /* ── The request so far ────────────────────────────────────────────────── */
+
+  .grocery-cart {
+    display: grid;
+    gap: var(--space-3);
+    scroll-margin-top: var(--space-4);
+  }
+
+  .grocery-cart__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .grocery-cart__items {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grocery-cart__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    align-items: start;
+    min-width: 0;
+    margin: 0;
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .grocery-cart__item:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .grocery-cart__text {
+    display: grid;
+    min-width: 0;
+  }
+
+  .grocery-cart__name {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .grocery-cart__unit {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  /* A teal text button with a full-height target. */
+  .grocery-cart__remove {
+    justify-self: start;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-action);
+    font: inherit;
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+
+  .grocery-cart__remove:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  @media (min-width: 900px) {
+    /* The request sits in the side column; a long list scrolls inside it. */
+    .grocery-cart__items {
+      position: relative;
+      max-height: 45vh;
+      overflow-y: auto;
+    }
+  }
+
+  /* Something not in the catalogue: a white tile holding three fields. */
+  .grocery-custom {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .grocery-custom__title {
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+  }
+
+  .grocery-custom__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .grocery-custom__name {
+    grid-column: 1 / -1;
+  }
+
+  @media (min-width: 600px) {
+    .grocery-custom__grid {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .grocery-custom__name {
+      grid-column: auto;
+    }
+  }
+
+  /* ── Nearby shops ──────────────────────────────────────────────────────── */
+
+  .store-locator {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .store-locator__search {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .store-locator__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .store-locator__areas {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .store-locator__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-6);
+    min-width: 0;
+  }
+
+  .store-locator__status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .store-locator__map {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  /* The shops as rows in a panel, the distance as a tabular figure. */
+  .store-list {
+    min-width: 0;
+    padding-block: var(--space-1);
+    padding-inline: var(--space-2);
+    list-style: none;
+  }
+
+  .store-list > li {
+    margin: 0;
+  }
+
+  .store-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    align-items: center;
+    width: 100%;
+    min-height: calc(var(--target-min) + var(--space-2));
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .store-list > li:first-child > .store-row {
+    border-top: 0;
+  }
+
+  .store-row[aria-pressed="true"] {
+    border-top-color: transparent;
+    border-radius: var(--radius-sm);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft, var(--color-text));
+  }
+
+  .store-row:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: calc(var(--focus-offset) * -1);
+  }
+
+  .store-row__main {
+    display: grid;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .store-row__name {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .store-row__sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .store-row[aria-pressed="true"] .store-row__sub {
+    color: inherit;
+  }
+
+  .store-row__distance {
+    display: grid;
+    justify-items: end;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+
+  .store-row__chosen {
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+  }
+
+  .store-map-frame {
+    display: grid;
+    justify-self: stretch;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  /* A fixed height, so missing tiles or a slow load never move the layout.
+     `isolation` keeps Leaflet's own stacking inside the frame. */
+  .store-map {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: 15rem;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+  }
+
+  .store-map--loading {
+    display: grid;
+    justify-self: stretch;
+    place-items: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  @media (min-width: 600px) {
+    .store-locator__search {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+
+    .store-map {
+      height: 18rem;
+    }
+  }
+}

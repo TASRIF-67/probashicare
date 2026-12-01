@@ -1,0 +1,395 @@
+/*
+ * Surface — a white page with light grey rounded panels on it. Class contract
+ * (the <Card> component is a thin wrapper).
+ *
+ * PANEL — every card or section: --color-sunken fill, radius 18, padding
+ * --space-panel, no border, no shadow.
+ *   <section class="panel">
+ *     <h2 class="block__title">Latest report <span class="tag tag--success">…</span></h2>
+ *     …content, or .block__item / .row children divided by hairlines…
+ *   </section>
+ *   .panel, .card, .block, .block--boxed and .block--highlight all render as
+ *   this panel (the older names keep working). Hook: --card-padding
+ *   .card--flush    no padding (for a list of rows that brings its own)
+ *   .card--sunken   the same panel (kept as a name)
+ *   .panel--plain   no fill: content straight on the white page
+ *
+ * Inside a panel, inputs, secondary buttons and unselected chips are white, so
+ * they stand out from the grey (they are white everywhere; nothing to do).
+ * Never put a panel inside a panel. Tables sit on the white page, not in one.
+ *
+ * TITLES   .block__title / .block__label   panel title, 16 px 700 (a flex row:
+ *          an icon, a tag or a count sits beside the words)
+ * ITEMS    .block__item   a title, a muted line and one button, divided by
+ *          hairlines ("Needs you")
+ * ROWS     .row > .row__main (.row__title + .row__sub) · .row__meta · .row__action
+ *          lists of like things, divided by hairlines; a row may be a link.
+ *
+ * NUMBER CARDS
+ *   <div class="stats">                                  4 across; 2 on phones
+ *     <a class="stat" href="…">                          (or <div class="stat">)
+ *       <span class="stat__icon icon-tile"><svg …/></span>
+ *       <span class="stat__label">Blood pressure</span>
+ *       <span class="stat__value">132/84</span>
+ *       <span class="stat__note">mmHg, today</span>
+ *     </a>
+ *   </div>
+ *   Use <StatCard>. Every figure is real data; show "—" and a muted note when
+ *   there is none.
+ *
+ * ICON TILE  .icon-tile (+ --sm)   the tinted icon square: 34 px (28 px),
+ *            radius 10, teal tint, teal icon.  Hooks: --tile-bg, --tile-fg
+ *
+ * TEXT      .statement  ordinary 17 px 600 text (no display type);
+ *           .statement__lead  muted 14 px line above it
+ *           .figure / .figure__unit  a bold tabular number with a small unit.
+ *           Hook: --figure-size
+ *
+ * No-ops kept so old markup does not break: .mark, .highlight, .block--bleed.
+ * LEGACY (retire): .feature-icon.
+ */
+@layer components {
+  /* ---- Panel ---- */
+  .panel,
+  .card,
+  .block {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: var(--card-padding, var(--space-panel));
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+    color: var(--color-text);
+  }
+
+  .panel--plain {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .card--flush {
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .card--flush > .row {
+    padding-inline: var(--space-panel);
+  }
+
+  ul.panel,
+  ol.panel,
+  ul.card,
+  ol.card,
+  ul.block,
+  ol.block {
+    list-style: none;
+  }
+
+  /* ---- Titles ---- */
+  .block__title,
+  .block__label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-family: var(--font-ui);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    color: var(--color-text);
+  }
+
+  .block__title > svg,
+  .block__label > svg {
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  /* ---- Items ("Needs you") ---- */
+  .block__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .block__item > :first-child {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .block__title + .block__item,
+  .block__label + .block__item,
+  .block__item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .block__item:last-child {
+    padding-bottom: 0;
+  }
+
+  .block__item strong {
+    display: block;
+    font-weight: var(--weight-strong);
+  }
+
+  .block__item small {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  /* ---- Rows ---- */
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    width: 100%;
+    min-width: 0;
+    min-height: calc(var(--control-height) + var(--space-3));
+    margin: 0;
+    padding: var(--space-3) 0;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+  }
+
+  .row:first-child,
+  .block__title + .row,
+  .block__label + .row {
+    border-top: 0;
+  }
+
+  a.row,
+  button.row {
+    cursor: pointer;
+  }
+
+  a.row:active .row__title,
+  button.row:active .row__title {
+    color: var(--color-action);
+  }
+
+  @media (hover: hover) {
+    a.row:hover .row__title,
+    button.row:hover .row__title {
+      color: var(--color-action);
+    }
+  }
+
+  a.row:focus-visible,
+  button.row:focus-visible {
+    border-radius: var(--radius-sm);
+  }
+
+  .row[aria-current="true"],
+  .row[aria-selected="true"] {
+    background: var(--color-action-soft);
+    box-shadow: calc(var(--space-3) * -1) 0 0 var(--color-action-soft), var(--space-3) 0 0 var(--color-action-soft);
+  }
+
+  .row__main {
+    display: grid;
+    flex: 1 1 14rem;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .row__title {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+    color: var(--color-text);
+  }
+
+  .row__sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .row__meta {
+    flex: none;
+    max-width: 100%;
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  .row__action {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* ---- Icon tile ---- */
+  .icon-tile {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: var(--tile-size, 34px);
+    height: var(--tile-size, 34px);
+    border-radius: var(--radius-tile);
+    background: var(--tile-bg, var(--color-action-soft));
+    color: var(--tile-fg, var(--color-accent));
+  }
+
+  .icon-tile--sm {
+    --tile-size: 28px;
+    border-radius: var(--space-2);
+  }
+
+  /* ---- Number cards ---- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  @media (min-width: 900px) {
+    .stats {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .stat {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-panel);
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  a.stat {
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  a.stat:active {
+    background: var(--color-neutral-soft);
+  }
+
+  @media (hover: hover) {
+    a.stat:hover {
+      background: var(--color-neutral-soft);
+      color: var(--color-text);
+    }
+  }
+
+  .stat__icon {
+    margin-bottom: var(--space-1);
+  }
+
+  .stat__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-tight);
+  }
+
+  .stat__value {
+    max-width: 100%;
+    font-size: var(--text-22);
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    color: var(--color-text);
+  }
+
+  .stat__note {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-tight);
+  }
+
+  /* <StatCard tone>: the tint of the icon square only; the figure stays ink. */
+  .stat--attention {
+    --tile-bg: var(--color-attention-soft);
+    --tile-fg: var(--color-attention);
+  }
+
+  .stat--urgent {
+    --tile-bg: var(--color-urgent-soft);
+    --tile-fg: var(--color-urgent);
+  }
+
+  .stat--success {
+    --tile-bg: var(--color-success-soft);
+    --tile-fg: var(--color-success);
+  }
+
+  .stat--empty .stat__value {
+    color: var(--color-text-muted);
+  }
+
+  /* ---- Statement: ordinary text now ---- */
+  .statement {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-statement);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+    color: var(--color-text);
+  }
+
+  .statement__lead {
+    display: block;
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-body);
+    color: var(--color-text-muted);
+  }
+
+  /* ---- Figure ---- */
+  .figure {
+    display: inline-block;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--figure-size, var(--text-22));
+    font-weight: var(--weight-bold);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  .figure__unit {
+    margin-inline-start: var(--space-1);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+    color: var(--color-text-muted);
+  }
+
+  /* ---- No-ops kept for old markup ---- */
+  .mark,
+  .highlight {
+    background: none;
+    color: inherit;
+  }
+
+  /* ---- Legacy shim ---- */
+  .feature-icon {
+    display: none;
+  }
+}

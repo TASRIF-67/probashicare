@@ -1,63 +1,60 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { getHomePath } from "../../hooks/useAuthRedirect.js";
 import { CloseIcon, MenuIcon } from "../Icons.jsx";
 import { Logo } from "../Logo.jsx";
-import { ThemeToggle } from "../ThemeToggle.jsx";
+import { SkipLink } from "../shell/SkipLink.jsx";
 
-/** Displays responsive public navigation. @returns {import("react").ReactElement} Public header. @sideEffects Updates mobile-menu state. */
-export function PublicHeader() {
+/**
+ * Default in-page destinations. Each `href` must match a section id on the page
+ * that renders this header; pass `links` to change them.
+ */
+const DEFAULT_LINKS = [
+  { href: "#platform", label: "What you get" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#plans", label: "Plans" },
+  { to: "/caregiver/signup", label: "For caregivers" },
+];
+
+/**
+ * Renders one header destination as an in-page anchor or a router link.
+ * @param {{link: {href?: string, to?: string, label: string}, className: string, onNavigate?: () => void}} props - Destination, class and optional callback after activation.
+ * @returns {import("react").ReactElement} Anchor or router link.
+ * @sideEffects Navigates when activated.
+ */
+function HeaderLink({ link, className, onNavigate }) {
+  if (link.to) {
+    return <Link className={className} to={link.to} onClick={onNavigate}>{link.label}</Link>;
+  }
+
+  return <a className={className} href={link.href} onClick={onNavigate}>{link.label}</a>;
+}
+
+/**
+ * The public site header: logo, three or four section links, "Sign in" and
+ * "Get started". Below 900 px the links move into a menu opened by a labelled
+ * button. A signed-in visitor is offered their workspace instead of sign-in.
+ * @param {{links?: Array<{href?: string, to?: string, label: string}>}} props - Optional replacement for the section links.
+ * @returns {import("react").ReactElement} Public header.
+ * @sideEffects Registers Escape and outside-pointer listeners while the menu is open.
+ */
+export function PublicHeader({ links = DEFAULT_LINKS }) {
+  const { user } = useAuth();
   const headerRef = useRef(null);
   const menuButtonRef = useRef(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("");
+  const menuId = useId();
 
   useEffect(() => {
-    const sectionIds = [
-      "platform",
-      "how-it-works",
-      "care-network",
-      "plans",
-    ];
-    const sections = [];
-
-    for (const sectionId of sectionIds) {
-      const section = document.getElementById(sectionId);
-
-      if (section) {
-        sections.push(section);
-      }
-    }
+    if (!isMenuOpen) return undefined;
 
     /**
-     * Records the public section currently crossing the central viewport band.
-     * @param {IntersectionObserverEntry[]} entries - Browser visibility updates.
+     * Closes the menu on Escape or a pointer action outside the header.
+     * @param {KeyboardEvent|PointerEvent} event - Browser event.
      * @returns {void}
-     * @sideEffects Updates the active public navigation state.
+     * @sideEffects Updates menu state and may return focus to the menu button.
      */
-    function handleSectionVisibility(entries) {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          setActiveSection(entry.target.id);
-        }
-      }
-    }
-
-    const observer = new IntersectionObserver(handleSectionVisibility, {
-      rootMargin: "-35% 0px -55% 0px",
-      threshold: 0,
-    });
-
-    for (const section of sections) {
-      observer.observe(section);
-    }
-
-    return function stopSectionObservation() {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
     function dismissMenu(event) {
       if (event.type === "keydown" && event.key === "Escape") {
         setIsMenuOpen(false);
@@ -66,8 +63,10 @@ export function PublicHeader() {
         setIsMenuOpen(false);
       }
     }
+
     document.addEventListener("keydown", dismissMenu);
     document.addEventListener("pointerdown", dismissMenu);
+
     return () => {
       document.removeEventListener("keydown", dismissMenu);
       document.removeEventListener("pointerdown", dismissMenu);
@@ -79,69 +78,57 @@ export function PublicHeader() {
     setIsMenuOpen(false);
   }
 
-  /** Toggles the mobile menu. @returns {void} No value. @sideEffects Updates local state. */
-  function toggleMenu() {
-    setIsMenuOpen(!isMenuOpen);
-  }
+  const accountLinks = user ? (
+    <Link className="button button--primary" to={getHomePath(user)} onClick={closeMenu}>
+      Open ProbashiCare
+    </Link>
+  ) : (
+    <>
+      <Link className="public-header-signin" to="/login" onClick={closeMenu}>Sign in</Link>
+      <Link className="button button--primary" to="/signup" onClick={closeMenu}>Get started</Link>
+    </>
+  );
 
   return (
     <header ref={headerRef} className="public-header">
-      <div className="public-container public-header__inner">
+      <SkipLink />
+      <div className="public-container public-header-inner">
         <Logo />
-        <nav
-          id="public-navigation"
-          className={isMenuOpen ? "public-nav public-nav--open" : "public-nav"}
-          aria-label="Main navigation"
-        >
-          <a
-            href="#platform"
-            aria-current={activeSection === "platform" ? "location" : undefined}
-            onClick={closeMenu}
-          >
-            Features
-          </a>
-          <a
-            href="#how-it-works"
-            aria-current={activeSection === "how-it-works" ? "location" : undefined}
-            onClick={closeMenu}
-          >
-            How it works
-          </a>
-          <a
-            href="#care-network"
-            aria-current={activeSection === "care-network" ? "location" : undefined}
-            onClick={closeMenu}
-          >
-            Care network
-          </a>
-          <a
-            href="#plans"
-            aria-current={activeSection === "plans" ? "location" : undefined}
-            onClick={closeMenu}
-          >
-            Plans
-          </a>
-          <div className="public-nav__account-links">
-            <Link to="/login" onClick={closeMenu}>Sign in</Link>
-            <Link to="/signup" onClick={closeMenu}>Create account</Link>
-          </div>
+        <nav className="public-nav" aria-label="Main">
+          <ul className="public-nav-list">
+            {links.map((link) => (
+              <li key={link.label}>
+                <HeaderLink className="public-nav-link" link={link} />
+              </li>
+            ))}
+          </ul>
         </nav>
-        <div className="public-header__actions">
-          <ThemeToggle />
-          <Link className="public-sign-in" to="/login">Sign in</Link>
-          <Link className="button public-header__cta" to="/signup">Get started</Link>
+        <div className="public-header-actions">{accountLinks}</div>
+        <div className="public-menu-toggle">
           <button
             ref={menuButtonRef}
-            className="public-menu-button"
+            className="button button--secondary public-menu-button"
             type="button"
             aria-expanded={isMenuOpen}
-            aria-controls="public-navigation"
-            aria-label={isMenuOpen ? "Close navigation" : "Open navigation"}
-            onClick={toggleMenu}
+            aria-controls={menuId}
+            onClick={() => setIsMenuOpen((current) => !current)}
           >
-            {isMenuOpen ? <CloseIcon /> : <MenuIcon />}
+            {isMenuOpen ? <CloseIcon size={18} aria-hidden="true" /> : <MenuIcon size={18} aria-hidden="true" />}
+            <span>{isMenuOpen ? "Close" : "Menu"}</span>
           </button>
         </div>
+      </div>
+      <div className="public-menu" id={menuId} hidden={!isMenuOpen}>
+        <nav className="public-container" aria-label="Menu">
+          <ul className="public-menu-list">
+            {links.map((link) => (
+              <li key={link.label}>
+                <HeaderLink className="public-menu-link" link={link} onNavigate={closeMenu} />
+              </li>
+            ))}
+          </ul>
+          <div className="public-menu-actions">{accountLinks}</div>
+        </nav>
       </div>
     </header>
   );

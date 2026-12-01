@@ -1,0 +1,211 @@
+/*
+ * Button — pill-shaped.
+ *   .button + .button--primary        filled teal, white label
+ *           + .button--secondary      white, 1.5 px light outline, ink label (the default)
+ *           + .button--ghost          teal text, no box
+ *           + .button--danger         solid red, white label
+ *           + .button--danger-quiet   white, red text and outline
+ *           + .button--loading, .button--block
+ *   .icon-button   round, icon only — ALWAYS give it an aria-label
+ * Hooks (set on your own class, never by selecting .button):
+ *   --button-bg  --button-fg  --button-border  --button-height
+ * Works on <button> and on <a>/<Link>. 46 px tall (40 px in compact density).
+ * Labels state the consequence ("Approve ৳1,850"). A leading icon is welcome
+ * where it helps (18 px).
+ */
+@layer components {
+  .button,
+  .icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--button-height, var(--control-height));
+    border: 1.5px solid var(--button-border, var(--color-border));
+    border-radius: var(--radius-full);
+    background: var(--button-bg, var(--color-surface));
+    color: var(--button-fg, var(--color-text));
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .button {
+    position: relative;
+    min-width: var(--control-height);
+    padding: var(--space-2) var(--space-5);
+  }
+
+  .button svg,
+  .icon-button svg {
+    flex: none;
+  }
+
+  .button--primary {
+    --button-bg: var(--color-action);
+    --button-fg: var(--color-text-on-action);
+    --button-border: var(--color-action);
+  }
+
+  .button--ghost {
+    --button-bg: transparent;
+    --button-fg: var(--color-action);
+    --button-border: transparent;
+    padding-inline: var(--space-3);
+  }
+
+  .button--danger {
+    --button-bg: var(--color-urgent-solid);
+    --button-fg: var(--color-text-on-urgent);
+    --button-border: var(--color-urgent-solid);
+  }
+
+  .button--danger-quiet {
+    --button-fg: var(--color-urgent);
+    --button-border: var(--color-urgent);
+  }
+
+  /* Pressed. Hover (pointer devices only, so it never sticks after a tap)
+     uses the same values, below. */
+  .button:active {
+    --button-bg: var(--color-neutral-soft);
+  }
+
+  .button--primary:active {
+    --button-bg: var(--color-action-pressed);
+    --button-border: var(--color-action-pressed);
+  }
+
+  .button--ghost:active {
+    --button-bg: var(--color-action-soft);
+    --button-fg: var(--color-text-on-soft);
+  }
+
+  .button--danger:active {
+    --button-bg: var(--color-urgent-pressed);
+    --button-border: var(--color-urgent-pressed);
+  }
+
+  .button--danger-quiet:active {
+    --button-bg: var(--color-urgent-soft);
+  }
+
+  @media (hover: hover) {
+    .button:hover {
+      --button-bg: var(--color-neutral-soft);
+    }
+
+    .button--primary:hover {
+      --button-bg: var(--color-action-pressed);
+      --button-border: var(--color-action-pressed);
+    }
+
+    .button--ghost:hover {
+      --button-bg: var(--color-action-soft);
+      --button-fg: var(--color-text-on-soft);
+    }
+
+    .button--danger:hover {
+      --button-bg: var(--color-urgent-pressed);
+      --button-border: var(--color-urgent-pressed);
+    }
+
+    .button--danger-quiet:hover {
+      --button-bg: var(--color-urgent-soft);
+    }
+
+    .icon-button:hover {
+      --button-bg: var(--color-neutral-soft);
+    }
+  }
+
+  .button--block {
+    display: flex;
+    width: 100%;
+  }
+
+  /* Disabled: plainly inert, still legible. Say beside it what is missing. */
+  .button:disabled:not(.button--loading),
+  .button[aria-disabled="true"],
+  .icon-button:disabled,
+  .icon-button[aria-disabled="true"] {
+    --button-bg: var(--color-neutral-soft);
+    --button-fg: var(--color-text-muted);
+    --button-border: transparent;
+    cursor: not-allowed;
+  }
+
+  /* Loading keeps the button's width: the label is hidden, not removed. */
+  .button--loading,
+  .button--loading:disabled {
+    cursor: progress;
+  }
+
+  .button__content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .button--loading .button__content {
+    visibility: hidden;
+  }
+
+  .button__loading-indicator {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .icon-button {
+    flex: none;
+    width: var(--button-height, var(--control-height));
+    height: var(--button-height, var(--control-height));
+    padding: 0;
+    --button-bg: transparent;
+    --button-border: transparent;
+  }
+
+  .icon-button:active {
+    --button-bg: var(--color-neutral-soft);
+  }
+
+  .icon-button[aria-pressed="true"],
+  .button[aria-pressed="true"] {
+    --button-bg: var(--color-action-soft);
+    --button-fg: var(--color-text-on-soft);
+    --button-border: var(--color-accent);
+  }
+
+  /* Small activity indicator; inherits the text colour. */
+  .spinner {
+    display: inline-block;
+    flex: none;
+    width: var(--space-5);
+    height: var(--space-5);
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: var(--radius-full);
+    animation: pc-spin 0.7s linear infinite;
+  }
+
+  .spinner--large {
+    width: var(--space-8);
+    height: var(--space-8);
+    border-width: 3px;
+  }
+}

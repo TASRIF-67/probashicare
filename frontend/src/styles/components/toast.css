@@ -1,0 +1,99 @@
+/*
+ * Toast — emitted by ToastProvider. Confirmations only; errors that have a
+ * cause on the page belong inline, next to it.
+ *   .toast-viewport > .toast + .toast--success | --error | --info
+ *   .toast__message  .toast__action (e.g. Undo)
+ * White, radius 18, a soft shadow, a small tone icon.
+ * On phones it sits above the bottom tab bar — and moves to the top of the
+ * screen while a modal or sheet is open, so it never covers the sheet's
+ * buttons (<Modal> sets data-modal-open on <html>).
+ */
+@layer components {
+  .toast-viewport {
+    position: fixed;
+    inset-inline: var(--space-4);
+    bottom: calc(var(--height-tabbar) + var(--space-3) + env(safe-area-inset-bottom, 0px));
+    z-index: var(--z-toast);
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+
+  @media (max-width: 599.98px) {
+    :root[data-modal-open] .toast-viewport {
+      top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+      bottom: auto;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .toast-viewport {
+      inset-inline: auto var(--space-6);
+      bottom: var(--space-6);
+      justify-items: end;
+    }
+  }
+
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: fit-content;
+    max-width: min(480px, 100%);
+    min-height: var(--target-min);
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+    box-shadow: var(--shadow-overlay);
+    pointer-events: auto;
+    animation: pc-rise-in var(--duration-base) var(--ease-standard);
+  }
+
+  .toast > svg {
+    flex: none;
+    color: var(--color-text-muted);
+  }
+
+  .toast--success > svg {
+    color: var(--color-success);
+  }
+
+  .toast--error > svg {
+    color: var(--color-urgent);
+  }
+
+  .toast--info > svg {
+    color: var(--color-info);
+  }
+
+  .toast__message {
+    padding-block: var(--space-2);
+    min-width: 0;
+  }
+
+  .toast__action {
+    flex: none;
+    min-height: var(--target-compact);
+    margin-inline: auto calc(var(--space-2) * -1);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+    color: var(--color-action);
+    font: inherit;
+    font-weight: var(--weight-bold);
+  }
+
+  @media (hover: hover) {
+    .toast__action:hover {
+      background: var(--color-action-soft);
+      color: var(--color-text-on-soft);
+    }
+  }
+}

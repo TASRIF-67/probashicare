@@ -1,6 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+
+/**
+ * Reads the design tokens the markers are drawn with, so the map follows the
+ * theme instead of carrying its own colours.
+ * @returns {{action: string, surface: string, attention: string, attentionSoft: string}} Resolved colours.
+ * @sideEffects Reads computed styles from the document root.
+ */
+function readMarkerColors() {
+  const styles = window.getComputedStyle(document.documentElement);
+  const read = (name) => styles.getPropertyValue(name).trim();
+
+  return {
+    action: read("--color-action"),
+    surface: read("--color-surface"),
+    attention: read("--color-attention"),
+    attentionSoft: read("--color-attention-soft"),
+  };
+}
 
 /**
  * Renders an interactive OpenStreetMap with selectable store markers.
@@ -17,6 +35,7 @@ export function NearbyStoreMap({
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const markerLayerRef = useRef(null);
+  const [tilesFailed, setTilesFailed] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -26,10 +45,22 @@ export function NearbyStoreMap({
     const map = L.map(containerRef.current, {
       zoomControl: true,
     }).setView([center.latitude, center.longitude], 14);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
-    }).addTo(map);
+    });
+    let loadedTiles = 0;
+    tiles.on("tileload", () => {
+      loadedTiles += 1;
+      setTilesFailed(false);
+    });
+    tiles.on("tileerror", () => {
+      // The markers still work without the background; say so once nothing has loaded.
+      if (loadedTiles === 0) {
+        setTilesFailed(true);
+      }
+    });
+    tiles.addTo(map);
     markerLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     const resizeFrameId = window.requestAnimationFrame(() => {
@@ -42,6 +73,7 @@ export function NearbyStoreMap({
       mapRef.current = null;
       markerLayerRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -49,6 +81,7 @@ export function NearbyStoreMap({
       return;
     }
 
+    const colors = readMarkerColors();
     mapRef.current.invalidateSize();
     markerLayerRef.current.clearLayers();
     const visibleCoordinates = [
@@ -56,10 +89,10 @@ export function NearbyStoreMap({
     ];
 
     L.circleMarker([center.latitude, center.longitude], {
-      radius: 7,
-      color: "#ffffff",
+      radius: 6,
+      color: colors.action,
       weight: 3,
-      fillColor: "#146b57",
+      fillColor: colors.surface,
       fillOpacity: 1,
     })
       .bindTooltip("Search centre")
@@ -68,10 +101,10 @@ export function NearbyStoreMap({
     for (const store of stores) {
       const isSelected = selectedStore?.externalId === store.externalId;
       const marker = L.circleMarker([store.latitude, store.longitude], {
-        radius: isSelected ? 9 : 7,
-        color: isSelected ? "#7a4a08" : "#ffffff",
+        radius: isSelected ? 10 : 7,
+        color: isSelected ? colors.attention : colors.surface,
         weight: 3,
-        fillColor: isSelected ? "#e6a23c" : "#247b68",
+        fillColor: isSelected ? colors.attentionSoft : colors.action,
         fillOpacity: 1,
       });
       marker.bindTooltip(store.name);
@@ -93,11 +126,18 @@ export function NearbyStoreMap({
   }, [center, onSelect, selectedStore, stores]);
 
   return (
-    <div
-      ref={containerRef}
-      className="grocery-store-map"
-      role="application"
-      aria-label="Nearby grocery store and pharmacy map"
-    />
+    <div className="store-map-frame">
+      <div
+        ref={containerRef}
+        className="store-map"
+        role="application"
+        aria-label="Map of nearby shops and pharmacies"
+      />
+      {tilesFailed && (
+        <p className="field__hint" role="status">
+          The map background did not load. The shops are still marked, and the list above works without it.
+        </p>
+      )}
+    </div>
   );
 }

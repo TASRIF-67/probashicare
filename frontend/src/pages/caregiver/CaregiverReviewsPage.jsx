@@ -1,199 +1,113 @@
-import { useEffect, useState } from "react";
-import { Card } from "../../components/Card.jsx";
-import { CaregiverHeader } from "../../components/caregiver/CaregiverHeader.jsx";
-import {
-  MessageIcon,
-  ShieldCheckIcon,
-  StarIcon,
-} from "../../components/Icons.jsx";
+import { useState } from "react";
+import { MessageIcon, StarIcon } from "../../components/Icons.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
-import { normalizeApiError } from "../../services/api.js";
+import { CareNote } from "../../components/ui/CareNote.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatCard } from "../../components/ui/StatCard.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
+import { VisitTime } from "../../components/ui/VisitTime.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
 import { caregiverFeedbackService } from "../../services/caregiverFeedbackService.js";
 
-const REVIEWS_PER_PAGE = 3;
-const STAR_VALUES = [1, 2, 3, 4, 5];
+const REVIEWS_PER_PAGE = 10;
 
 /**
- * Formats a stored review date for the caregiver.
- * @param {string|Date} value - Stored review creation date.
- * @returns {string} Localized medium date.
+ * Picks the soft label tint for a rating: 4 and 5 read as good, 3 as worth a
+ * look, 1 and 2 as a problem. The label always carries the number as text.
+ * @param {number} rating - Stars given, 1 to 5.
+ * @returns {"success"|"attention"|"urgent"} Tag tone.
  * @sideEffects None.
  */
-function formatDate(value) {
-  return new Date(value).toLocaleDateString(undefined, {
-    dateStyle: "medium",
-  });
+function ratingTone(rating) {
+  if (rating >= 4) {
+    return "success";
+  }
+
+  return rating === 3 ? "attention" : "urgent";
 }
 
 /**
- * Displays anonymous verified feedback received by an approved caregiver.
- * @returns {import("react").ReactElement} Paginated caregiver review workspace.
+ * Displays anonymous verified feedback received by an approved caregiver: the
+ * average and count as number cards, then each review as a panel. Reviews never name
+ * the family, the care recipient or the booking.
+ * @returns {import("react").ReactElement} Paginated caregiver reviews page.
  * @sideEffects Loads protected review data when the page or pagination changes.
  */
 export function CaregiverReviewsPage() {
   const [page, setPage] = useState(1);
-  const [state, setState] = useState({
-    loading: true,
-    reviews: [],
-    summary: {
-      averageRating: 0,
-      reviewCount: 0,
-    },
-    pagination: {
-      page: 1,
-      pages: 0,
-      total: 0,
-    },
-    error: "",
-  });
-
-  useEffect(() => {
-    let active = true;
-
-    /**
-     * Loads one page of privacy-safe caregiver feedback.
-     * @returns {Promise<void>}
-     * @sideEffects Calls the caregiver review API and updates page state.
-     */
-    async function loadReviews() {
-      setState((current) => {
-        return {
-          ...current,
-          loading: true,
-          error: "",
-        };
-      });
-
-      try {
-        const result = await caregiverFeedbackService.listMyCaregiverReviews({
-          page,
-          limit: REVIEWS_PER_PAGE,
-        });
-
-        if (active) {
-          setState({
-            loading: false,
-            reviews: result.reviews,
-            summary: result.summary,
-            pagination: result.pagination,
-            error: "",
-          });
-        }
-      } catch (requestError) {
-        if (active) {
-          setState((current) => {
-            return {
-              ...current,
-              loading: false,
-              error: normalizeApiError(requestError).message,
-            };
-          });
-        }
-      }
-    }
-
-    loadReviews();
-
-    return function stopReviewLoad() {
-      active = false;
-    };
-  }, [page]);
+  const reviews = useAsync(
+    () => caregiverFeedbackService.listMyCaregiverReviews({ page, limit: REVIEWS_PER_PAGE }),
+    [page],
+    { isEmpty: (result) => !result?.reviews?.length },
+  );
+  const summary = reviews.data?.summary;
+  const pagination = reviews.data?.pagination;
 
   return (
-    <main>
-      <CaregiverHeader />
-      <div className="caregiver-page caregiver-reviews-page">
-        <section className="caregiver-reviews-hero">
-          <div>
-            <span className="eyebrow">Verified family feedback</span>
-            <h1>Your care reviews</h1>
-            <p>
-              Learn from completed-care feedback while family and elderly
-              identities remain private.
-            </p>
-          </div>
-          <div className="caregiver-rating-summary">
-            <StarIcon />
-            <div>
-              <strong>
-                {state.summary.reviewCount
-                  ? state.summary.averageRating.toFixed(1)
-                  : "New"}
-              </strong>
-              <span>
-                {state.summary.reviewCount} verified review
-                {state.summary.reviewCount === 1 ? "" : "s"}
-              </span>
+    <>
+      <PageHeader
+        title="Reviews"
+        meta="What families said after a completed booking."
+      />
+      <LoadState
+        status={reviews.status}
+        error={reviews.error}
+        onRetry={reviews.reload}
+        errorTitle="Your reviews did not load"
+        loadingLabel="Loading reviews"
+        empty={{
+          title: "No reviews yet",
+          body: "When a booking is completed, the family can rate the care. Their review appears here without their name.",
+        }}
+      >
+        {() => (
+          <div className="review-page">
+            <div className="stats">
+              <StatCard
+                icon={StarIcon}
+                label="Average rating"
+                value={summary.averageRating.toFixed(1)}
+                note="out of 5"
+              />
+              <StatCard
+                icon={MessageIcon}
+                label="Reviews"
+                value={String(summary.reviewCount)}
+                note="from completed bookings"
+              />
             </div>
-          </div>
-        </section>
-
-        <div className="feedback-privacy-banner">
-          <ShieldCheckIcon />
-          <div>
-            <strong>Privacy protected</strong>
-            <span>
-              Reviews confirm completed care, but never expose the family,
-              care recipient, email, or booking identifier.
-            </span>
-          </div>
-        </div>
-
-        {state.loading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading feedback
-          </div>
-        )}
-        {state.error && <div className="alert alert--error">{state.error}</div>}
-
-        {!state.loading && !state.reviews.length && (
-          <Card className="empty-state caregiver-reviews-empty">
-            <MessageIcon />
-            <h2>No feedback yet</h2>
-            <p>
-              Anonymous verified feedback will appear after a family rates
-              completed care.
+            <p className="review-privacy">
+              Reviews are anonymous. You see the rating and the words, never which family or booking they came from.
             </p>
-          </Card>
+
+            <ul className="review-list" aria-label="Reviews">
+              {reviews.data.reviews.map((review) => (
+                <li className="panel review-item" key={review.id}>
+                  <p className="review-item__head">
+                    <StatusTag tone={ratingTone(review.rating)} label={`${review.rating} out of 5`} />
+                    <VisitTime value={review.createdAt} part="date" className="review-item__date" />
+                  </p>
+                  {review.feedback ? (
+                    <CareNote text={review.feedback} author={review.reviewerLabel} />
+                  ) : (
+                    <p className="review-item__empty">Rating only. The family did not write anything.</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            <Pagination
+              page={pagination.page}
+              pages={pagination.pages}
+              total={pagination.total}
+              label="reviews"
+              disabled={reviews.refreshing}
+              onPageChange={setPage}
+            />
+          </div>
         )}
-
-        <div className="caregiver-review-list">
-          {state.reviews.map((review) => (
-            <Card className="caregiver-review-card" key={review.id}>
-              <div className="caregiver-review-card__topline">
-                <div className="caregiver-review-stars" aria-label={review.rating + " of 5 stars"}>
-                  {STAR_VALUES.map((starValue) => (
-                    <StarIcon
-                      className={starValue <= review.rating ? "is-filled" : ""}
-                      key={starValue}
-                    />
-                  ))}
-                </div>
-                <time dateTime={review.createdAt}>
-                  {formatDate(review.createdAt)}
-                </time>
-              </div>
-              <blockquote>
-                {review.feedback || "The family submitted a rating without written feedback."}
-              </blockquote>
-              <span>
-                <ShieldCheckIcon size={14} />
-                {review.reviewerLabel}
-              </span>
-            </Card>
-          ))}
-        </div>
-
-        <Pagination
-          page={state.pagination.page}
-          pages={state.pagination.pages}
-          total={state.pagination.total}
-          label="reviews"
-          disabled={state.loading}
-          onPageChange={setPage}
-        />
-      </div>
-    </main>
+      </LoadState>
+    </>
   );
 }

@@ -1,122 +1,94 @@
-﻿import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Card } from "../Card.jsx";
-import { ClockIcon, MoneyIcon, ShieldCheckIcon } from "../Icons.jsx";
+﻿import { BadgeCheckIcon, ClockIcon, FileCheckIcon, MoneyIcon } from "../Icons.jsx";
+import { LoadState, SkeletonText } from "../ui/LoadState.jsx";
+import { Money } from "../ui/Money.jsx";
+import { StatCard } from "../ui/StatCard.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { formatCount, formatMoney, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
-import { normalizeApiError } from "../../services/api.js";
 
 /**
- * Formats a simulated business amount in Bangladeshi Taka.
- * @param {number} amount - Stored payment amount.
- * @returns {string} Readable BDT amount.
- * @sideEffects None.
- */
-function formatMoney(amount) {
-  return "BDT " + Number(amount || 0).toLocaleString();
-}
-
-/**
- * Adds subscription analytics to the existing Admin overview.
- * @returns {import("react").ReactElement} Revenue, access, plan, and transaction summaries.
+ * Subscription figures for the Payments page: number cards for the totals and
+ * one panel of revenue by plan. Every figure comes from the analytics endpoint.
+ * @param {{children?: import("react").ReactNode}} props - The payments table, shown between the cards and the plan panel.
+ * @returns {import("react").ReactElement} Payment totals, Premium access counts and plan revenue.
  * @sideEffects Loads the protected subscription analytics API.
  */
-export function AdminBusinessAnalytics() {
-  const [state, setState] = useState({
-    loading: true,
-    analytics: null,
-    error: "",
-  });
-
-  useEffect(() => {
-    let isActive = true;
-
-    /**
-     * Loads current simulated business metrics.
-     * @returns {Promise<void>}
-     * @sideEffects Calls the Admin analytics API and updates local state.
-     */
-    async function loadAnalytics() {
-      try {
-        const analytics = await adminService.getSubscriptionAnalytics();
-
-        if (isActive) {
-          setState({
-            loading: false,
-            analytics,
-            error: "",
-          });
-        }
-      } catch (error) {
-        if (isActive) {
-          setState({
-            loading: false,
-            analytics: null,
-            error: normalizeApiError(error).message,
-          });
-        }
-      }
-    }
-
-    loadAnalytics();
-
-    return () => {
-      isActive = false;
-    };
-  }, []);
-
-  if (state.loading) {
-    return <div className="page-loader-inline"><span className="spinner" /> Loading business analytics</div>;
-  }
-
-  if (state.error) {
-    return <div className="alert alert--error">{state.error}</div>;
-  }
-
-  const analytics = state.analytics;
+export function AdminBusinessAnalytics({ children }) {
+  const request = useAsync(() => adminService.getSubscriptionAnalytics(), [], { isEmpty: () => false });
 
   return (
-    <section className="admin-business-analytics" aria-label="Subscription business analytics">
-      <div className="overview-panel__header">
-        <div>
-          <h2>Subscription business</h2>
-          <p>All financial values below come from development simulations.</p>
-        </div>
-        <Link to="/admin/payments">View transactions</Link>
-      </div>
+    <>
+      <section className="admin-summary" aria-label="Payment summary">
+        <LoadState
+        status={request.status}
+        error={request.error}
+        onRetry={request.reload}
+        errorTitle="The payment summary did not load"
+        loadingLabel="Loading the payment summary"
+        skeleton={<SkeletonText lines={2} />}
+      >
+        {() => {
+          const analytics = request.data;
+          const totals = analytics.totals || {};
+          const failed = (totals.failed || 0) + (totals.cancelled || 0);
 
-      <div className="overview-metrics">
-        <Card className="overview-metric">
-          <span className="metric-card__icon"><MoneyIcon /></span>
-          <div><small>Simulated revenue</small><strong>{formatMoney(analytics.totals.completedRevenue)}</strong><span>{analytics.totals.completed} successful payments</span></div>
-        </Card>
-        <Card className="overview-metric">
-          <span className="metric-card__icon metric-card__icon--success"><ShieldCheckIcon /></span>
-          <div><small>Active Premium</small><strong>{analytics.activePremiumFamilies}</strong><span>{analytics.activeTrials} active trials</span></div>
-        </Card>
-        <Card className="overview-metric">
-          <span className="metric-card__icon metric-card__icon--pending"><ClockIcon /></span>
-          <div><small>Pending payments</small><strong>{analytics.totals.pending}</strong><span>{analytics.totals.failed} failed attempts</span></div>
-        </Card>
-      </div>
+          return (
+            <>
+              <div className="stats">
+                <StatCard
+                  icon={MoneyIcon}
+                  label="Paid in total"
+                  value={formatMoney(totals.completedRevenue || 0)}
+                  note={`From ${plural(totals.completed || 0, "paid payment")}`}
+                />
+                <StatCard
+                  icon={ClockIcon}
+                  label="Pending payments"
+                  value={formatCount(totals.pending || 0)}
+                  note={`${formatCount(failed)} failed or cancelled`}
+                />
+                <StatCard
+                  icon={BadgeCheckIcon}
+                  label="Families on Premium"
+                  value={formatCount(analytics.activePremiumFamilies || 0)}
+                  note="Paid plan still running"
+                />
+                <StatCard
+                  icon={FileCheckIcon}
+                  label="Families on a free trial"
+                  value={formatCount(analytics.activeTrials || 0)}
+                  note="Trial still running"
+                />
+              </div>
 
-      <div className="admin-business-grid">
-        <Card>
-          <h3>Plan performance</h3>
-          {!analytics.planDistribution.length && <p>No completed payments yet.</p>}
-          {analytics.planDistribution.map((plan) => (
-            <div className="admin-plan-row" key={plan._id}>
-              <span><strong>{plan.name}</strong><small>{plan.transactions} transactions</small></span>
-              <strong>{formatMoney(plan.revenue)}</strong>
-            </div>
-          ))}
-        </Card>
-        <Card>
-          <h3>Payment health</h3>
-          <div className="admin-plan-row"><span>All attempts</span><strong>{analytics.totals.all}</strong></div>
-          <div className="admin-plan-row"><span>Completed</span><strong>{analytics.totals.completed}</strong></div>
-          <div className="admin-plan-row"><span>Failed or cancelled</span><strong>{analytics.totals.failed + analytics.totals.cancelled}</strong></div>
-        </Card>
-      </div>
-    </section>
+            </>
+          );
+        }}
+        </LoadState>
+      </section>
+
+      {children}
+
+      {request.status === "ready" && (request.data.planDistribution || []).length > 0 && (
+        <section className="panel admin-plans" aria-labelledby="admin-plan-revenue-title">
+          <h2 className="block__title" id="admin-plan-revenue-title">
+            Revenue by plan
+          </h2>
+          <ul className="admin-rows">
+            {request.data.planDistribution.map((plan) => (
+              <li className="row" key={plan._id}>
+                <span className="row__main">
+                  <span className="row__title">{plan.name}</span>
+                  <span className="row__sub">{plural(plan.transactions, "paid payment")}</span>
+                </span>
+                <span className="row__meta">
+                  <Money amount={plan.revenue} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }

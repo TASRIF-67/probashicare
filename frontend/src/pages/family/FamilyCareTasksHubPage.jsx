@@ -1,32 +1,36 @@
-import { ProfileFeatureHub } from "../../components/elderly/ProfileFeatureHub.jsx";
-import { CareTasksIcon } from "../../components/Icons.jsx";
+import { Link, Navigate } from "react-router-dom";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { useRecipient } from "../../context/RecipientContext.jsx";
 
 /**
- * Builds the canonical care-task route for one elderly profile.
- * @param {string} profileId - ElderlyProfile identifier.
- * @returns {string} Profile-specific care-task route.
- * @sideEffects None.
- */
-function buildCareTaskDestination(profileId) {
-  return "/care-tasks/" + profileId;
-}
-
-/**
- * Presents care-visit planning as a separate Family workspace destination.
+ * `/care-tasks` has no content of its own: it opens the care tasks of the
+ * parent the shell is currently about. Old bookmarks and the navigation link
+ * keep working.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Care-task profile-selection hub.
- * @sideEffects The shared hub loads active elderly profiles.
+ * @returns {import("react").ReactElement} A redirect, or the state that explains why there is none yet.
+ * @sideEffects Replaces the current history entry once the parents are known.
  */
 export function FamilyCareTasksHubPage() {
+  const { current, status, reload } = useRecipient();
+
+  if (current) {
+    return <Navigate replace to={`/care-tasks/${current._id}`} />;
+  }
+
   return (
-    <ProfileFeatureHub
-      eyebrow="Care coordination"
-      title="Care visit tasks"
-      description="Choose a care recipient, prepare a concise visit checklist, and review caregiver task progress without mixing workflows into the health profile."
-      icon={CareTasksIcon}
-      actionLabel="Open task planner"
-      emptyDescription="Create an elderly profile before assigning visit instructions to an accepted caregiver."
-      buildDestination={buildCareTaskDestination}
-    />
+    <>
+      <PageHeader title="Care tasks" />
+      <LoadState
+        status={status === "error" ? "error" : status === "ready" ? "empty" : "loading"}
+        onRetry={reload}
+        loadingLabel="Loading care tasks"
+        empty={{
+          title: "Add a parent first",
+          body: "Care tasks belong to a parent: once one is added, their tasks for each visit are set here.",
+          action: <Link className="button button--primary" to="/elderly-profiles/new">Add a parent</Link>,
+        }}
+      />
+    </>
   );
 }

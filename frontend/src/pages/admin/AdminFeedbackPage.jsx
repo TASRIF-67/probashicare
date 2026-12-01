@@ -1,230 +1,208 @@
-import { useEffect, useState } from "react";
-import { Button } from "../../components/Button.jsx";
-import { Card } from "../../components/Card.jsx";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-  FlagIcon,
-  MessageIcon,
-  ShieldCheckIcon,
-  StarIcon,
-} from "../../components/Icons.jsx";
+  AdminCell,
+  AdminTableSkeleton,
+  AdminTimestamp,
+  AdminToolbar,
+} from "../../components/admin/AdminParts.jsx";
+import { Button } from "../../components/Button.jsx";
+import { StarIcon } from "../../components/Icons.jsx";
+import { Modal } from "../../components/Modal.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
+import { Textarea } from "../../components/Textarea.jsx";
+import { CareNote } from "../../components/ui/CareNote.jsx";
+import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { formatCount, getErrorMessage, humanize, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
-import { normalizeApiError } from "../../services/api.js";
 
-const RECORDS_PER_PAGE = 3;
-const STAR_VALUES = [1, 2, 3, 4, 5];
+const RECORDS_PER_PAGE = 20;
+const MIN_RESOLUTION_LENGTH = 10;
+
+const VIEWS = [
+  { id: "reviews", label: "Reviews" },
+  { id: "complaints", label: "Complaints" },
+];
 
 const REVIEW_STATUS_OPTIONS = [
-  {
-    value: "all",
-    label: "All reviews",
-  },
-  {
-    value: "published",
-    label: "Published",
-  },
-  {
-    value: "hidden",
-    label: "Hidden",
-  },
+  { value: "all", label: "All", summaryKey: "all" },
+  { value: "published", label: "Published", summaryKey: "published" },
+  { value: "hidden", label: "Hidden", summaryKey: "hidden" },
 ];
 
 const COMPLAINT_STATUS_OPTIONS = [
+  { value: "open", label: "Open", summaryKey: "open" },
+  { value: "under-review", label: "Under review", summaryKey: "underReview" },
+  { value: "resolved", label: "Resolved", summaryKey: "resolved" },
+  { value: "all", label: "All", summaryKey: "all" },
+];
+
+const COMPLAINT_STATUS_CHOICES = [
+  { value: "open", label: "Open" },
+  { value: "under-review", label: "Under review" },
+  { value: "resolved", label: "Resolved" },
+];
+
+// Starting points for the response. The text is shown to the family, so it stays editable.
+const RESPONSE_TEMPLATES = [
   {
-    value: "all",
-    label: "All complaints",
+    label: "Looking into it",
+    value: "Thank you for telling us. We are looking into this and will update you here.",
   },
   {
-    value: "open",
-    label: "Open",
+    label: "Spoke with the caregiver",
+    value: "We have spoken with the caregiver about this and reminded them of what is expected on every visit.",
   },
   {
-    value: "under-review",
-    label: "Under review",
-  },
-  {
-    value: "resolved",
-    label: "Resolved",
+    label: "Nothing further found",
+    value: "We reviewed the visit records and found nothing further to act on. Please tell us if it happens again.",
   },
 ];
 
 /**
- * Converts a stored hyphenated status into readable text.
- * @param {string} value - Stored status or category value.
- * @returns {string} Capitalized readable label.
+ * Shortens long free text for a table cell; the full text is in the sheet.
+ * @param {string} text - Stored text.
+ * @param {number} [limit=160] - Maximum characters shown.
+ * @returns {string} Text, cut at a word boundary with an ellipsis when long.
  * @sideEffects None.
  */
-function humanize(value) {
-  const text = String(value || "").replaceAll("-", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+function excerpt(text, limit = 160) {
+  const value = String(text || "").trim();
+
+  if (value.length <= limit) {
+    return value;
+  }
+
+  return value.slice(0, value.lastIndexOf(" ", limit) > 80 ? value.lastIndexOf(" ", limit) : limit).trimEnd() + "…";
 }
 
 /**
- * Formats a stored feedback date for administrator review.
- * @param {string|Date} value - Stored creation date.
- * @returns {string} Localized date and time.
- * @sideEffects None.
- */
-function formatDateTime(value) {
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-/**
- * Provides attributed caregiver rating moderation and complaint investigation.
- * @returns {import("react").ReactElement} Paginated administrator feedback workspace.
+ * Provides caregiver review moderation and private complaint handling.
+ * @returns {import("react").ReactElement} Tabbed, paginated administrator feedback workspace.
  * @sideEffects Loads feedback and may update review visibility or complaint status.
  */
 export function AdminFeedbackPage() {
   const { showToast } = useToast();
-  const [view, setView] = useState("reviews");
-  const [status, setStatus] = useState("all");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [responseDrafts, setResponseDrafts] = useState({});
   const [complaintStatuses, setComplaintStatuses] = useState({});
-  const [state, setState] = useState({
-    loading: true,
-    records: [],
-    summary: {},
-    pagination: {
-      page: 1,
-      pages: 0,
-      total: 0,
-    },
-    busyId: "",
-    error: "",
-  });
+  const [busyId, setBusyId] = useState("");
+  const [openComplaintId, setOpenComplaintId] = useState("");
+  const [sheetError, setSheetError] = useState("");
+
+  const view = searchParams.get("view") === "complaints" ? "complaints" : "reviews";
+  const statusOptions = view === "reviews" ? REVIEW_STATUS_OPTIONS : COMPLAINT_STATUS_OPTIONS;
+  const requestedStatus = searchParams.get("status");
+  // The complaints tab is a work queue, so it opens on what is still open.
+  const defaultStatus = view === "reviews" ? "all" : "open";
+  const status = statusOptions.some((option) => option.value === requestedStatus) ? requestedStatus : defaultStatus;
 
   /**
-   * Loads the active review or complaint page using current filters.
-   * @returns {Promise<void>}
-   * @sideEffects Calls an administrator API and replaces workspace state.
+   * Loads the active review or complaint page using current filters. A change of
+   * tab, filter or page drops the old records at once, so one kind of record is
+   * never drawn with the other's layout.
    */
-  async function loadFeedback() {
-    setState((current) => {
+  const feedback = useAsync(
+    async () => {
+      const filters = { status, page, limit: RECORDS_PER_PAGE };
+      const result =
+        view === "reviews"
+          ? await adminService.listCaregiverReviews(filters)
+          : await adminService.listCaregiverComplaints(filters);
+
       return {
-        ...current,
-        loading: true,
-        error: "",
-      };
-    });
-
-    try {
-      let result;
-
-      if (view === "reviews") {
-        result = await adminService.listCaregiverReviews({
-          status,
-          page,
-          limit: RECORDS_PER_PAGE,
-        });
-      } else {
-        result = await adminService.listCaregiverComplaints({
-          status,
-          page,
-          limit: RECORDS_PER_PAGE,
-        });
-      }
-
-      const records = view === "reviews"
-        ? result.reviews
-        : result.complaints;
-      setState({
-        loading: false,
-        records,
-        summary: result.summary,
+        view,
+        records: (view === "reviews" ? result.reviews : result.complaints) || [],
+        summary: result.summary || {},
         pagination: result.pagination,
-        busyId: "",
-        error: "",
-      });
+      };
+    },
+    [view, status, page],
+    { isEmpty: (data) => !data?.records?.length },
+  );
 
-      if (view === "complaints") {
-        const nextResponseDrafts = {};
-        const nextComplaintStatuses = {};
+  // The other tab's count, so both tabs can show how much is in them.
+  const otherTab = useAsync(
+    async () => {
+      const filters = { status: "all", page: 1, limit: 1 };
+      const result =
+        view === "reviews"
+          ? await adminService.listCaregiverComplaints(filters)
+          : await adminService.listCaregiverReviews(filters);
 
-        for (const complaint of result.complaints) {
-          nextResponseDrafts[complaint.id] = complaint.adminResponse || "";
-          nextComplaintStatuses[complaint.id] = complaint.status;
-        }
+      return result.summary || {};
+    },
+    [view],
+    { isEmpty: () => false },
+  );
 
-        setResponseDrafts(nextResponseDrafts);
-        setComplaintStatuses(nextComplaintStatuses);
-      }
-    } catch (requestError) {
-      setState((current) => {
-        return {
-          ...current,
-          loading: false,
-          busyId: "",
-          error: normalizeApiError(requestError).message,
-        };
-      });
-    }
-  }
+  function setParams(nextView, nextStatus) {
+    const next = new URLSearchParams();
 
-  useEffect(() => {
-    loadFeedback();
-  }, [view, status, page]);
+    if (nextView !== "reviews") next.set("view", nextView);
+    if (nextStatus && nextStatus !== (nextView === "reviews" ? "all" : "open")) next.set("status", nextStatus);
 
-  /**
-   * Switches between review moderation and private complaints.
-   * @param {"reviews"|"complaints"} nextView - Administrator workspace view.
-   * @returns {void}
-   * @sideEffects Resets filter and pagination state.
-   */
-  function changeView(nextView) {
-    setView(nextView);
-    setStatus("all");
+    setSearchParams(next, { replace: true });
     setPage(1);
   }
 
   /**
    * Applies one status filter and returns to the first result page.
-   * @param {import("react").ChangeEvent<HTMLSelectElement>} event - Status selection event.
+   * @param {string} nextStatus - Chosen status.
    * @returns {void}
-   * @sideEffects Updates status and pagination state.
+   * @sideEffects Updates the URL and pagination state.
    */
-  function changeStatus(event) {
-    setStatus(event.target.value);
-    setPage(1);
+  function changeStatus(nextStatus) {
+    if (!nextStatus) return;
+    setParams(view, nextStatus);
   }
 
   /**
-   * Shows or hides one caregiver review from non-admin views.
+   * Shows or hides one caregiver review from non-admin views. The change can be
+   * undone from the toast: the API reverses it.
    * @param {object} review - Review selected for moderation.
+   * @param {{isUndo?: boolean}} [options] - Set when this call reverses the previous one.
    * @returns {Promise<void>}
    * @sideEffects Calls the moderation API, displays a toast, and reloads records.
    */
-  async function moderateReview(review) {
-    const nextStatus = review.moderationStatus === "published"
-      ? "hidden"
-      : "published";
-    setState((current) => {
-      return {
-        ...current,
-        busyId: review.id,
-        error: "",
-      };
-    });
+  async function moderateReview(review, { isUndo = false } = {}) {
+    const nextStatus = review.moderationStatus === "published" ? "hidden" : "published";
+    setBusyId(review.id);
 
     try {
-      const result = await adminService.moderateCaregiverReview(
-        review.id,
-        nextStatus,
+      await adminService.moderateCaregiverReview(review.id, nextStatus);
+      const caregiverName = review.caregiver?.name || "the caregiver";
+      const message = isUndo
+        ? nextStatus === "published"
+          ? "Review published again."
+          : "Review hidden again."
+        : nextStatus === "hidden"
+          ? `Review of ${caregiverName} hidden from families and the caregiver.`
+          : `Review of ${caregiverName} published.`;
+
+      showToast(
+        message,
+        "success",
+        isUndo
+          ? undefined
+          : {
+              action: {
+                label: "Undo",
+                onClick: () => moderateReview({ ...review, moderationStatus: nextStatus }, { isUndo: true }),
+              },
+            },
       );
-      showToast(result.message, "success");
-      await loadFeedback();
+      feedback.reload({ silent: true });
     } catch (requestError) {
-      setState((current) => {
-        return {
-          ...current,
-          busyId: "",
-          error: normalizeApiError(requestError).message,
-        };
-      });
+      showToast(getErrorMessage(requestError), "error");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -236,12 +214,8 @@ export function AdminFeedbackPage() {
    * @sideEffects Updates local response draft state.
    */
   function changeResponse(complaintId, value) {
-    setResponseDrafts((current) => {
-      return {
-        ...current,
-        [complaintId]: value,
-      };
-    });
+    setSheetError("");
+    setResponseDrafts((current) => ({ ...current, [complaintId]: value }));
   }
 
   /**
@@ -252,12 +226,9 @@ export function AdminFeedbackPage() {
    * @sideEffects Updates local complaint status state.
    */
   function changeComplaintStatus(complaintId, value) {
-    setComplaintStatuses((current) => {
-      return {
-        ...current,
-        [complaintId]: value,
-      };
-    });
+    if (!value) return;
+    setSheetError("");
+    setComplaintStatuses((current) => ({ ...current, [complaintId]: value }));
   }
 
   /**
@@ -268,250 +239,372 @@ export function AdminFeedbackPage() {
    */
   async function updateComplaint(complaint) {
     const nextStatus = complaintStatuses[complaint.id] || complaint.status;
-    const adminResponse = responseDrafts[complaint.id] || "";
-    setState((current) => {
-      return {
-        ...current,
-        busyId: complaint.id,
-        error: "",
-      };
-    });
+    const adminResponse = responseDrafts[complaint.id] ?? complaint.adminResponse ?? "";
+    setBusyId(complaint.id);
+    setSheetError("");
 
     try {
-      const result = await adminService.updateCaregiverComplaint(
-        complaint.id,
-        {
-          status: nextStatus,
-          adminResponse,
-        },
-      );
-      showToast(result.message, "success");
-      await loadFeedback();
-    } catch (requestError) {
-      setState((current) => {
-        return {
-          ...current,
-          busyId: "",
-          error: normalizeApiError(requestError).message,
-        };
+      await adminService.updateCaregiverComplaint(complaint.id, {
+        status: nextStatus,
+        adminResponse,
       });
+      // Only this complaint's draft is cleared; nothing typed elsewhere is touched.
+      setResponseDrafts(({ [complaint.id]: _saved, ...rest }) => rest);
+      setComplaintStatuses(({ [complaint.id]: _saved, ...rest }) => rest);
+      setOpenComplaintId("");
+      showToast(
+        nextStatus === complaint.status
+          ? "Response saved."
+          : `Complaint marked ${humanize(nextStatus).toLowerCase()}. The family has been told.`,
+        "success",
+      );
+      feedback.reload({ silent: true });
+    } catch (requestError) {
+      setSheetError(getErrorMessage(requestError));
+    } finally {
+      setBusyId("");
     }
   }
 
-  const statusOptions = view === "reviews"
-    ? REVIEW_STATUS_OPTIONS
-    : COMPLAINT_STATUS_OPTIONS;
+  const summary = feedback.data?.summary;
+  const pagination = feedback.data?.pagination;
+  const records = feedback.data?.view === view ? feedback.data.records : [];
+  const tabCounts = {
+    [view]: summary?.all,
+    [view === "reviews" ? "complaints" : "reviews"]: otherTab.status === "ready" ? otherTab.data.all : undefined,
+  };
+
+  const openComplaint = view === "complaints" ? records.find((complaint) => complaint.id === openComplaintId) : null;
+  const draftStatus = openComplaint ? complaintStatuses[openComplaint.id] || openComplaint.status : "";
+  const draftResponse = openComplaint ? responseDrafts[openComplaint.id] ?? openComplaint.adminResponse ?? "" : "";
+  const isSheetDirty = Boolean(
+    openComplaint
+      && (draftStatus !== openComplaint.status || draftResponse.trim() !== (openComplaint.adminResponse || "").trim()),
+  );
+  const missing =
+    draftStatus === "resolved" && draftResponse.trim().length < MIN_RESOLUTION_LENGTH
+      ? `Write a response of at least ${MIN_RESOLUTION_LENGTH} characters before resolving.`
+      : !isSheetDirty
+        ? "Change the status or the response to save."
+        : "";
+
+  function closeSheet() {
+    if (busyId) return;
+    if (openComplaint) {
+      // A closed sheet discards its unsaved edits (the dirty guard has already asked).
+      setResponseDrafts(({ [openComplaint.id]: _discarded, ...rest }) => rest);
+      setComplaintStatuses(({ [openComplaint.id]: _discarded, ...rest }) => rest);
+    }
+    setOpenComplaintId("");
+    setSheetError("");
+  }
+
+  const emptyCopy =
+    view === "reviews"
+      ? status === "all"
+        ? { title: "No reviews yet", body: "A review appears here when a family rates a completed booking." }
+        : {
+            title: status === "hidden" ? "No hidden reviews" : "No published reviews",
+            body: "Choose another filter to see the rest.",
+          }
+      : status === "open"
+        ? { title: "No open complaints", body: "A private complaint from a family appears here until someone answers it." }
+        : status === "all"
+          ? { title: "No complaints yet", body: "Private complaints from families appear here." }
+          : { title: `No complaints are ${humanize(status).toLowerCase()}`, body: "Choose another filter to see the rest." };
 
   return (
-    <div className="admin-feedback-page">
-      <div className="admin-page-heading">
-        <div>
-          <span className="eyebrow">Care quality</span>
-          <h1>Ratings and complaints</h1>
-          <p>
-            Moderate attributed feedback and investigate private family concerns
-            without exposing identities to caregivers.
-          </p>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Ratings & complaints"
+        meta="Reviews are anonymous to caregivers. Complaints are private between the family and administrators."
+      >
+        <nav className="tabs" aria-label="Reviews and complaints">
+          {VIEWS.map((tab) => (
+            <Link
+              key={tab.id}
+              className="tabs__tab"
+              to={tab.id === "reviews" ? "?" : "?view=complaints"}
+              replace
+              aria-current={view === tab.id ? "page" : undefined}
+              onClick={() => setPage(1)}
+            >
+              {tab.label}
+              {tabCounts[tab.id] !== undefined && (
+                <span className="tabular">{formatCount(tabCounts[tab.id])}</span>
+              )}
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
 
-      <nav className="admin-feedback-tabs" aria-label="Feedback workspace">
-        <button
-          type="button"
-          className={view === "reviews" ? "is-active" : ""}
-          aria-pressed={view === "reviews"}
-          onClick={() => {
-            changeView("reviews");
-          }}
-        >
-          <StarIcon />
-          Verified reviews
-        </button>
-        <button
-          type="button"
-          className={view === "complaints" ? "is-active" : ""}
-          aria-pressed={view === "complaints"}
-          onClick={() => {
-            changeView("complaints");
-          }}
-        >
-          <FlagIcon />
-          Private complaints
-        </button>
-      </nav>
+      <AdminToolbar
+        label={view === "reviews" ? "Filter reviews" : "Filter complaints"}
+        count={pagination ? plural(pagination.total, view === "reviews" ? "review" : "complaint") : null}
+      >
+        <ChoiceChips
+          className="admin-toolbar__chips"
+          legend={view === "reviews" ? "Show reviews" : "Show complaints"}
+          hideLegend
+          name="feedback-status"
+          value={status}
+          onChange={changeStatus}
+          options={statusOptions.map((option) => ({
+            value: option.value,
+            label:
+              summary && summary[option.summaryKey] !== undefined
+                ? `${option.label} ${formatCount(summary[option.summaryKey])}`
+                : option.label,
+          }))}
+        />
+      </AdminToolbar>
 
-      <section className="admin-feedback-summary" aria-label="Feedback summary">
-        {Object.keys(state.summary).map((summaryKey) => (
-          <div key={summaryKey}>
-            <span>{humanize(summaryKey)}</span>
-            <strong>{state.summary[summaryKey]}</strong>
+      <LoadState
+        status={feedback.status}
+        error={feedback.error}
+        onRetry={feedback.reload}
+        errorTitle={view === "reviews" ? "The reviews did not load" : "The complaints did not load"}
+        loadingLabel={view === "reviews" ? "Loading reviews" : "Loading complaints"}
+        skeleton={<AdminTableSkeleton />}
+        empty={emptyCopy}
+      >
+        {() => (
+          <div className="admin-list">
+            <div className="table-wrap">
+              {view === "reviews" ? (
+                <table className="table table--compact table--stack">
+                  <thead>
+                    <tr>
+                      <th scope="col">Caregiver</th>
+                      <th scope="col">Rating</th>
+                      <th scope="col">Review</th>
+                      <th scope="col">From</th>
+                      <th scope="col">Posted</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="admin-th-action">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((review) => (
+                      <tr key={review.id}>
+                        <th scope="row" className="admin-td-nowrap">
+                          <AdminCell
+                            title={review.caregiver?.name || "Caregiver"}
+                            sub={review.bookingService ? humanize(review.bookingService) : undefined}
+                          />
+                        </th>
+                        <td data-label="Rating">
+                          <span className="admin-rating">
+                            <StarIcon className="admin-rating__star" size={16} aria-hidden="true" />
+                            {review.rating} of 5
+                          </span>
+                        </td>
+                        <td data-label="Review" className="admin-td-text">
+                          {review.feedback || <span className="admin-muted">Rating only, no written review</span>}
+                        </td>
+                        <td data-label="From">
+                          <span className="admin-cell">
+                            <span>{review.family?.name || "Family account"}</span>
+                            {review.family?.email && <span className="admin-cell__sub">{review.family.email}</span>}
+                            {review.elderlyProfile?.name && (
+                              <span className="admin-cell__sub">Parent: {review.elderlyProfile.name}</span>
+                            )}
+                          </span>
+                        </td>
+                        <td data-label="Posted">
+                          <AdminTimestamp value={review.createdAt} />
+                        </td>
+                        <td data-label="Status">
+                          <StatusTag status={review.moderationStatus} domain="review" />
+                        </td>
+                        <td className="admin-td-action">
+                          <Button
+                            variant="ghost"
+                            isLoading={busyId === review.id}
+                            disabled={Boolean(busyId)}
+                            aria-label={
+                              (review.moderationStatus === "published" ? "Hide" : "Publish")
+                              + ` the review of ${review.caregiver?.name || "this caregiver"}`
+                            }
+                            onClick={() => moderateReview(review)}
+                          >
+                            {review.moderationStatus === "published" ? "Hide" : "Publish"}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="table table--compact table--stack">
+                  <thead>
+                    <tr>
+                      <th scope="col">Caregiver</th>
+                      <th scope="col">Complaint</th>
+                      <th scope="col">From</th>
+                      <th scope="col">Received</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="admin-th-action">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((complaint) => (
+                      <tr key={complaint.id}>
+                        <th scope="row" className="admin-td-nowrap">
+                          <AdminCell
+                            title={complaint.caregiver?.name || "Caregiver"}
+                            sub={`About ${humanize(complaint.category).toLowerCase()}`}
+                          />
+                        </th>
+                        <td data-label="Complaint" className="admin-td-text">
+                          {excerpt(complaint.description)}
+                        </td>
+                        <td data-label="From">
+                          <span className="admin-cell">
+                            <span>{complaint.family?.name || "Family account"}</span>
+                            {complaint.family?.email && <span className="admin-cell__sub">{complaint.family.email}</span>}
+                            {complaint.elderlyProfile?.name && (
+                              <span className="admin-cell__sub">Parent: {complaint.elderlyProfile.name}</span>
+                            )}
+                          </span>
+                        </td>
+                        <td data-label="Received">
+                          <AdminTimestamp value={complaint.createdAt} />
+                        </td>
+                        <td data-label="Status">
+                          <StatusTag status={complaint.status} domain="complaint" />
+                        </td>
+                        <td className="admin-td-action">
+                          <Button
+                            variant="secondary"
+                            aria-label={`${complaint.status === "resolved" ? "View" : "Respond to"} the complaint about ${complaint.caregiver?.name || "this caregiver"}`}
+                            onClick={() => {
+                              setSheetError("");
+                              setOpenComplaintId(complaint.id);
+                            }}
+                          >
+                            {complaint.status === "resolved" ? "View" : "Respond"}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <Pagination
+              page={pagination.page}
+              pages={pagination.pages}
+              total={pagination.total}
+              label={view}
+              disabled={Boolean(busyId)}
+              onPageChange={setPage}
+            />
           </div>
-        ))}
-      </section>
+        )}
+      </LoadState>
 
-      <div className="admin-feedback-toolbar">
-        <label className="field">
-          <span>Status</span>
-          <select
-            className="input"
-            value={status}
-            disabled={state.loading}
-            onChange={changeStatus}
-          >
-            {statusOptions.map((option) => (
-              <option value={option.value} key={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      {state.loading && (
-        <div className="page-loader-inline">
-          <span className="spinner" />
-          Loading feedback records
-        </div>
-      )}
-      {state.error && <div className="alert alert--error">{state.error}</div>}
-
-      {!state.loading && !state.records.length && (
-        <Card className="empty-state admin-feedback-empty">
-          <MessageIcon />
-          <h2>No feedback matches this view</h2>
-          <p>New completed-care feedback will appear here.</p>
-        </Card>
-      )}
-
-      <div className="admin-feedback-list">
-        {view === "reviews" && state.records.map((review) => (
-          <Card className="admin-feedback-card" key={review.id}>
-            <div className="admin-feedback-card__heading">
-              <div>
-                <div className="caregiver-review-stars" aria-label={review.rating + " of 5 stars"}>
-                  {STAR_VALUES.map((starValue) => (
-                    <StarIcon
-                      className={starValue <= review.rating ? "is-filled" : ""}
-                      key={starValue}
-                    />
-                  ))}
-                </div>
-                <h2>{review.caregiver?.name || "Caregiver"}</h2>
-                <span>
-                  Reviewed by {review.family?.name || "Family account"}
-                  {" · "}
-                  {review.elderlyProfile?.name || "Care recipient"}
-                </span>
-              </div>
-              <span className={"status-badge status-badge--" + review.moderationStatus}>
-                {humanize(review.moderationStatus)}
-              </span>
-            </div>
-            <blockquote>
-              {review.feedback || "Rating submitted without written feedback."}
-            </blockquote>
-            <div className="admin-feedback-card__meta">
-              <span>{review.family?.email}</span>
-              <time dateTime={review.createdAt}>
-                {formatDateTime(review.createdAt)}
-              </time>
-            </div>
-            <div className="admin-feedback-card__actions">
-              <span>
-                <ShieldCheckIcon size={15} />
-                Family attribution is visible only to administrators.
-              </span>
-              <Button
-                variant="secondary"
-                isLoading={state.busyId === review.id}
-                disabled={Boolean(state.busyId)}
-                onClick={() => {
-                  moderateReview(review);
-                }}
-              >
-                {review.moderationStatus === "published"
-                  ? "Hide review"
-                  : "Publish review"}
+      <Modal
+        isOpen={Boolean(openComplaint)}
+        variant="sheet"
+        className="admin-complaint__sheet"
+        title={openComplaint ? `Complaint about ${openComplaint.caregiver?.name || "a caregiver"}` : "Complaint"}
+        dirty={isSheetDirty}
+        onClose={closeSheet}
+        footer={
+          openComplaint && (
+            <>
+              {missing && <span className="field__hint admin-complaint__missing">{missing}</span>}
+              <Button variant="secondary" disabled={Boolean(busyId)} onClick={closeSheet}>
+                {isSheetDirty ? "Discard changes" : "Close"}
               </Button>
-            </div>
-          </Card>
-        ))}
-
-        {view === "complaints" && state.records.map((complaint) => (
-          <Card className="admin-feedback-card admin-complaint-card" key={complaint.id}>
-            <div className="admin-feedback-card__heading">
-              <div>
-                <span className="eyebrow">{humanize(complaint.category)}</span>
-                <h2>{complaint.caregiver?.name || "Caregiver"}</h2>
-                <span>
-                  Reported by {complaint.family?.name || "Family account"}
-                  {" · "}
-                  {complaint.elderlyProfile?.name || "Care recipient"}
-                </span>
-              </div>
-              <span className={"status-badge status-badge--" + complaint.status}>
-                {humanize(complaint.status)}
-              </span>
-            </div>
-            <p className="admin-complaint-description">{complaint.description}</p>
-            <div className="admin-feedback-card__meta">
-              <span>{complaint.family?.email}</span>
-              <time dateTime={complaint.createdAt}>
-                {formatDateTime(complaint.createdAt)}
-              </time>
-            </div>
-            <div className="admin-complaint-resolution">
-              <label className="field">
-                <span>Investigation status</span>
-                <select
-                  className="input"
-                  value={complaintStatuses[complaint.id] || complaint.status}
-                  disabled={Boolean(state.busyId)}
-                  onChange={(event) => {
-                    changeComplaintStatus(complaint.id, event.target.value);
-                  }}
-                >
-                  <option value="open">Open</option>
-                  <option value="under-review">Under review</option>
-                  <option value="resolved">Resolved</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Administrator response</span>
-                <textarea
-                  className="input textarea"
-                  rows={4}
-                  maxLength={2000}
-                  value={responseDrafts[complaint.id] || ""}
-                  disabled={Boolean(state.busyId)}
-                  placeholder="Record findings and explain the resolution to the family."
-                  onChange={(event) => {
-                    changeResponse(complaint.id, event.target.value);
-                  }}
-                />
-              </label>
               <Button
-                isLoading={state.busyId === complaint.id}
-                disabled={Boolean(state.busyId)}
-                onClick={() => {
-                  updateComplaint(complaint);
-                }}
+                isLoading={busyId === openComplaint.id}
+                disabled={Boolean(missing)}
+                onClick={() => updateComplaint(openComplaint)}
               >
-                Save investigation
+                {draftStatus !== openComplaint.status ? "Save and tell the family" : "Save response"}
               </Button>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </>
+          )
+        }
+      >
+        {openComplaint && (
+          <div className="admin-complaint">
+            <dl className="admin-dl">
+              <dt>From</dt>
+              <dd>
+                {openComplaint.family?.name || "Family account"}
+                {openComplaint.family?.email && <span className="admin-muted"> · {openComplaint.family.email}</span>}
+              </dd>
+              <dt>Parent</dt>
+              <dd>{openComplaint.elderlyProfile?.name || <span className="admin-muted">Not recorded</span>}</dd>
+              <dt>About</dt>
+              <dd>
+                {humanize(openComplaint.category)}
+                {openComplaint.bookingService && (
+                  <span className="admin-muted"> · {humanize(openComplaint.bookingService)} booking</span>
+                )}
+              </dd>
+              <dt>Received</dt>
+              <dd>
+                <AdminTimestamp value={openComplaint.createdAt} />
+              </dd>
+              {openComplaint.resolvedAt && (
+                <>
+                  <dt>Resolved</dt>
+                  <dd>
+                    <AdminTimestamp value={openComplaint.resolvedAt} />
+                  </dd>
+                </>
+              )}
+            </dl>
 
-      <Pagination
-        page={state.pagination.page}
-        pages={state.pagination.pages}
-        total={state.pagination.total}
-        label={view}
-        disabled={state.loading}
-        onPageChange={setPage}
-      />
-    </div>
+            <CareNote text={openComplaint.description} author={openComplaint.family?.name || "Family account"} />
+
+            <ChoiceChips
+              legend="Status"
+              name="complaint-status"
+              variant="segmented"
+              value={draftStatus}
+              disabled={Boolean(busyId)}
+              hint="The family is notified when the status changes."
+              onChange={(value) => changeComplaintStatus(openComplaint.id, value)}
+              options={COMPLAINT_STATUS_CHOICES}
+            />
+
+            <div className="stack">
+              <ChoiceChips
+                legend="Start the response from"
+                name="complaint-template"
+                value={draftResponse}
+                disabled={Boolean(busyId)}
+                onChange={(value) => changeResponse(openComplaint.id, value)}
+                options={RESPONSE_TEMPLATES}
+              />
+              <Textarea
+                label="Response to the family"
+                hint="The family reads this exactly as written. Do not put internal notes here."
+                rows={4}
+                maxLength={2000}
+                value={draftResponse}
+                disabled={Boolean(busyId)}
+                onChange={(event) => changeResponse(openComplaint.id, event.target.value)}
+              />
+            </div>
+
+            {sheetError && (
+              <div className="alert alert--error" role="alert">
+                {sheetError}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }

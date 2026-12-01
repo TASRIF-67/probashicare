@@ -1,129 +1,108 @@
 import { useEffect, useState } from "react";
 import { Button } from "../Button.jsx";
 import { Modal } from "../Modal.jsx";
+import { ChoiceChips } from "../ui/ChoiceChips.jsx";
+import { VisitTime } from "../ui/VisitTime.jsx";
+import { plural } from "../../lib/format.js";
+import { EssentialsItems } from "./GroceryRequestCard.jsx";
+import { NOTE_MAX_LENGTH, getCaregiverFirstName, getParentName } from "./essentialsModel.js";
+
+const DECLINE_REASONS = [
+  "Not needed right now",
+  "Too much to spend this month",
+  "Already bought elsewhere",
+  "I will arrange these myself",
+];
 
 /**
- * Collects a family approval method and BDT budget or a rejection reason.
+ * The family declines a submitted request and says why. Approval happens on the
+ * request card itself; this sheet is the other half of the review.
+ *
+ * The API requires a reason of at least 5 characters (reviewGroceryRequest);
+ * each chip satisfies that, and "Other…" takes the family's own words. The
+ * requested items stay in view so the decision is made with the facts.
+ *
  * @param {{request: object|null, isSubmitting: boolean, error: string, onClose: () => void, onSubmit: (payload: object) => Promise<void>}} props - Request and review handlers.
- * @returns {import("react").ReactElement|null} Family review dialog.
- * @sideEffects Resets review fields when the selected request changes.
+ * @returns {import("react").ReactElement|null} Decline sheet.
+ * @sideEffects Resets the reason when a different request is opened; calls `onSubmit`.
  */
-export function GroceryReviewModal({
-  request,
-  isSubmitting,
-  error,
-  onClose,
-  onSubmit,
-}) {
-  const [decision, setDecision] = useState("approve");
-  const [fulfillmentMethod, setFulfillmentMethod] = useState("caregiver-purchase");
-  const [approvedBudget, setApprovedBudget] = useState("");
+export function GroceryReviewModal({ request, isSubmitting, error, onClose, onSubmit }) {
   const [note, setNote] = useState("");
+  const requestId = request?._id;
 
   useEffect(() => {
-    if (!request) {
-      return;
-    }
-
-    setDecision("approve");
-    setFulfillmentMethod("caregiver-purchase");
-    setApprovedBudget(request.estimatedBudget || "");
     setNote("");
-  }, [request]);
+  }, [requestId]);
+
+  const reason = note.trim();
+  let missing = "";
+
+  if (reason.length < 5) {
+    missing = reason ? "Write at least 5 characters." : "Choose a reason to decline.";
+  } else if (reason.length > NOTE_MAX_LENGTH) {
+    missing = `Keep the reason under ${NOTE_MAX_LENGTH} characters.`;
+  }
 
   /**
-   * Sends one explicit family decision using the shared request contract.
-   * @param {import("react").FormEvent<HTMLFormElement>} event - Form submission event.
+   * Sends the existing review contract with a reject decision.
    * @returns {Promise<void>}
    * @sideEffects Calls the supplied asynchronous submit handler.
    */
-  async function handleSubmit(event) {
-    event.preventDefault();
-    const payload = {
-      decision,
-      note,
-    };
-
-    if (decision === "approve") {
-      payload.fulfillmentMethod = fulfillmentMethod;
-      payload.approvedBudget = Number(approvedBudget);
+  async function handleDecline() {
+    if (missing) {
+      return;
     }
 
-    await onSubmit(payload);
+    await onSubmit({ decision: "reject", note: reason });
   }
+
+  const caregiver = request ? getCaregiverFirstName(request) : "";
 
   return (
     <Modal
       isOpen={Boolean(request)}
-      title="Review essentials request"
-      className="grocery-modal grocery-modal--compact"
+      title="Decline this request?"
+      variant="sheet"
+      dirty={Boolean(reason) && !isSubmitting}
       onClose={onClose}
+      footer={
+        request && (
+          <>
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
+              Keep request
+            </Button>
+            <Button type="button" isLoading={isSubmitting} disabled={Boolean(missing)} onClick={handleDecline}>
+              Decline and tell {caregiver}
+            </Button>
+          </>
+        )
+      }
     >
       {request && (
-        <form className="grocery-form" onSubmit={handleSubmit}>
-          <div className="grocery-review-summary">
-            <strong>{request.elderly?.name}</strong>
-            <span>{request.items.length} requested item(s)</span>
-          </div>
-          <label className="field">
-            <span>Decision</span>
-            <select
-              className="input"
-              value={decision}
-              onChange={(event) => setDecision(event.target.value)}
-            >
-              <option value="approve">Approve request</option>
-              <option value="reject">Reject request</option>
-            </select>
-          </label>
-          {decision === "approve" && (
-            <>
-              <label className="field">
-                <span>Who will arrange the items?</span>
-                <select
-                  className="input"
-                  value={fulfillmentMethod}
-                  onChange={(event) => setFulfillmentMethod(event.target.value)}
-                >
-                  <option value="caregiver-purchase">Caregiver purchases locally</option>
-                  <option value="family-remote-order">Family arranges a remote order</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Approved maximum budget in BDT</span>
-                <input
-                  className="input"
-                  type="number"
-                  min="1"
-                  step="1"
-                  required
-                  value={approvedBudget}
-                  onChange={(event) => setApprovedBudget(event.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <label className="field">
-            <span>{decision === "reject" ? "Rejection reason" : "Decision note (optional)"}</span>
-            <textarea
-              className="input"
-              required={decision === "reject"}
-              minLength={decision === "reject" ? 5 : undefined}
-              maxLength={1000}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
-          </label>
-          {error && <div className="alert alert--error">{error}</div>}
-          <div className="modal__actions">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" isLoading={isSubmitting}>
-              Save decision
-            </Button>
-          </div>
-        </form>
+        <div className="essentials-sheet">
+          <p className="essentials-sheet__context">
+            {getParentName(request)} · {plural(request.items.length, "item")}
+            {request.neededBy && (
+              <>
+                {" · needed by "}
+                <VisitTime kind="date" value={request.neededBy} />
+              </>
+            )}
+          </p>
+          <EssentialsItems items={request.items} />
+          <ChoiceChips
+            legend="Why?"
+            name="essentials-decline-reason"
+            allowOther
+            otherInputLabel="Your reason"
+            value={note}
+            onChange={setNote}
+            options={DECLINE_REASONS}
+            hint={`${caregiver} sees this reason. A declined request is closed; ${caregiver} can send a new one.`}
+          />
+          {error && <div className="alert alert--error" role="alert">{error}</div>}
+          {missing && <p className="field__hint">{missing}</p>}
+        </div>
       )}
     </Modal>
   );

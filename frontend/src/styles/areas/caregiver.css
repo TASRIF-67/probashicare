@@ -1,0 +1,959 @@
+/*
+ * Area stylesheet: caregiver
+ * Owned by the caregiver area engineer. Every class defined here starts with this
+ * area's block prefix and sits inside the layer below. Use tokens only
+ * (no colour, font-size, shadow or z-index literals) and never write a selector
+ * whose subject is a primitive class — use the primitive's custom-property hook
+ * or put your own class on the element.
+ *
+ * Blocks
+ *   cg-      Today, profile and shared caregiver pieces
+ *   apply-   the application form and its status page
+ *   review-  the reviews page
+ */
+@layer areas {
+  /* ── Shared ────────────────────────────────────────────────────────────── */
+
+  /* A panel reached from a number card clears the sticky top bar. */
+  .cg-panel {
+    scroll-margin-top: var(--space-16);
+  }
+
+  .cg-plain-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* An empty list is one quiet line, never a block. */
+  .cg-quiet {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  /* ── Today ─────────────────────────────────────────────────────────────── */
+
+  .cg-stats {
+    margin-bottom: var(--gap-panel);
+  }
+
+  .cg-stat__skeleton {
+    display: block;
+    width: var(--space-10);
+  }
+
+  /* Phones: tighter number cards, so the first request or visit is close
+     under them. */
+  @media (max-width: 899.98px) {
+    .cg-stats {
+      gap: var(--space-3);
+    }
+
+    .cg-stat {
+      gap: var(--space-1);
+      padding: var(--space-3) var(--space-4);
+    }
+  }
+
+  .cg-panel:focus,
+  .cg-today__side:focus {
+    outline: none;
+  }
+
+  /* Phone order is the DOM order: requests, visits, waiting on you, week,
+     links. From 1200 px the waiting panels sit beside requests and visits. */
+  .cg-today {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel, var(--space-4));
+    align-items: start;
+  }
+
+  .cg-today__main,
+  .cg-today__side {
+    display: grid;
+    gap: var(--gap-panel, var(--space-4));
+    min-width: 0;
+    scroll-margin-top: var(--space-16);
+  }
+
+  .cg-today__week,
+  .cg-today__links {
+    min-width: 0;
+  }
+
+  @media (min-width: 1200px) {
+    .cg-today {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+
+    .cg-today__week,
+    .cg-today__links {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* A request waiting for an answer. */
+  .cg-request {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .cg-request:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .cg-request:last-child {
+    padding-bottom: 0;
+  }
+
+  .cg-request__main {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    justify-items: start;
+  }
+
+  .cg-request__title {
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-request__when {
+    margin: 0;
+    line-height: var(--leading-body);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cg-request__sub {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-request__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .cg-request__panel {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  @media (min-width: 600px) {
+    .cg-request {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-5);
+    }
+
+    .cg-request__panel,
+    .cg-request > .alert {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* A visit: the slot as a bold figure, who and what under it, then actions. */
+  .cg-visit {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .cg-visit:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .cg-visit:last-child {
+    padding-bottom: 0;
+  }
+
+  .cg-visit--later {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-3);
+    padding-block: var(--space-3);
+  }
+
+  .cg-visit__main {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .cg-visit__when {
+    margin: 0;
+    font-size: var(--text-24);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cg-visit--later .cg-visit__when {
+    font-size: var(--text-16);
+  }
+
+  .cg-visit__tag {
+    margin-inline-start: var(--space-2);
+    vertical-align: middle;
+  }
+
+  .cg-visit__who {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-visit__name {
+    color: var(--color-text);
+    font-weight: var(--weight-strong);
+  }
+
+  .cg-visit__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  @media (min-width: 600px) {
+    .cg-visit {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-5);
+    }
+  }
+
+  /* A text-weight button: "Show all 12 dates", "Edit", "Change phone". */
+  .cg-text-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-2) * -1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-action);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    .cg-text-button:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  .cg-dates {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-top: var(--space-2);
+  }
+
+  .cg-dates__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cg-dates__note {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  /* A quiet destructive button: white with red text and a red outline. */
+  .cg-quiet-danger {
+    --button-fg: var(--color-urgent);
+    --button-border: var(--color-urgent);
+  }
+
+  /* Rows that open the page where the step is carried out. */
+  .cg-links-list {
+    display: grid;
+    min-width: 0;
+  }
+
+  .cg-links-list__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: var(--target-min);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .cg-links-list__row:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .cg-links-list__row:last-child {
+    padding-bottom: 0;
+  }
+
+  .cg-links-list__icon {
+    align-self: start;
+  }
+
+  .cg-links-list__text {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+    min-width: 0;
+  }
+
+  .cg-links-list__title {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-links-list__sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  .cg-links-list__tag {
+    margin-top: var(--space-1);
+  }
+
+  .cg-links-list__chevron {
+    color: var(--color-text-muted);
+  }
+
+  @media (hover: hover) {
+    .cg-links-list__row:hover .cg-links-list__title {
+      color: var(--color-action);
+    }
+  }
+
+  /* The closing line of links: reviews, profile. */
+  .cg-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+  }
+
+  .cg-links__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    color: var(--color-action);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .cg-links__link:hover {
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+  }
+
+  /* ── Shared caregiver fields (application and profile) ─────────────────── */
+
+  .cg-stepper {
+    display: grid;
+    grid-template-columns: var(--control-height) minmax(0, 6rem) var(--control-height);
+    gap: var(--space-2);
+    justify-content: start;
+  }
+
+  .cg-stepper__button {
+    padding: 0;
+  }
+
+  .cg-stepper__input {
+    text-align: center;
+    font-weight: var(--weight-strong);
+  }
+
+  .cg-more {
+    min-width: 0;
+  }
+
+  .cg-more__body {
+    padding-block: var(--space-2) var(--space-4);
+  }
+
+  .cg-bio {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    min-width: 0;
+  }
+
+  .cg-bio > :first-child {
+    width: 100%;
+  }
+
+  .cg-money {
+    position: relative;
+    display: block;
+  }
+
+  .cg-money__sign {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: grid;
+    place-items: center;
+    width: var(--space-10);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+    pointer-events: none;
+  }
+
+  .cg-money__input {
+    padding-inline-start: var(--space-10);
+  }
+
+  .cg-suggest {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .cg-suggest__basis {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+  }
+
+  .cg-avail {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .cg-avail__legend {
+    padding: 0;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .cg-avail__hint {
+    margin-top: calc(var(--space-2) * -1);
+  }
+
+  .cg-avail__list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+    list-style: none;
+  }
+
+  /* Phones: the day and its remove button, then the two times on a full row. */
+  .cg-avail__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--target-min);
+    grid-template-areas:
+      "day remove"
+      "times times"
+      "error error";
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .cg-avail__row:first-child {
+    border-top: 0;
+  }
+
+  .cg-avail__day {
+    grid-area: day;
+  }
+
+  .cg-avail__times {
+    grid-area: times;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .cg-avail__to {
+    color: var(--color-text-muted);
+  }
+
+  .cg-avail__remove {
+    grid-area: remove;
+    justify-self: end;
+  }
+
+  .cg-avail__error {
+    grid-area: error;
+  }
+
+  .cg-avail__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  @media (min-width: 600px) {
+    .cg-avail__row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) var(--target-min);
+      grid-template-areas:
+        "day times remove"
+        "error error error";
+      padding-block: var(--space-2);
+    }
+  }
+
+  /* ── Application ───────────────────────────────────────────────────────── */
+
+  .apply-form {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .apply-form__extra-error {
+    display: block;
+  }
+
+  .apply-step {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .apply-step[hidden] {
+    display: none;
+  }
+
+  .apply-step__head {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  /* "Step 1 of 2" with one short bar per step. */
+  .apply-step__count {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+  }
+
+  .apply-step__bars {
+    display: inline-flex;
+    gap: var(--space-1);
+  }
+
+  .apply-step__bar {
+    width: var(--space-8);
+    height: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-border);
+  }
+
+  .apply-step__bar[data-reached="true"] {
+    background: var(--color-accent);
+  }
+
+  .apply-step__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+  }
+
+  .apply-step__title {
+    font-size: var(--text-20);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  /* A group of related fields inside one grey panel. */
+  .apply-group {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  .apply-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    margin: 0;
+    line-height: var(--leading-user);
+  }
+
+  .apply-identity__phone {
+    white-space: nowrap;
+  }
+
+  .apply-document {
+    gap: var(--space-2);
+  }
+
+  .apply-document__status {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .apply-document__status > svg {
+    flex: none;
+    margin-top: var(--space-1);
+    color: var(--color-accent);
+  }
+
+  /* Save draft on the left, the step's main action on the right. */
+  .apply-actions {
+    justify-content: space-between;
+  }
+
+  .apply-returned {
+    margin-bottom: var(--gap-panel);
+  }
+
+  .apply-returned__reason {
+    display: block;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  /* ── Application status ────────────────────────────────────────────────── */
+
+  .apply-status {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  /* The status sentence beside its icon square. */
+  .apply-status__lead {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+  }
+
+  .apply-status__tile--urgent {
+    --tile-bg: var(--color-urgent-soft);
+    --tile-fg: var(--color-urgent);
+  }
+
+  .apply-status__text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .apply-status__sentence {
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .apply-status__meta {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .apply-status__para {
+    max-width: var(--width-reading);
+    margin: 0 0 var(--space-4);
+  }
+
+  .apply-status__para:last-child {
+    margin-bottom: 0;
+  }
+
+  /* The real steps, numbered, each with a soft label. */
+  .apply-sequence {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: apply-step;
+  }
+
+  .apply-sequence__step {
+    position: relative;
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-3) 0 var(--space-3) var(--space-10);
+    border-top: 1px solid var(--color-border);
+    counter-increment: apply-step;
+  }
+
+  .apply-sequence__step:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .apply-sequence__step:last-child {
+    padding-bottom: 0;
+  }
+
+  /* The step number in a small round marker. */
+  .apply-sequence__step::before {
+    content: counter(apply-step);
+    position: absolute;
+    top: var(--space-3);
+    inset-inline-start: 0;
+    display: grid;
+    place-items: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .apply-sequence__step:first-child::before {
+    top: 0;
+  }
+
+  .apply-sequence__step[aria-current="step"]::before {
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+  }
+
+  .apply-sequence__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+
+  .apply-sequence__body {
+    color: var(--color-text-muted);
+  }
+
+  .apply-summary__details {
+    border-top: 0;
+  }
+
+  .apply-summary__body {
+    padding-top: var(--space-2);
+  }
+
+  .apply-facts {
+    display: grid;
+    margin: 0;
+  }
+
+  .apply-facts > div {
+    display: grid;
+    gap: 0 var(--space-4);
+    min-width: 0;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .apply-facts > div:first-child {
+    border-top: 0;
+  }
+
+  .apply-facts dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .apply-facts dd {
+    margin: 0;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .apply-facts__line {
+    display: block;
+  }
+
+  @media (min-width: 600px) {
+    .apply-facts > div {
+      grid-template-columns: 10rem minmax(0, 1fr);
+      align-items: baseline;
+    }
+  }
+
+  /* ── Profile ───────────────────────────────────────────────────────────── */
+
+  /* One grey panel per section; two to a row on desktop. A section being
+     edited takes the whole row. */
+  .cg-profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-panel);
+    align-items: start;
+  }
+
+  .cg-profile__section {
+    min-width: 0;
+  }
+
+  .cg-profile__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-2);
+  }
+
+  .cg-profile__label {
+    margin: 0;
+  }
+
+  .cg-profile__value {
+    min-width: 0;
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-profile__value > p {
+    margin: 0;
+  }
+
+  .cg-profile__figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-8);
+  }
+
+  .cg-profile__text {
+    max-width: var(--width-reading);
+    white-space: pre-line;
+  }
+
+  .cg-profile__lines > li,
+  .cg-dates__list > li {
+    margin: 0;
+  }
+
+  .cg-profile__lines {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cg-profile__note {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .cg-profile__editor {
+    display: grid;
+    gap: var(--space-5);
+    min-width: 0;
+    max-width: var(--width-reading);
+    padding-top: var(--space-2);
+  }
+
+  @media (min-width: 900px) {
+    .cg-profile {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cg-profile__section[data-editing="true"],
+    .cg-profile__section--wide {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* ── Reviews ───────────────────────────────────────────────────────────── */
+
+  .review-page {
+    display: grid;
+    gap: var(--gap-panel);
+    min-width: 0;
+  }
+
+  .review-privacy {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .review-list {
+    display: grid;
+    gap: var(--gap-panel);
+    max-width: 52rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .review-item {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    margin: 0;
+  }
+
+  .review-item__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+  }
+
+  .review-item__date {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .review-item__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+}

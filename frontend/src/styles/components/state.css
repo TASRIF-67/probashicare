@@ -1,0 +1,104 @@
+/*
+ * Async state — emitted by <LoadState>: skeleton → error with Retry → empty
+ * only after a successful empty result.
+ *   .state + .state--loading | --error | --empty
+ *   .state__title  .state__body  .state__action
+ * Empty is a grey panel with one bold line, one muted line and one action.
+ * An error is a red-tinted panel, so it cannot be mistaken for "nothing".
+ *
+ * LEGACY (retire): .page-loader, .page-loader-inline, .empty-state,
+ * .center-page — kept legible until each call site moves to <LoadState>.
+ */
+@layer components {
+  .state {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .state--loading {
+    justify-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .state--empty,
+  .state--error {
+    padding: var(--space-panel);
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+  }
+
+  .state--error {
+    background: var(--color-urgent-soft);
+  }
+
+  /* Inside a panel the state needs no panel of its own. */
+  :is(.panel, .card, .block) .state--empty {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .state__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-body);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+    color: var(--color-text);
+  }
+
+  .state--error .state__title {
+    color: var(--color-urgent);
+  }
+
+  .state--error .state__title svg {
+    flex: none;
+  }
+
+  .state__body {
+    max-width: var(--width-reading);
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  .state--error .state__body {
+    color: var(--color-text);
+  }
+
+  .state__action {
+    margin-top: var(--space-3);
+  }
+
+  /* ---- Legacy shims ---- */
+  .page-loader,
+  .center-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    min-height: 60vh;
+    padding: var(--space-6) var(--page-gutter);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+
+  .page-loader-inline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-6) 0;
+    color: var(--color-text-muted);
+  }
+
+  .empty-state {
+    padding: var(--space-panel);
+    border-radius: var(--radius-md);
+    background: var(--color-sunken);
+    color: var(--color-text-muted);
+  }
+}

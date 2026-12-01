@@ -1,0 +1,199 @@
+/*
+ * Choice chips — emitted by <ChoiceChips>. Real radios / checkboxes in a fieldset.
+ *   fieldset.choice (+ .choice--segmented, .choice--multiple, .choice--block)
+ *     legend.choice__legend
+ *     div.choice__options
+ *       label.choice__option > input + span.choice__face
+ * Pill chips. Unselected: white with a 1 px control outline. Selected: teal
+ * tint, teal border, deep-teal label at 600. Selected state comes from the
+ * native :checked. Segmented: a grey pill track with a white selected segment;
+ * .choice--block makes it full width.
+ * Hook: --choice-height
+ */
+@layer components {
+  .choice {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .choice > .choice__options {
+    margin: 0;
+  }
+
+  /* A legend is not a grid item, so it carries its own gap to the options. */
+  .choice__legend {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .choice__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .choice__option {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+  }
+
+  /* The native control stays in the tree and focusable; the face is what shows.
+     A press lands on the label, which toggles the control natively. */
+  .choice__option > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .choice__face {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: var(--choice-height, calc(var(--control-height) - var(--space-1)));
+    min-height: var(--choice-height, calc(var(--control-height) - var(--space-1)));
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-tight);
+    text-align: center;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  /* The label is set twice (regular, and bold but invisible) so a chip does not
+     change width when it becomes selected. */
+  .choice__text {
+    display: inline-grid;
+  }
+
+  .choice__text::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+  }
+
+  /* The single-select check is not shown in this style. */
+  .choice__check {
+    display: none;
+  }
+
+  @media (hover: hover) {
+    .choice__option:hover > input:not(:disabled):not(:checked) + .choice__face {
+      border-color: var(--color-text);
+    }
+  }
+
+  .choice__option > input:checked + .choice__face {
+    border-color: var(--color-accent);
+    background: var(--color-action-soft);
+    color: var(--color-text-on-soft);
+    font-weight: var(--weight-strong);
+  }
+
+  .choice__option > input:focus-visible + .choice__face {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .choice__option > input:disabled + .choice__face {
+    border-color: var(--color-border);
+    background: var(--color-neutral-soft);
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+  }
+
+  /* Multi-select chips carry a small tick box, so "choose several" is evident. */
+  .choice--multiple .choice__face {
+    padding-inline: var(--space-3) var(--space-4);
+  }
+
+  .choice__mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--color-border-control);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: transparent;
+  }
+
+  .choice__option > input:checked + .choice__face .choice__mark {
+    border-color: var(--color-action);
+    background: var(--color-action);
+    color: var(--color-text-on-action);
+  }
+
+  /* Segmented control: a grey pill track; the selected segment is white. */
+  .choice--segmented .choice__options {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    justify-self: start;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: var(--radius-full);
+    background: var(--color-neutral-soft);
+  }
+
+  .choice--block .choice__options {
+    display: grid;
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .choice--segmented .choice__option {
+    display: flex;
+  }
+
+  .choice--segmented .choice__face {
+    flex: 1;
+    min-height: calc(var(--choice-height, calc(var(--control-height) - var(--space-1))) - 6px);
+    padding: var(--space-1) var(--space-4);
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-weight: var(--weight-strong);
+  }
+
+  @media (hover: hover) {
+    .choice--segmented .choice__option:hover > input:not(:disabled):not(:checked) + .choice__face {
+      border-color: transparent;
+      color: var(--color-text);
+    }
+  }
+
+  .choice--segmented .choice__option > input:checked + .choice__face {
+    border-color: var(--color-border);
+    box-shadow: none;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .choice__other {
+    display: grid;
+    gap: var(--space-1);
+    max-width: var(--width-reading);
+  }
+}

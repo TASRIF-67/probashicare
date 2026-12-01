@@ -1,209 +1,124 @@
-import { useEffect, useState } from "react";
-import { Card } from "../../components/Card.jsx";
-import { CaregiverHeader } from "../../components/caregiver/CaregiverHeader.jsx";
+import { Link, useSearchParams } from "react-router-dom";
 import { CaregiverChecklist } from "../../components/CaregiverChecklist.jsx";
-import {
-  CareTasksIcon,
-  UserIcon,
-} from "../../components/Icons.jsx";
+import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
+import { LoadState } from "../../components/ui/LoadState.jsx";
+import { PageHeader } from "../../components/ui/PageHeader.jsx";
+import { useAsync } from "../../hooks/useAsync.js";
+import { calendarDateKey, careDateKey } from "../../lib/careTime.js";
 import { bookingService } from "../../services/bookingService.js";
-import { normalizeApiError } from "../../services/api.js";
+
+const ASSIGNED_STATUSES = ["accepted", "confirmed"];
 
 /**
- * Builds one unique profile option for every accepted caregiver booking.
- * @param {object[]} bookings - Caregiver booking response records.
- * @returns {{id: string, name: string}[]} Unique assigned elderly profiles.
- * @sideEffects None.
+ * Builds one entry per care recipient with an accepted booking, the one visited soonest first.
+ * @param {object[]} bookings - The caregiver's bookings.
+ * @returns {{id: string, name: string}[]} Recipients in visit order.
+ * @sideEffects Reads the current date.
  */
-function buildAssignedProfiles(bookings) {
-  const profiles = [];
+function buildRecipients(bookings) {
+  const todayKey = careDateKey();
+  const recipients = [];
 
   for (const booking of bookings) {
-    const hasActiveStatus =
-      booking.status === "accepted" || booking.status === "confirmed";
-
-    if (!hasActiveStatus) {
+    if (!ASSIGNED_STATUSES.includes(booking.status)) {
       continue;
     }
 
-    const profileId =
-      booking.elderlyProfileId?.toString?.() ||
-      booking.elderlyProfile?._id;
-    const profileName = booking.elderlyProfile?.name || "Care recipient";
+    const id = String(booking.elderlyProfileId || booking.elderlyProfile?.id || booking.elderlyProfile?._id || "");
 
-    if (!profileId) {
+    if (!id) {
       continue;
     }
 
-    let alreadyIncluded = false;
+    let recipient = recipients.find((entry) => entry.id === id);
 
-    for (const profile of profiles) {
-      if (String(profile.id) === String(profileId)) {
-        alreadyIncluded = true;
-        break;
+    if (!recipient) {
+      recipient = { id, name: booking.elderlyProfile?.name || "Care recipient", nextVisitKey: "" };
+      recipients.push(recipient);
+    }
+
+    for (const occurrence of booking.occurrences || []) {
+      const key = calendarDateKey(occurrence.date);
+
+      if (key >= todayKey && (!recipient.nextVisitKey || key < recipient.nextVisitKey)) {
+        recipient.nextVisitKey = key;
       }
-    }
-
-    if (!alreadyIncluded) {
-      profiles.push({
-        id: profileId,
-        name: profileName,
-      });
     }
   }
 
-  return profiles;
+  // Recipients with a coming visit first, soonest first; the rest keep their order.
+  recipients.sort((left, right) => (left.nextVisitKey || "9999").localeCompare(right.nextVisitKey || "9999"));
+
+  return recipients.map(({ id, name }) => ({ id, name }));
 }
 
 /**
- * Displays caregiver task lists separated by assigned elderly profile.
+ * The caregiver's tasks, one checklist per care recipient. The recipient is kept
+ * in the address (`?recipient=<id>`) so Today and a booking can link straight to it.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Caregiver task workspace.
- * @sideEffects Loads caregiver bookings and renders API-backed task checklists.
+ * @returns {import("react").ReactElement} Recipient switch and that recipient's checklist.
+ * @sideEffects Loads the caregiver's bookings; the checklist loads and updates tasks.
  */
 export function CaregiverTasksPage() {
-  const [state, setState] = useState({
-    loading: true,
-    profiles: [],
-    error: "",
-  });
-  const [selectedProfileId, setSelectedProfileId] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    /**
-     * Loads active caregiver assignments used to separate task lists.
-     * @returns {Promise<void>} Resolves after assignment state is prepared.
-     * @sideEffects Calls the booking API and updates React state.
-     */
-    async function loadAssignedProfiles() {
-      try {
-        const result = await bookingService.listCaregiverBookings();
-        const profiles = buildAssignedProfiles(result.bookings || []);
-
-        if (active) {
-          setState({
-            loading: false,
-            profiles,
-            error: "",
-          });
-          setSelectedProfileId(profiles[0]?.id || "");
-        }
-      } catch (requestError) {
-        if (active) {
-          setState({
-            loading: false,
-            profiles: [],
-            error: normalizeApiError(requestError).message,
-          });
-        }
-      }
-    }
-
-    loadAssignedProfiles();
-
-    return function stopAssignmentLoad() {
-      active = false;
-    };
-  }, []);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const recipients = useAsync(
+    async () => buildRecipients((await bookingService.listCaregiverBookings()).bookings || []),
+    [],
+  );
+  const list = recipients.data || [];
+  const requestedId = searchParams.get("recipient") || "";
+  const selected = list.find((recipient) => recipient.id === requestedId) || list[0] || null;
 
   /**
-   * Opens the checklist for one assigned elderly profile.
-   * @param {string} profileId - ElderlyProfile identifier.
+   * Opens another recipient's checklist.
+   * @param {string} recipientId - Elderly profile id.
    * @returns {void}
-   * @sideEffects Updates the selected profile state.
+   * @sideEffects Replaces the `recipient` query parameter.
    */
-  function selectProfile(profileId) {
-    setSelectedProfileId(profileId);
-  }
+  function selectRecipient(recipientId) {
+    const next = new URLSearchParams(searchParams);
 
-  let selectedProfile = null;
-
-  for (const profile of state.profiles) {
-    if (String(profile.id) === String(selectedProfileId)) {
-      selectedProfile = profile;
-      break;
-    }
-  }
-
-  if (!selectedProfile && state.profiles[0]) {
-    selectedProfile = state.profiles[0];
+    next.set("recipient", recipientId);
+    setSearchParams(next, { replace: true });
   }
 
   return (
-    <main>
-      <CaregiverHeader />
-      <div className="caregiver-page caregiver-task-page">
-        <header className="caregiver-task-hero">
-          <div>
-            <span className="eyebrow">Visit preparation</span>
-            <h1>Care task checklist</h1>
-            <p>
-              Review family instructions and update each item during the
-              correct care recipient&apos;s visit.
-            </p>
+    <>
+      <PageHeader title="Tasks" />
+      <LoadState
+        status={recipients.status}
+        error={recipients.error}
+        onRetry={recipients.reload}
+        errorTitle="Your visits did not load"
+        loadingLabel="Loading tasks"
+        empty={{
+          title: "No tasks yet",
+          body: "When you accept a booking, the tasks the family sets for each visit appear here.",
+          action: <Link className="button button--secondary" to="/caregiver/bookings">See bookings</Link>,
+        }}
+      >
+        {() => (
+          <div className="checklist-page">
+            {list.length > 1 && (
+              <ChoiceChips
+                legend="Care recipient"
+                hideLegend
+                name="task-recipient"
+                variant={list.length <= 3 ? "segmented" : "chips"}
+                value={selected.id}
+                onChange={selectRecipient}
+                options={list.map((recipient) => ({ value: recipient.id, label: recipient.name }))}
+              />
+            )}
+            {/* The key gives each recipient their own checklist instance: nothing carries over. */}
+            <CaregiverChecklist
+              key={selected.id}
+              elderlyProfileId={selected.id}
+              elderlyName={selected.name}
+            />
           </div>
-          <span className="caregiver-task-hero__icon">
-            <CareTasksIcon />
-          </span>
-        </header>
-
-        {state.loading && (
-          <div className="page-loader-inline">
-            <span className="spinner" />
-            Loading assigned profiles
-          </div>
         )}
-
-        {state.error && <div className="alert alert--error">{state.error}</div>}
-
-        {!state.loading && !state.error && state.profiles.length === 0 && (
-          <Card className="caregiver-task-page__empty">
-            <span><CareTasksIcon /></span>
-            <h2>No assigned care tasks</h2>
-            <p>
-              Accepted or confirmed bookings will appear here as separate
-              visit checklists.
-            </p>
-          </Card>
-        )}
-
-        {!state.loading && !state.error && state.profiles.length > 0 && (
-          <>
-            <nav className="caregiver-profile-switcher" aria-label="Care recipients">
-              <span>Choose care recipient</span>
-              <div>
-                {state.profiles.map((profile) => (
-                  <button
-                    className={
-                      selectedProfile?.id === profile.id
-                        ? "caregiver-profile-option caregiver-profile-option--active"
-                        : "caregiver-profile-option"
-                    }
-                    type="button"
-                    aria-pressed={selectedProfile?.id === profile.id}
-                    onClick={() => selectProfile(profile.id)}
-                    key={profile.id}
-                  >
-                    <span><UserIcon /></span>
-                    {profile.name}
-                  </button>
-                ))}
-              </div>
-            </nav>
-
-            <Card className="caregiver-task-page__checklist">
-              {selectedProfile && (
-                <CaregiverChecklist
-                  elderlyProfileId={selectedProfile.id}
-                  elderlyName={selectedProfile.name}
-                />
-              )}
-            </Card>
-          </>
-        )}
-      </div>
-    </main>
+      </LoadState>
+    </>
   );
 }

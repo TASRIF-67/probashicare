@@ -14,6 +14,7 @@ import { User } from "../models/User.js";
 import { FamilySubscription } from "../models/FamilySubscription.js";
 import { CaregiverComplaint } from "../models/CaregiverComplaint.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
+import { careStartOfToday } from "../utils/careTime.js";
 
 const marker = `booking-smoke-${Date.now()}`;
 const password = "BookingSmokePassword2026";
@@ -21,7 +22,8 @@ let server;
 let baseUrl;
 
 const dateKey = (date) => date.toISOString().slice(0, 10);
-const addDays = (days) => { const value = new Date(); value.setHours(12, 0, 0, 0); value.setDate(value.getDate() + days); return dateKey(value); };
+// Dates are Bangladesh calendar days, matching the booking validation.
+const addDays = (days) => dateKey(new Date(careStartOfToday().getTime() + days * 86400000));
 const weekday = (value) => ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][new Date(`${value}T00:00:00Z`).getUTCDay()];
 
 async function callApi(path, { method = "GET", body, cookie, expectedStatus = 200 } = {}) {

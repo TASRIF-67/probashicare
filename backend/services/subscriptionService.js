@@ -1,7 +1,16 @@
 import { env } from "../config/env.js";
 import { FamilySubscription } from "../models/FamilySubscription.js";
 import { ApiError } from "../utils/ApiError.js";
-import { determineSubscriptionAccess } from "./entitlementService.js";
+import {
+  determineSubscriptionAccess,
+  determineTrialEligibility,
+} from "./entitlementService.js";
+
+const TRIAL_REFUSAL_MESSAGES = {
+  trial_used: "The one-time free trial has already been used.",
+  paid_plan_active:
+    "A paid Premium plan is already active, so the free trial cannot be started.",
+};
 
 /**
  * Loads or creates the single subscription record owned by one Family account.
@@ -107,7 +116,7 @@ export async function getFamilySubscriptionAccess(
  * @param {Date|string|number} [nowValue=new Date()] - Backend-controlled activation time.
  * @returns {Promise<{subscription: object, access: object}>} Activated subscription and Premium access.
  * @sideEffects Creates a record if needed and atomically writes trial dates/status.
- * @throws {ApiError} Returns 409 when the Family trial was already used.
+ * @throws {ApiError} Returns 409 when the Family trial was already used or a paid plan is still active.
  */
 export async function activateFamilyTrial(
   familyUserId,
@@ -119,7 +128,12 @@ export async function activateFamilyTrial(
     throw new TypeError("A valid trial activation time is required.");
   }
 
-  await getOrCreateFamilySubscription(familyUserId);
+  const existing = await getOrCreateFamilySubscription(familyUserId);
+  const eligibility = determineTrialEligibility(existing, now);
+
+  if (!eligibility.eligible) {
+    throw new ApiError(409, TRIAL_REFUSAL_MESSAGES[eligibility.reason]);
+  }
 
   const trialMilliseconds =
     env.familyTrialDays * 24 * 60 * 60 * 1000;
@@ -128,6 +142,14 @@ export async function activateFamilyTrial(
     {
       family: familyUserId,
       trialUsed: false,
+      // Repeats the paid-plan rule so a payment completed after the read above is not overwritten.
+      $nor: [
+        {
+          status: "active",
+          accessLevel: "premium",
+          currentPeriodEndsAt: { $gt: now },
+        },
+      ],
     },
     {
       $set: {
@@ -152,10 +174,14 @@ export async function activateFamilyTrial(
   );
 
   if (!subscription) {
-    throw new ApiError(
-      409,
-      "The one-time free trial has already been used.",
-    );
+    // The record changed between the read and the write; report the current reason.
+    const latest = await FamilySubscription.findOne({
+      family: familyUserId,
+    });
+    const reason =
+      determineTrialEligibility(latest, now).reason || "trial_used";
+
+    throw new ApiError(409, TRIAL_REFUSAL_MESSAGES[reason]);
   }
 
   return {

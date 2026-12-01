@@ -145,7 +145,7 @@ export async function getMySubscription(request, response) {
  * Auth: authenticated Family account.
  * Params/query/body: unused; trial dates are backend-controlled.
  * Success 201: activated one-time trial and effective Premium access.
- * Failure 409: trial already used; standard auth/database errors otherwise.
+ * Failure 409: trial already used, or a paid plan is still active; standard auth/database errors otherwise.
  * @param {import("express").Request} request - Authenticated Family request.
  * @param {import("express").Response} response - Express response writer.
  * @returns {Promise<void>}
