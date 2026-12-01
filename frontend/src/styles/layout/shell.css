@@ -34,13 +34,9 @@
     /* "About 240 px" (248): room for an icon, the longest label ("Caregiver
        applications") and its count on one line, whatever the token says. */
     --shell-sidebar-width: max(var(--width-sidebar), calc(var(--space-16) * 3 + var(--space-12) + var(--space-2)));
-    /* A comfortable 44 px navigation row; 40 px at compact density. */
+    /* A comfortable 44 px navigation row, the same in every role. */
     --shell-nav-height: calc(var(--target-compact) + var(--space-1));
     --shell-hairline: 1px solid var(--color-border);
-  }
-
-  [data-density="compact"] {
-    --shell-nav-height: var(--target-compact);
   }
 
   .shell {
@@ -78,6 +74,12 @@
     width: 100%;
     max-width: var(--width-page);
     margin-inline: auto;
+  }
+
+  /* A page ending in a sticky action bar: the bar is the last thing on screen,
+     so drop the bottom breathing room that would leave a strip under it. */
+  .shell-main:has(.shell-actionbar) {
+    padding-bottom: calc(var(--shell-bottom-offset, 0px) + var(--shell-bottom-inset, 0px));
   }
 
   .shell[data-width="full"] .shell-page {
@@ -261,17 +263,11 @@
 
   /* Compact density (admin): tighter gutters so "Caregiver applications" and its
      count stay on one line. */
-  .shell[data-density="compact"] .sidebar-nav {
-    padding-inline: var(--space-2);
-  }
-
+  /* The admin sidebar uses the same sizes as the family and caregiver ones; its
+     links keep full size inside the compact admin pages. */
   .shell[data-density="compact"] .sidebar-link {
-    gap: var(--space-2);
-    padding-inline: var(--space-2);
-  }
-
-  .shell[data-density="compact"] .sidebar-group-label {
-    padding-inline: var(--space-2);
+    min-height: var(--shell-nav-height);
+    font-size: var(--text-15);
   }
 
   /* Hover: a slightly darker grey than the sidebar's own. */
@@ -832,15 +828,29 @@
     /* Lines up with the centred page column below it on wide screens. */
     padding:
       env(safe-area-inset-top, 0px)
-      max(var(--page-gutter), env(safe-area-inset-right, 0px), calc((100% - var(--width-page)) / 2))
+      max(var(--page-gutter), env(safe-area-inset-right, 0px), calc((100% - var(--shell-bare-width)) / 2))
       0
-      max(var(--page-gutter), env(safe-area-inset-left, 0px), calc((100% - var(--width-page)) / 2));
+      max(var(--page-gutter), env(safe-area-inset-left, 0px), calc((100% - var(--shell-bare-width)) / 2));
     border-bottom: var(--shell-hairline);
+  }
+
+  /* Onboarding, the caregiver application and its status are single-column
+     forms: one centred 720 px column under a header of the same width. */
+  .shell-bare {
+    --shell-bare-width: 720px;
   }
 
   .shell-bare-main {
     grid-area: auto;
     padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .shell-bare-main .shell-page {
+    max-width: var(--shell-bare-width);
+  }
+
+  .shell-bare-main:has(.shell-actionbar) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   /* ── Session status (restoring, waking, unreachable) ───────────────────── */

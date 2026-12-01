@@ -247,6 +247,17 @@
   [data-density="compact"] {
     --control-height: var(--target-compact);
     --text-body: var(--text-14);
+    /* Chips match the inputs and buttons beside them in a toolbar. */
+    --choice-height: var(--control-height);
+  }
+
+  /* Compact density is for mouse and trackpad. On touch screens admin pages
+     get full-size targets too. */
+  @media (pointer: coarse) {
+    [data-density="compact"] {
+      --control-height: 46px;
+      --text-body: var(--text-15);
+    }
   }
 
   [data-density="touch"] {

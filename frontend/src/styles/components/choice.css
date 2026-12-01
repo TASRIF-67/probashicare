@@ -170,6 +170,12 @@
   .choice--segmented .choice__face {
     flex: 1;
     min-height: calc(var(--choice-height, calc(var(--control-height) - var(--space-1))) - 6px);
+  }
+
+  @media (pointer: coarse) {
+    .choice--segmented .choice__face {
+      min-height: 44px;
+    }
     padding: var(--space-1) var(--space-4);
     border-color: transparent;
     background: transparent;

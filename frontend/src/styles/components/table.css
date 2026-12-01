@@ -129,6 +129,12 @@
       content: none;
     }
 
+    /* A cell with no label holds the row's action: keep it on the right, in
+       line with the right-aligned values above it. */
+    .table--stack td:not([data-label]) {
+      justify-content: flex-end;
+    }
+
     .table--stack tbody th {
       display: block;
       text-align: start;

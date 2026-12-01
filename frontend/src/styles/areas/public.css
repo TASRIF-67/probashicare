@@ -1120,10 +1120,24 @@
       grid-template-rows: auto auto auto 1fr;
     }
 
+    /* The three panels share their rows, so number, title, text and example
+       card start at the same height in each. */
+    @supports (grid-template-rows: subgrid) {
+      .home-starts {
+        grid-template-rows: repeat(4, auto);
+        row-gap: 0;
+      }
+
+      .home-start {
+        grid-row: span 4;
+        grid-template-rows: subgrid;
+      }
+    }
+
     .home-start > .home-start-visual {
       grid-column: 1;
       grid-row: auto;
-      align-self: end;
+      align-self: start;
       margin-top: var(--space-4);
     }
 

@@ -335,7 +335,7 @@ export function NotificationsPage() {
                             {canPostpone && !isPaused && (
                               <Button
                                 variant="ghost"
-                                className="notif-item__quiet"
+                                className="notif-item__quiet button--flush-start"
                                 disabled={isBusy || busyAll}
                                 onClick={() => dismiss(notification._id)}
                               >
@@ -345,7 +345,7 @@ export function NotificationsPage() {
                             {!notification.isRead && (
                               <Button
                                 variant="ghost"
-                                className="notif-item__quiet"
+                                className="notif-item__quiet button--flush-start"
                                 disabled={isBusy || busyAll}
                                 aria-busy={isBusy || undefined}
                                 aria-label={`Mark as read: ${notification.title}`}

@@ -152,7 +152,11 @@ export function AdminBookingHistory() {
                         </td>
                         <td data-label="Status" className={booking.statusReason ? "admin-td-wrap admin-td-status" : undefined}>
                           <StatusTag status={booking.status} domain="booking" />
-                          {booking.statusReason && <span className="admin-note">Reason given: {booking.statusReason}</span>}
+                          {booking.statusReason && (
+                            <span className="admin-note admin-note--clamp" title={booking.statusReason}>
+                              Reason given: {booking.statusReason}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

@@ -90,7 +90,7 @@ function ReadingCard({ icon: Icon, label, value, unit, measuredAt }) {
           <>
             {" · "}
             <span className="sr-only">measured at </span>
-            <VisitTime value={measuredAt} part="time" zoneLabel="short" />
+            <VisitTime value={measuredAt} part="time" />
           </>
         )}
       </span>

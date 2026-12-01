@@ -1,18 +1,32 @@
 import { useState } from "react";
+import {
+  Apple,
+  Banana,
+  Bandage,
+  Bean,
+  Croissant,
+  Droplet,
+  Egg,
+  GlassWater,
+  Milk,
+  Package,
+  Pill,
+  ScrollText,
+  ShoppingBasket,
+  Smile,
+  SoapDispenserDroplet,
+  SprayCan,
+  Wheat,
+} from "lucide-react";
 import { MinusIcon, PlusIcon } from "../Icons.jsx";
 import { Button } from "../Button.jsx";
 import { Input } from "../Input.jsx";
 import { Select } from "../Select.jsx";
 import { ChoiceChips } from "../ui/ChoiceChips.jsx";
 
-const CATALOG_IMAGE_PATH = "/catalog/grocery-catalog-sprite.png";
 const MAXIMUM_ITEMS = 30;
 const MAXIMUM_QUANTITY = 10000;
 
-// The sprite was photographed on warm paper. This filter scales the channels so
-// that ground reads as white, and the pictures sit on the page without a tint.
-const GROUND_FILTER_ID = "grocery-catalog-ground";
-const GROUND_FILTER_MATRIX = "1.03 0 0 0 0  0 1.05 0 0 0  0 0 1.08 0 0  0 0 0 1 0";
 
 const CATEGORY_OPTIONS = [
   { value: "all", label: "All" },
@@ -39,22 +53,22 @@ const UNIT_OPTIONS = [
 ];
 
 const GROCERY_CATALOG = [
-  { id: "rice", name: "Rice", category: "grocery", unit: "kg", row: 0, column: 0 },
-  { id: "lentils", name: "Red lentils", category: "grocery", unit: "kg", row: 0, column: 1 },
-  { id: "oil", name: "Cooking oil", category: "grocery", unit: "litre", row: 0, column: 2 },
-  { id: "eggs", name: "Eggs", category: "grocery", unit: "dozen", row: 0, column: 3 },
-  { id: "milk", name: "Milk", category: "grocery", unit: "litre", row: 1, column: 0 },
-  { id: "bread", name: "Bread", category: "grocery", unit: "loaf", row: 1, column: 1 },
-  { id: "bananas", name: "Bananas", category: "grocery", unit: "dozen", row: 1, column: 2 },
-  { id: "apples", name: "Apples", category: "grocery", unit: "kg", row: 1, column: 3 },
-  { id: "soap", name: "Bath soap", category: "personal-care", unit: "item", row: 2, column: 0 },
-  { id: "toothpaste", name: "Toothpaste", category: "personal-care", unit: "tube", row: 2, column: 1 },
-  { id: "tissue", name: "Tissue roll", category: "household", unit: "roll", row: 2, column: 2 },
-  { id: "adult-diapers", name: "Adult diapers", category: "personal-care", unit: "packet", row: 2, column: 3 },
-  { id: "ors", name: "Oral saline", category: "pharmacy", unit: "sachet", row: 3, column: 0 },
-  { id: "bandages", name: "Adhesive bandages", category: "pharmacy", unit: "packet", row: 3, column: 1 },
-  { id: "sanitizer", name: "Hand sanitizer", category: "personal-care", unit: "bottle", row: 3, column: 2 },
-  { id: "water", name: "Drinking water", category: "grocery", unit: "bottle", row: 3, column: 3 },
+  { id: "rice", name: "Rice", category: "grocery", unit: "kg" },
+  { id: "lentils", name: "Red lentils", category: "grocery", unit: "kg" },
+  { id: "oil", name: "Cooking oil", category: "grocery", unit: "litre" },
+  { id: "eggs", name: "Eggs", category: "grocery", unit: "dozen" },
+  { id: "milk", name: "Milk", category: "grocery", unit: "litre" },
+  { id: "bread", name: "Bread", category: "grocery", unit: "loaf" },
+  { id: "bananas", name: "Bananas", category: "grocery", unit: "dozen" },
+  { id: "apples", name: "Apples", category: "grocery", unit: "kg" },
+  { id: "soap", name: "Bath soap", category: "personal-care", unit: "item" },
+  { id: "toothpaste", name: "Toothpaste", category: "personal-care", unit: "tube" },
+  { id: "tissue", name: "Tissue roll", category: "household", unit: "roll" },
+  { id: "adult-diapers", name: "Adult diapers", category: "personal-care", unit: "packet" },
+  { id: "ors", name: "Oral saline", category: "pharmacy", unit: "sachet" },
+  { id: "bandages", name: "Adhesive bandages", category: "pharmacy", unit: "packet" },
+  { id: "sanitizer", name: "Hand sanitizer", category: "personal-care", unit: "bottle" },
+  { id: "water", name: "Drinking water", category: "grocery", unit: "bottle" },
 ];
 
 /**
@@ -202,31 +216,44 @@ function removeCartItem(items, itemIndex) {
   return items.filter((_, index) => index !== itemIndex);
 }
 
-/**
- * Renders one cropped product image from the local catalog sprite. The sprite
- * is a 4 x 4 sheet with a thin gutter round each picture; the picture is
- * enlarged slightly so the gutter falls outside the frame.
- * @param {{item: object}} props - Catalog item containing its grid position.
- * @returns {import("react").ReactElement} Decorative catalog image (the name is printed beside it).
- * @sideEffects Loads the shared local sprite image.
- */
-function CatalogProductImage({ item }) {
-  const imageStyle = {
-    left: `${-(item.column * 108 + 4)}%`,
-    top: `${-(item.row * 108 + 4)}%`,
-    // Set inline so the reference always resolves against this document.
-    filter: `url(#${GROUND_FILTER_ID})`,
-  };
+/** An icon for each catalogue item; anything else falls back to its category. */
+const ITEM_ICONS = {
+  rice: Wheat,
+  lentils: Bean,
+  oil: Droplet,
+  eggs: Egg,
+  milk: Milk,
+  bread: Croissant,
+  bananas: Banana,
+  apples: Apple,
+  soap: SoapDispenserDroplet,
+  toothpaste: Smile,
+  tissue: ScrollText,
+  "adult-diapers": Package,
+  ors: GlassWater,
+  bandages: Bandage,
+  sanitizer: SprayCan,
+  water: GlassWater,
+};
 
+const CATEGORY_ICONS = {
+  grocery: ShoppingBasket,
+  household: Package,
+  "personal-care": SoapDispenserDroplet,
+  pharmacy: Pill,
+};
+
+/**
+ * The item's icon in a tinted square (decorative: the name is printed beside it).
+ * @param {{item: object}} props - Catalogue item.
+ * @returns {import("react").ReactElement} Icon tile.
+ * @sideEffects None.
+ */
+function CatalogProductIcon({ item }) {
+  const Icon = ITEM_ICONS[item.id] || CATEGORY_ICONS[item.category] || ShoppingBasket;
   return (
-    <span className="grocery-product__image">
-      <img
-        src={CATALOG_IMAGE_PATH}
-        alt=""
-        draggable="false"
-        loading="lazy"
-        style={imageStyle}
-      />
+    <span className="icon-tile grocery-product__icon" aria-hidden="true">
+      <Icon size={20} strokeWidth={1.8} />
     </span>
   );
 }
@@ -425,11 +452,6 @@ export function GroceryCatalog({ items, onChange }) {
 
   return (
     <section className="panel essentials-panel grocery-catalog" aria-labelledby="grocery-catalog-title">
-      <svg className="grocery-catalog__filter" width="0" height="0" aria-hidden="true" focusable="false">
-        <filter id={GROUND_FILTER_ID} colorInterpolationFilters="sRGB">
-          <feColorMatrix type="matrix" values={GROUND_FILTER_MATRIX} />
-        </filter>
-      </svg>
       <h2 className="essentials-section-title" id="grocery-catalog-title">Add items</h2>
 
       <div className="grocery-catalog__filters">
@@ -468,7 +490,7 @@ export function GroceryCatalog({ items, onChange }) {
 
             return (
               <li className="grocery-product" key={catalogItem.id} data-added={cartItem ? "" : undefined}>
-                <CatalogProductImage item={catalogItem} />
+                <CatalogProductIcon item={catalogItem} />
                 <span className="grocery-product__text">
                   <span className="grocery-product__name">{catalogItem.name}</span>
                   <span className="grocery-product__unit">per {catalogItem.unit}</span>

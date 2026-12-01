@@ -316,7 +316,7 @@ export function FamilyAccountPage() {
                 <span className="account-row__label">Theme</span>
                 <span className="account-row__value account-row__value--plain">Kept on this device.</span>
               </div>
-              <ThemeToggle showLabel className="account-row__edit account-row__edit--quiet" />
+              <ThemeToggle showLabel className="account-row__edit account-row__edit--quiet button--flush-start" />
             </div>
           </div>
         </section>

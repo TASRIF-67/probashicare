@@ -236,7 +236,7 @@ export function CaregiverProfilePage() {
                 )}
               </ProfileSection>
 
-              <section className="panel cg-profile__section" aria-labelledby="cg-profile-account">
+              <section className="panel cg-profile__section cg-profile__section--wide" aria-labelledby="cg-profile-account">
                 <div className="cg-profile__head">
                   <h2 className="block__title cg-profile__label" id="cg-profile-account">Account</h2>
                 </div>

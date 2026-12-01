@@ -346,6 +346,7 @@ export function CaregiverFeedbackModal({
     content = (
       <form id={formId} className="feedback-form" noValidate onSubmit={requestReview}>
         <ChoiceChips
+          className="feedback-rating"
           legend="How was the care? Rate it from 1 to 5"
           name={formId + "-rating"}
           value={rating ? String(rating) : ""}

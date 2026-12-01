@@ -90,7 +90,8 @@
   }
 
   .count--neutral {
-    background: var(--color-neutral-soft);
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-border);
     color: var(--color-text-muted);
   }
 

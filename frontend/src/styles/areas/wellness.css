@@ -388,6 +388,7 @@
 
     .report-sent__row > .report-sent__status {
       grid-area: status;
+      justify-self: end;
     }
   }
 

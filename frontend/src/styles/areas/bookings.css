@@ -279,12 +279,13 @@
     list-style: none;
   }
 
-  /* A service the caregiver offers: a small white pill on the grey panel. */
+  /* A service the caregiver offers: a neutral soft tag, so it does not look
+     like the tappable filter chips above the list. */
   .browse-chip {
     padding: var(--space-1) var(--space-3);
-    border: 1px solid var(--color-border);
+    border: 0;
     border-radius: var(--radius-full);
-    background: var(--color-surface);
+    background: var(--color-neutral-soft);
     font-size: var(--text-14);
     line-height: var(--leading-body);
     white-space: nowrap;
@@ -899,5 +900,28 @@
   .feedback-response__title {
     font-size: var(--text-14);
     font-weight: var(--weight-bold);
+  }
+
+  /* Booking sheet: the two-line start-date chips in an even grid, so they do
+     not form a ragged row. */
+  .booking-date-chips .choice__options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  .booking-date-chips .choice__face {
+    width: 100%;
+  }
+
+  /* Feedback sheet: the five ratings in one row from 600 px. */
+  @media (min-width: 600px) {
+    .feedback-rating .choice__options {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .feedback-rating .choice__face {
+      width: 100%;
+    }
   }
 }

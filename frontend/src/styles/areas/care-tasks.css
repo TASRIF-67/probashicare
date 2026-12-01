@@ -40,6 +40,13 @@
     gap: var(--gap-panel);
   }
 
+  /* Phones: the to-do list first, "Add a task" after it. */
+  @media (max-width: 899.98px) {
+    .tasks-main {
+      order: -1;
+    }
+  }
+
   .tasks-add__title,
   .tasks-group__title {
     margin: 0;

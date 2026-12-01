@@ -35,7 +35,7 @@ export function BareLayout() {
           roleLabel={user ? ROLE_LABELS[user.role] || "" : ""}
         />
         {user && (
-          <Button type="button" variant="ghost" onClick={() => logout()}>
+          <Button type="button" variant="ghost" className="button--flush-end" onClick={() => logout()}>
             Sign out
           </Button>
         )}

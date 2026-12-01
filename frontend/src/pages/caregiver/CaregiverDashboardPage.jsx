@@ -447,10 +447,6 @@ export function CaregiverDashboardPage() {
           </div>
         )}
 
-        <nav className="cg-links cg-today__links" aria-label="More of your work">
-          <Link className="cg-links__link" to="/caregiver/reviews">Reviews</Link>
-          <Link className="cg-links__link" to="/caregiver/profile">Profile</Link>
-        </nav>
       </div>
     </>
   );

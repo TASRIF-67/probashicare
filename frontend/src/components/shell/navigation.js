@@ -176,7 +176,7 @@ export function getAdminNavigation(pendingApplications) {
     : null;
 
   const overview = { to: "/admin", label: "Overview", icon: LayoutDashboard, match: [(pathname) => pathname === "/admin" || pathname === "/admin/"] };
-  const applications = { to: "/admin/caregivers", label: "Caregiver applications", icon: BriefcaseIcon, match: ["/admin/caregivers"], count };
+  const applications = { to: "/admin/caregivers", label: "Applications", icon: BriefcaseIcon, match: ["/admin/caregivers"], count };
   const accounts = { to: "/admin/accounts", label: "Family accounts", icon: UsersIcon, match: ["/admin/accounts"] };
   const bookings = { to: "/admin/bookings", label: "Bookings", icon: ClipboardListIcon, match: ["/admin/bookings"] };
   const payments = { to: "/admin/payments", label: "Payments", icon: MoneyIcon, match: ["/admin/payments"] };

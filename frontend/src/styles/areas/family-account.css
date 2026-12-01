@@ -89,10 +89,11 @@
     line-height: var(--leading-body);
   }
 
+  /* On phones the action sits under the text, in the text's column. */
   .plan-current__action,
   .plan-trial__action {
     display: flex;
-    grid-column: 1 / -1;
+    grid-column: 2 / -1;
   }
 
   @media (min-width: 600px) {

@@ -111,10 +111,13 @@
 
   /* layout="split": the story in a grey rounded panel; on phones it sits above
      the form, from 900 px beside it. */
-  .auth-frame[data-layout="split"] .auth-frame-story {
-    padding: var(--space-5);
-    border-radius: var(--radius-md);
-    background: var(--color-sunken);
+  /* On phones the story is just the page title (its points move below the
+     form), so it has no panel; from 900 px it is a grey panel beside the form. */
+  @media (min-width: 900px) {
+    .auth-frame[data-layout="split"] .auth-frame-story {
+      border-radius: var(--radius-md);
+      background: var(--color-sunken);
+    }
   }
 
   .auth-frame-footer {
@@ -143,8 +146,8 @@
 
     .auth-frame[data-layout="split"] .auth-frame-story {
       gap: var(--space-3);
-      padding: var(--space-10);
-      border-radius: var(--radius-lg);
+      padding: var(--space-8);
+      border-radius: var(--radius-md);
     }
 
     .auth-frame[data-layout="split"] .auth-frame-title {

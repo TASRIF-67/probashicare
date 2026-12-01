@@ -55,6 +55,11 @@
     }
   }
 
+  /* Everything under the date lines up with the date, not with the icon. */
+  .doctor-visit__col:first-child > :not(.doctor-visit__head) {
+    margin-inline-start: calc(var(--tile-size, 34px) + var(--space-3));
+  }
+
   .doctor-visit__head {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

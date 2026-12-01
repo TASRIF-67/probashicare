@@ -222,6 +222,7 @@ export function AdminAccountsPage() {
                           ) : (
                             <Button
                               variant="ghost"
+                              className="admin-delete button--flush-end"
                               aria-label={`Delete ${familyUser.email}`}
                               onClick={() => {
                                 setError("");

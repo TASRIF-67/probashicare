@@ -103,9 +103,17 @@
     font-weight: var(--weight-bold);
   }
 
+  /* The unread dot sits in the gutter at the icon's corner, so read and unread
+     titles start at the same left edge. */
+  .notif-item {
+    position: relative;
+  }
+
   .notif-item__dot {
-    margin-inline-end: var(--space-2);
-    vertical-align: 0.08em;
+    position: absolute;
+    top: var(--space-3);
+    left: calc(var(--tile-size, 34px) - var(--space-1));
+    box-shadow: 0 0 0 2px var(--color-sunken);
   }
 
   @media (hover: hover) {

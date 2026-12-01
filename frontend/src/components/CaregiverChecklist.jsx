@@ -419,7 +419,7 @@ export function CaregiverChecklist({ elderlyProfileId, elderlyName }) {
             {earlier.length > 0 && (
               <section className="checklist-earlier" aria-label="Done or skipped">
                 <h3 className="checklist-group__label">
-                  Done or skipped <span className="tabular">({earlier.length})</span>
+                  Done or skipped <span className="count count--neutral">{earlier.length}</span>
                 </h3>
                 <ul className="card card--flush checklist-list">
                   {earlier.map((task) => renderItem(task, true))}

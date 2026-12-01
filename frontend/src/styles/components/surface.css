@@ -318,6 +318,7 @@
   }
 
   .stat__note {
+    text-wrap: pretty;
     color: var(--color-text-muted);
     font-size: var(--text-14);
     line-height: var(--leading-tight);

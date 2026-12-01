@@ -65,6 +65,43 @@
     padding-inline: var(--space-3);
   }
 
+  /* A ghost button stacked under text: pull it out by its own padding so its
+     label lines up with the text above (flush-start) or with a right edge
+     (flush-end). The hit area is unchanged. */
+  .button--flush-start {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
+
+  .button--flush-end {
+    margin-inline-end: calc(var(--space-3) * -1);
+  }
+
+  /* A small action in a panel's title row ("Edit", "All contacts"): keeps the
+     title at the same height as in panels without one, with a 44 px hit area. */
+  .panel__action {
+    min-height: 32px;
+    margin-block: -6px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .panel__action::after {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
+  }
+
+  /* "See all" style link in a panel's title row: teal, underline on hover. */
+  .panel__link {
+    color: var(--color-action);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+
+  .panel__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .button--danger {
     --button-bg: var(--color-urgent-solid);
     --button-fg: var(--color-text-on-urgent);

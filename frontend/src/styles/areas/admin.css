@@ -27,9 +27,11 @@
     white-space: nowrap;
   }
 
+  /* Transaction references: the same typeface as everything else, with
+     figures of equal width. */
   .admin-mono {
-    font-family: var(--font-mono);
-    font-size: var(--text-12);
+    font-size: var(--text-13, 0.8125rem);
+    font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
 
@@ -61,9 +63,16 @@
   /* ---- Panel furniture (the grey panel itself is the shared `panel`) ---- */
   .admin-panel__link {
     margin-inline-start: auto;
+    color: var(--color-action);
     font-size: var(--text-14);
     font-weight: var(--weight-strong);
+    text-decoration: none;
     white-space: nowrap;
+  }
+
+  .admin-panel__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
 
   .admin-panel__note {
@@ -209,6 +218,11 @@
     white-space: nowrap;
   }
 
+  /* Deleting an account is destructive: red text, not the teal of harmless actions. */
+  .admin-delete {
+    --button-fg: var(--color-urgent);
+  }
+
   .admin-td-text {
     min-width: 14rem;
     max-width: 30rem;
@@ -233,6 +247,15 @@
     .admin-cell__sub {
       overflow-wrap: anywhere;
     }
+  }
+
+  /* A cancellation or decline reason in a table: one line, the full text in
+     the tooltip, so every row keeps the same height. */
+  .admin-note.admin-note--clamp {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
   }
 
   .admin-note {
@@ -261,10 +284,9 @@
   @media (max-width: 599.98px) {
     /* Long text reads as a block under its label, not squeezed beside it. */
     .admin-td-text,
+    /* Same layout as every other stacked cell: label left, value right. */
     .admin-td-wrap {
-      display: block;
       max-width: none;
-      text-align: start;
     }
 
     .admin-td-text::before,
@@ -339,6 +361,13 @@
     min-width: 0;
   }
 
+  /* Phones: the decision (Approve / Return) first, not after five panels. */
+  @media (max-width: 899.98px) {
+    .admin-review__rail {
+      order: -1;
+    }
+  }
+
   @media (min-width: 900px) {
     .admin-review {
       grid-template-columns: minmax(0, 1fr) 21.25rem;
@@ -362,6 +391,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0 var(--space-6);
+    align-items: baseline;
     margin: 0;
   }
 

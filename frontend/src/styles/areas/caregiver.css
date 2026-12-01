@@ -44,19 +44,6 @@
     width: var(--space-10);
   }
 
-  /* Phones: tighter number cards, so the first request or visit is close
-     under them. */
-  @media (max-width: 899.98px) {
-    .cg-stats {
-      gap: var(--space-3);
-    }
-
-    .cg-stat {
-      gap: var(--space-1);
-      padding: var(--space-3) var(--space-4);
-    }
-  }
-
   .cg-panel:focus,
   .cg-today__side:focus {
     outline: none;
@@ -201,7 +188,7 @@
 
   .cg-visit__when {
     margin: 0;
-    font-size: var(--text-24);
+    font-size: var(--text-18);
     font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
     font-variant-numeric: tabular-nums;
@@ -246,9 +233,12 @@
   .cg-text-button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-width: var(--target-min);
     min-height: var(--target-min);
     margin-block: calc(var(--space-2) * -1);
-    padding: 0;
+    margin-inline: calc(var(--space-2) * -1);
+    padding: 0 var(--space-2);
     border: 0;
     background: none;
     color: var(--color-action);
@@ -830,7 +820,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-panel);
-    align-items: start;
+    align-items: stretch;
   }
 
   .cg-profile__section {
@@ -914,6 +904,11 @@
     display: grid;
     gap: var(--gap-panel);
     min-width: 0;
+    max-width: 52rem;
+  }
+
+  .review-page > .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .review-privacy {

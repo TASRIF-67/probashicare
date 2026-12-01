@@ -382,8 +382,8 @@
   }
 
   .essentials-facts__reference {
-    font-family: var(--font-mono);
     font-size: var(--text-14);
+    font-variant-numeric: tabular-nums;
   }
 
   .essentials-receipt {
@@ -396,7 +396,6 @@
   .essentials-items {
     display: grid;
     min-width: 0;
-    max-width: var(--width-reading);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -759,7 +758,7 @@
 
   .grocery-product {
     display: grid;
-    grid-template-columns: var(--space-12) minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--space-3);
     align-items: center;
     min-width: 0;
@@ -769,23 +768,10 @@
     background: var(--color-surface);
   }
 
-  .grocery-product__image {
-    position: relative;
-    display: block;
-    overflow: hidden;
-    aspect-ratio: 1;
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-  }
-
-  /* One sprite sheet, 4 x 4; enlarged slightly so each picture's gutter falls
-     outside its frame. */
-  .grocery-product__image > img {
-    position: absolute;
-    width: 432%;
-    max-width: none;
-    height: 432%;
-    user-select: none;
+  /* Each item is a row: a tinted icon square, the name and unit, then Add or
+     the quantity stepper. No photographs. */
+  .grocery-product__icon {
+    --tile-size: var(--space-10);
   }
 
   .grocery-product__text {
@@ -811,34 +797,11 @@
     min-width: 0;
   }
 
+  /* From 600 px the rows sit in two or three columns. */
   @media (min-width: 600px) {
     .grocery-products {
-      grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
       gap: var(--space-3);
-    }
-
-    .grocery-product {
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      gap: var(--space-2);
-      padding: var(--space-3);
-    }
-
-    .grocery-product__control {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      justify-content: stretch;
-      margin-top: var(--space-1);
-    }
-
-    .grocery-product__add {
-      width: 100%;
-    }
-
-    /* In the picture grid the stepper takes the place of the Add button. */
-    .grocery-product__control > .grocery-stepper {
-      display: grid;
-      grid-template-columns: var(--target-min) minmax(0, 1fr) var(--target-min);
     }
   }
 

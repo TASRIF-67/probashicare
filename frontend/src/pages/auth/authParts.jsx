@@ -107,6 +107,8 @@ export function GoogleFirst({ text, onSuccess, onError }) {
             key={width}
             text={text}
             size="large"
+            shape="pill"
+            logo_alignment="center"
             width={width}
             onSuccess={onSuccess}
             onError={onError}

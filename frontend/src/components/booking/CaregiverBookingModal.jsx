@@ -1158,6 +1158,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
               ) : (
                 <>
                   <ChoiceChips
+                    className="booking-date-chips"
                     legend="Starting"
                     name={formId + "-start"}
                     value={dateMode === "custom" ? CUSTOM_CHOICE : form.startDate}
