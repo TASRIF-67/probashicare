@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
 import { CaregiverProfile } from "../models/CaregiverProfile.js";
 import { createCaregiverDocumentUrl } from "../services/cloudinaryService.js";
+import { createNotification } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
+import { joiningFeeOnApproval, joiningFeeView } from "../utils/caregiverBookable.js";
 
 /**
  * Produces the admin caregiver application representation.
@@ -24,6 +26,7 @@ function toAdminApplicationResponse(profile) {
           accessUrl: createCaregiverDocumentUrl(value.verificationDocument),
         }
       : null,
+    joiningFee: joiningFeeView(value),
   };
 }
 
@@ -102,17 +105,36 @@ export async function approveCaregiverApplication(request, response) {
   if (profile.applicationStatus !== "submitted") {
     throw new ApiError(409, "Only submitted applications can be approved.");
   }
+  const fee = joiningFeeOnApproval(profile);
   Object.assign(profile, {
     applicationStatus: "approved",
     rejectionReason: "",
     reviewedBy: request.user._id,
     reviewedAt: new Date(),
+    ...(fee ? { joiningFee: fee } : {}),
   });
   await profile.save();
+  const caregiverUserId = profile.userId?._id || profile.userId;
+  await createNotification({
+    recipientUserId: caregiverUserId,
+    actorUserId: request.user._id,
+    type: "caregiver-application-approved",
+    priority: "important",
+    title: "Application approved",
+    message: fee
+      ? `Pay the one-time joining fee of ৳${fee.amount} to start receiving booking requests from families.`
+      : "Families can now find and book you.",
+    actionPath: "/caregiver/dashboard",
+    relatedEntityType: "caregiver-profile",
+    relatedEntityId: profile._id,
+    eventKey: `caregiver-approved:${profile._id}:${profile.reviewedAt.getTime()}`,
+  });
   response.json({
     success: true,
     data: {
-      message: "Caregiver application approved.",
+      message: fee
+        ? "Caregiver application approved. They can take bookings once the joining fee is paid."
+        : "Caregiver application approved.",
       application: toAdminApplicationResponse(profile),
     },
   });

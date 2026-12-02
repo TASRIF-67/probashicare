@@ -29,7 +29,8 @@ import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
-import { plural } from "../../lib/format.js";
+import { formatMoney, plural } from "../../lib/format.js";
+import { VisitTime } from "../../components/ui/VisitTime.jsx";
 import { normalizeApiError } from "../../services/api.js";
 import { caregiverService } from "../../services/caregiverService.js";
 
@@ -248,6 +249,19 @@ export function CaregiverProfilePage() {
                     </li>
                     {application.verificationDocument?.publicId && (
                       <li>Identity document on file: {application.verificationDocument.originalName || "uploaded"}</li>
+                    )}
+                    {application.joiningFee?.status === "paid" && (
+                      <li>
+                        Joining fee of {formatMoney(application.joiningFee.amount)} paid on{" "}
+                        <VisitTime value={application.joiningFee.paidAt} part="date" />
+                        {application.joiningFee.reference ? ` (${application.joiningFee.reference})` : ""}
+                      </li>
+                    )}
+                    {application.joiningFee?.status === "unpaid" && (
+                      <li>
+                        Joining fee of {formatMoney(application.joiningFee.amount)} not paid yet.{" "}
+                        <Link to="/caregiver/dashboard">Pay it on Today</Link>
+                      </li>
                     )}
                     <li>
                       <Link to="/caregiver/reviews">Read your reviews</Link>

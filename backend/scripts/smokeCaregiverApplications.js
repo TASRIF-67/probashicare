@@ -5,6 +5,7 @@ import { connectDatabase } from "../config/database.js";
 import { validateEnvironment } from "../config/env.js";
 import { CaregiverProfile } from "../models/CaregiverProfile.js";
 import { EmailVerificationToken } from "../models/EmailVerificationToken.js";
+import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
 
 const markerEmail = `caregiver-smoke-${Date.now()}@example.test`;
@@ -160,6 +161,27 @@ async function runSmokeTest() {
   if (approvedSession.payload.data.user.caregiverApplicationStatus !== "approved") {
     throw new Error("Approved caregiver did not receive dashboard access status.");
   }
+
+  // Joining fee: due after approval; families cannot find or book the caregiver until it is paid.
+  const unpaid = (await callApi(baseUrl, "/api/caregivers/application", { cookie: caregiverLogin.cookie })).payload.data.application;
+  if (unpaid.joiningFee?.status !== "unpaid" || unpaid.joiningFee.amount !== 500 || unpaid.canTakeBookings !== false) {
+    throw new Error(`An approved caregiver did not owe the joining fee: ${JSON.stringify(unpaid.joiningFee)}.`);
+  }
+  const listedBefore = (await callApi(baseUrl, "/api/caregivers", { cookie: adminLogin.cookie })).payload.data.caregivers;
+  if (listedBefore.some((item) => String(item.id || item._id || item.userId) === caregiverUser._id.toString())) {
+    throw new Error("A caregiver with an unpaid joining fee was listed for families.");
+  }
+  await callApi(baseUrl, `/api/caregivers/${caregiverUser._id}/availability`, { cookie: adminLogin.cookie, expectedStatus: 404 });
+  const approvalNotice = await Notification.findOne({ recipientUserId: caregiverUser._id, type: "caregiver-application-approved" });
+  if (!approvalNotice || !/joining fee/.test(approvalNotice.message)) {
+    throw new Error("The caregiver was not told about the joining fee on approval.");
+  }
+  const paid = (await callApi(baseUrl, "/api/caregivers/joining-fee/pay", { method: "POST", cookie: caregiverLogin.cookie })).payload.data.application;
+  if (paid.joiningFee?.status !== "paid" || !paid.joiningFee.paidAt || !paid.joiningFee.reference || paid.canTakeBookings !== true) {
+    throw new Error(`Paying the joining fee did not unlock bookings: ${JSON.stringify(paid.joiningFee)}.`);
+  }
+  await callApi(baseUrl, "/api/caregivers/joining-fee/pay", { method: "POST", cookie: caregiverLogin.cookie, expectedStatus: 409 });
+  await callApi(baseUrl, `/api/caregivers/${caregiverUser._id}/availability`, { cookie: adminLogin.cookie });
   const updated = await callApi(baseUrl, "/api/caregivers/profile", {
     method: "PUT",
     cookie: caregiverLogin.cookie,
@@ -183,6 +205,7 @@ async function cleanup() {
   if (caregiverUser) {
     await CaregiverProfile.deleteMany({ userId: caregiverUser._id });
     await EmailVerificationToken.deleteMany({ userId: caregiverUser._id });
+    await Notification.deleteMany({ recipientUserId: caregiverUser._id });
     await User.deleteOne({ _id: caregiverUser._id });
   }
   await mongoose.disconnect();

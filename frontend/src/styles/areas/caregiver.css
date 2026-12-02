@@ -181,6 +181,60 @@
     font-weight: var(--weight-strong);
   }
 
+  /* "Arrived at 8:02 am. The family can see this." */
+  .cg-now__presence {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0;
+    color: var(--color-success);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
+  .cg-now__presence > svg {
+    flex: none;
+    margin-top: var(--space-1);
+  }
+
+  .cg-now__error {
+    margin: 0;
+    color: var(--color-urgent);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  /* The joining fee, while it is due: text, then one button; side by side from 600 px. */
+  .cg-fee {
+    display: grid;
+    gap: var(--space-4);
+    align-items: center;
+    margin-bottom: var(--gap-panel);
+    background: var(--color-action-soft);
+  }
+
+  .cg-fee__text {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .cg-fee__text .cg-quiet {
+    color: var(--color-text);
+  }
+
+  .cg-fee__pay {
+    justify-self: start;
+  }
+
+  @media (min-width: 600px) {
+    .cg-fee {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--space-6);
+    }
+  }
+
   .cg-now__actions {
     display: flex;
     flex-wrap: wrap;

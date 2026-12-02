@@ -6,8 +6,10 @@ import {
   deleteCaregiverDocument,
   uploadCaregiverDocument,
 } from "../services/cloudinaryService.js";
+import { randomUUID } from "node:crypto";
 import { ApiError } from "../utils/ApiError.js";
 import { env } from "../config/env.js";
+import { isCaregiverBookable, joiningFeeView } from "../utils/caregiverBookable.js";
 
 /**
  * Creates the caregiver application response with identity and a signed document URL.
@@ -43,6 +45,8 @@ function toCaregiverApplicationResponse(profile, user) {
     ...application,
     verificationDocument: document,
     isVerificationDocumentRequired: env.requireCaregiverDocument,
+    joiningFee: joiningFeeView(application),
+    canTakeBookings: isCaregiverBookable(application),
     user: { id: user._id.toString(), name: user.name, email: user.email },
   };
 }
@@ -214,6 +218,57 @@ export async function updateApprovedProfile(request, response) {
     data: {
       message: "Caregiver profile updated.",
       application: toCaregiverApplicationResponse(request.caregiverProfile, user),
+    },
+  });
+}
+
+/**
+ * POST /api/caregivers/joining-fee/pay
+ * Body and query are unused.
+ * Success 200: `{ success: true, data: { message, application } }`; the
+ * application now has `joiningFee.status: "paid"` and `canTakeBookings: true`.
+ * Failure: 409 when no fee is due or it is already paid; standard error shape.
+ * Auth: authenticated `caregiver` with an approved application.
+ * Payment is simulated in this prototype (no card details, nothing charged),
+ * the same as family plan purchases.
+ * @param {import("express").Request} request - Approved caregiver request.
+ * @param {import("express").Response} response - Express response writer.
+ * @returns {Promise<void>}
+ * @sideEffects Marks the joining fee paid, with a payment reference and time.
+ */
+export async function payJoiningFee(request, response) {
+  const profile = request.caregiverProfile;
+
+  if (!profile) throw new ApiError(404, "Caregiver profile not found.");
+
+  if (profile.joiningFee?.status !== "unpaid") {
+    throw new ApiError(
+      409,
+      profile.joiningFee?.status === "paid" ? "The joining fee is already paid." : "No joining fee is due.",
+    );
+  }
+
+  const updated = await CaregiverProfile.findOneAndUpdate(
+    { _id: profile._id, applicationStatus: "approved", "joiningFee.status": "unpaid" },
+    {
+      $set: {
+        "joiningFee.status": "paid",
+        "joiningFee.paidAt": new Date(),
+        "joiningFee.reference": `CGFEE-${randomUUID().slice(0, 8).toUpperCase()}`,
+      },
+    },
+    { new: true },
+  );
+
+  if (!updated) throw new ApiError(409, "The joining fee changed while it was being paid. Refresh and try again.");
+
+  const user = await User.findById(request.user._id);
+
+  response.json({
+    success: true,
+    data: {
+      message: "Joining fee paid. Families can now find and book you.",
+      application: toCaregiverApplicationResponse(updated, user),
     },
   });
 }

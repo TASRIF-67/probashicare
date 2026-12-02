@@ -6,6 +6,7 @@ import { getAuthorizedElderlyProfile } from "../services/elderlyProfileAccessSer
 import mongoose from "mongoose";
 import { buildOccurrences, parseDateOnly, parseTimeSlot, weekday } from "../utils/bookingSchedule.js";
 import { careStartOfToday } from "../utils/careTime.js";
+import { BOOKABLE_CAREGIVER_FILTER } from "../utils/caregiverBookable.js";
 
 const DAY_NAMES = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 const MAX_OCCURRENCES = 366;
@@ -53,7 +54,7 @@ export async function validateBookingRequest(request, _response, next) {
 
   const caregiverUser = await User.findOne({ _id: body.caregiverId, role: "caregiver", isVerified: true });
   if (!caregiverUser) return next(validationError({ caregiverId: "Choose a verified caregiver." }));
-  const caregiverProfile = await CaregiverProfile.findOne({ userId: caregiverUser._id, applicationStatus: "approved" });
+  const caregiverProfile = await CaregiverProfile.findOne({ userId: caregiverUser._id, ...BOOKABLE_CAREGIVER_FILTER });
   if (!caregiverProfile) return next(validationError({ caregiverId: "This caregiver is unavailable." }));
   if (!caregiverProfile.supportedServiceTypes.includes(serviceType)) return next(validationError({ serviceType: "This caregiver does not offer that service." }));
 

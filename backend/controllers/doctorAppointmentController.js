@@ -9,6 +9,7 @@ import {
 } from "../services/googleCalendarService.js";
 import { createNotification } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
+import { BOOKABLE_CAREGIVER_FILTER } from "../utils/caregiverBookable.js";
 
 /**
  * Validates required appointment fields and the appointment date.
@@ -78,7 +79,7 @@ export async function createDoctorAppointment(request, response) {
 
     const caregiverProfile = await CaregiverProfile.findOne({
       userId: caregiverUser._id,
-      applicationStatus: "approved",
+      ...BOOKABLE_CAREGIVER_FILTER,
     });
 
     if (!caregiverProfile) {

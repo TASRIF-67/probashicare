@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { JOINING_FEE_STATUSES } from "../config/caregiverFee.js";
 
 export const CAREGIVER_APPLICATION_STATUSES = [
   "draft",
@@ -66,6 +67,15 @@ const caregiverProfileSchema = new mongoose.Schema(
     submittedAt: { type: Date, default: null },
     reviewedAt: { type: Date, default: null },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Set to "unpaid" when the application is approved; families can book the
+    // caregiver once it is "paid" (or "not-required" for earlier approvals).
+    joiningFee: {
+      status: { type: String, enum: JOINING_FEE_STATUSES, default: "not-required" },
+      amount: { type: Number, min: 0, default: null },
+      currency: { type: String, default: "BDT" },
+      paidAt: { type: Date, default: null },
+      reference: { type: String, trim: true, maxlength: 60, default: "" },
+    },
   },
   { timestamps: true },
 );

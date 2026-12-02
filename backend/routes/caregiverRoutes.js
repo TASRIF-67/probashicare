@@ -3,9 +3,14 @@ import {
   getCaregiverAvailability,
   listCaregivers,
 } from "../controllers/bookingController.js";
-import { listCaregiverBookings, updateCaregiverBookingStatus } from "../controllers/bookingWorkflowController.js";
+import {
+  listCaregiverBookings,
+  recordVisitPresence,
+  updateCaregiverBookingStatus,
+} from "../controllers/bookingWorkflowController.js";
 import {
   getApplication,
+  payJoiningFee,
   saveApplicationDraft,
   submitApplication,
   updateApprovedProfile,
@@ -41,6 +46,8 @@ router.get("/:id/availability", asyncHandler(requireAuth), allowRoles("family", 
 router.use(asyncHandler(requireAuth), allowRoles("caregiver"));
 router.get("/bookings/mine", asyncHandler(checkCaregiverApplicationStatus("approved")), asyncHandler(listCaregiverBookings));
 router.patch("/bookings/:bookingId/status", asyncHandler(checkCaregiverApplicationStatus("approved")), asyncHandler(updateCaregiverBookingStatus));
+router.post("/bookings/:bookingId/visits/presence", asyncHandler(checkCaregiverApplicationStatus("approved")), asyncHandler(recordVisitPresence));
+router.post("/joining-fee/pay", asyncHandler(checkCaregiverApplicationStatus("approved")), asyncHandler(payJoiningFee));
 router.get("/application", asyncHandler(checkCaregiverApplicationStatus()), getApplication);
 router.put(
   "/application/draft",

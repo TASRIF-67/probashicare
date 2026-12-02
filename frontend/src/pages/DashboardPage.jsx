@@ -225,7 +225,16 @@ export function DashboardPage() {
     : "No visit booked";
 
   if (nextVisit) {
+    const who = shortName(nextVisit.booking.caregiver?.name) || "The caregiver";
+
     visitNote = `${formatCareTimeRange(nextVisit.start, nextVisit.end)}, ${shortName(nextVisit.booking.caregiver?.name) || "caregiver"}`;
+
+    // The caregiver's arrival and leaving taps show here first.
+    if (nextVisit.occurrence.leftAt) {
+      visitNote = `${who} left at ${formatCareTime(nextVisit.occurrence.leftAt)}`;
+    } else if (nextVisit.occurrence.arrivedAt) {
+      visitNote = `${who} arrived at ${formatCareTime(nextVisit.occurrence.arrivedAt)}`;
+    }
   }
 
   let needsStatus = "ready";

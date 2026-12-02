@@ -1,6 +1,13 @@
 import { HttpError, created, isObjectId } from "../http.js";
 import { createId, nowIso } from "../store.js";
-import { caregiverProfileOf, createNotification, findElderlyProfile, findUser, requireFamilyProfile } from "./shared.js";
+import {
+  caregiverProfileOf,
+  createNotification,
+  findElderlyProfile,
+  findUser,
+  isCaregiverBookable,
+  requireFamilyProfile,
+} from "./shared.js";
 
 const REQUIRED_FIELDS = ["elderlyId", "doctorName", "specialty", "clinicName", "clinicAddress", "contactPhone", "appointmentDate"];
 
@@ -28,7 +35,7 @@ function createAppointment({ db, user, body }) {
   if (body.caregiverUserId) {
     if (!isObjectId(body.caregiverUserId)) throw new HttpError(400, "caregiverUserId is invalid.");
     caregiverUser = findUser(db, body.caregiverUserId);
-    if (!caregiverUser || caregiverUser.role !== "caregiver" || caregiverProfileOf(db, caregiverUser._id)?.applicationStatus !== "approved") {
+    if (!caregiverUser || caregiverUser.role !== "caregiver" || !isCaregiverBookable(caregiverProfileOf(db, caregiverUser._id))) {
       throw new HttpError(404, "Assigned caregiver not found.");
     }
   }

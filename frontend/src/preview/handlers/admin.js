@@ -1,7 +1,15 @@
 import { HttpError, buildPagination, byNewest, isObjectId, readLenientPagination, slicePage } from "../http.js";
 import { nowIso } from "../store.js";
 import { documentResponse } from "./caregivers.js";
-import { createNotification, elderDisplayName, findElderlyProfile, findUser, toBarePublicUser } from "./shared.js";
+import {
+  CAREGIVER_JOINING_FEE,
+  createNotification,
+  elderDisplayName,
+  findElderlyProfile,
+  findUser,
+  joiningFeeView,
+  toBarePublicUser,
+} from "./shared.js";
 
 const BOOKING_STATUSES = ["pending", "accepted", "declined", "confirmed", "completed", "cancelled"];
 const PAYMENT_STATUSES = ["all", "pending", "completed", "failed", "cancelled", "refunded"];
@@ -77,6 +85,7 @@ function toAdminApplication(db, profile) {
     userId: user?._id || profile.userId,
     user: user ? { id: user._id, name: user.name, email: user.email, isVerified: user.isVerified } : null,
     verificationDocument: documentResponse(profile.verificationDocument),
+    joiningFee: joiningFeeView(profile),
   };
 }
 
@@ -107,8 +116,31 @@ function getApplication({ db, params }) {
 function approveApplication({ db, user, params }) {
   const profile = findApplication(db, params.profileId);
   if (profile.applicationStatus !== "submitted") throw new HttpError(409, "Only submitted applications can be approved.");
+  const owesFee = profile.joiningFee?.status !== "paid";
   Object.assign(profile, { applicationStatus: "approved", rejectionReason: "", reviewedBy: user._id, reviewedAt: nowIso(), updatedAt: nowIso() });
-  return { message: "Caregiver application approved.", application: toAdminApplication(db, profile) };
+  if (owesFee) {
+    profile.joiningFee = { status: "unpaid", amount: CAREGIVER_JOINING_FEE.amount, currency: CAREGIVER_JOINING_FEE.currency, paidAt: null, reference: "" };
+  }
+  createNotification(db, {
+    recipientUserId: profile.userId,
+    actorUserId: user._id,
+    type: "caregiver-application-approved",
+    priority: "important",
+    title: "Application approved",
+    message: owesFee
+      ? `Pay the one-time joining fee of ৳${CAREGIVER_JOINING_FEE.amount} to start receiving booking requests from families.`
+      : "Families can now find and book you.",
+    actionPath: "/caregiver/dashboard",
+    relatedEntityType: "caregiver-profile",
+    relatedEntityId: profile._id,
+    eventKey: `caregiver-approved:${profile._id}:${profile.reviewedAt}`,
+  });
+  return {
+    message: owesFee
+      ? "Caregiver application approved. They can take bookings once the joining fee is paid."
+      : "Caregiver application approved.",
+    application: toAdminApplication(db, profile),
+  };
 }
 
 function rejectApplication({ db, user, params, body }) {

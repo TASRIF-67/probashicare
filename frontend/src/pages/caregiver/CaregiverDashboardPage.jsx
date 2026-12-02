@@ -1,11 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { Button } from "../../components/Button.jsx";
 import { BookingRequestItem } from "../../components/caregiver/BookingRequestItem.jsx";
 import { describePerson, visitTasksPath } from "../../components/caregiver/visitTasksModel.js";
 import { BlockError } from "../../components/dashboard/TodayBlocks.jsx";
 import { TodoList, TodoRow } from "../../components/dashboard/TodoList.jsx";
 import {
   CalendarIcon,
+  CheckIcon,
   ClipboardListIcon,
   ClockIcon,
   FileTextIcon,
@@ -13,11 +15,13 @@ import {
   ShoppingBasketIcon,
   StethoscopeIcon,
 } from "../../components/Icons.jsx";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.jsx";
 import { SkeletonRows, SkeletonText } from "../../components/ui/LoadState.jsx";
 import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { StatCard } from "../../components/ui/StatCard.jsx";
 import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { VisitTime } from "../../components/ui/VisitTime.jsx";
+import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import {
   CARE_ZONE_LABEL,
@@ -25,13 +29,15 @@ import {
   careDateKey,
   formatCalendarDate,
   formatCareDate,
+  formatCareTime,
   formatCareTimeRange,
   slotToInstants,
   toDate,
 } from "../../lib/careTime.js";
-import { formatMoney, humanize, plural } from "../../lib/format.js";
+import { formatMoney, getErrorMessage, humanize, plural } from "../../lib/format.js";
 import { personName } from "../../lib/personName.js";
 import { bookingService } from "../../services/bookingService.js";
+import { caregiverService } from "../../services/caregiverService.js";
 import { doctorAppointmentService } from "../../services/doctorAppointmentService.js";
 import { groceryRequestService } from "../../services/groceryRequestService.js";
 import { wellnessReportService } from "../../services/wellnessReportService.js";
@@ -318,6 +324,13 @@ export function CaregiverDashboardPage() {
     { isEmpty: () => false },
   );
 
+  // Only for the joining fee: the panel shows while it is due.
+  const application = useAsync(
+    () => caregiverService.getApplication().then((result) => result.application || null),
+    [],
+    { isEmpty: () => false },
+  );
+
   // Only used to open the report editor on the right recipient; the page never waits for it.
   const assignments = useAsync(
     () => wellnessReportService.listAssignments().then((result) => result.assignments || []),
@@ -376,6 +389,13 @@ export function CaregiverDashboardPage() {
     <>
       <PageHeader title="Today" meta={`${formatCareDate(now)}, ${CARE_ZONE_LABEL}`} />
 
+      {application.data?.joiningFee?.status === "unpaid" && (
+        <JoiningFeePanel
+          fee={application.data.joiningFee}
+          onPaid={(updated) => application.setData(updated)}
+        />
+      )}
+
       <div className="stats cg-stats">
         <StatCard
           className="cg-stat"
@@ -433,6 +453,9 @@ export function CaregiverDashboardPage() {
               now={now}
               draft={findDraft(leadVisit, drafts.data)}
               reportPath={buildReportPath(leadVisit, assignments.data)}
+              onBookingUpdated={(updated) => bookings.setData((list) => (list || []).map((booking) => (
+                booking._id === updated._id ? updated : booking
+              )))}
             />
           )}
         </section>
@@ -528,6 +551,23 @@ export function CaregiverDashboardPage() {
 }
 
 /**
+ * Says what did not happen, then why: the server's own reason for a refused
+ * request ("Your arrival is already recorded."), or "<what failed> <why>" when
+ * the request never got an answer ("Your arrival was not sent. We can't reach
+ * the server…").
+ * @param {unknown} requestError - The failure.
+ * @param {string} whatFailed - One sentence saying what did not happen.
+ * @returns {string} Message for the caregiver.
+ * @sideEffects None.
+ */
+function explainFailure(requestError, whatFailed) {
+  const message = getErrorMessage(requestError, `${whatFailed} Please try again.`);
+  const answered = Boolean(requestError?.response) && requestError.response.status < 500;
+
+  return answered || message.startsWith(whatFailed) ? message : `${whatFailed} ${message}`;
+}
+
+/**
  * The figure and note of a number card for the load state behind it: a
  * skeleton while loading, and "—" with "Did not load" after a failure — never a
  * zero that has not been confirmed by the server.
@@ -562,13 +602,45 @@ function statProps(status, value, note) {
  * else the last one that ended today, else the next visit. Its time is the
  * biggest line on the page, then who and where (with the address and a maps
  * link), then "Write report" (or "Continue report" when a draft exists) and
- * "Tasks". A visit on a later day has no report button yet.
- * @param {{visit: ReturnType<typeof collectVisits>[number], now: Date, draft: object|null, reportPath: string}} props - The visit, the current instant, its unsent report if any, and the report editor link.
+ * "Tasks". On the day, "I've arrived" and then "I've left" tell the family, in
+ * one tap each. A visit on a later day has no report or arrival button yet.
+ * @param {{visit: ReturnType<typeof collectVisits>[number], now: Date, draft: object|null, reportPath: string, onBookingUpdated: (booking: object) => void}} props - The visit, the current instant, its unsent report if any, the report editor link, and a callback with the booking after an arrival or leaving is recorded.
  * @returns {import("react").ReactElement} The panel's content.
- * @sideEffects None.
+ * @sideEffects Records arrival or leaving through the API and shows a toast.
  */
-function LeadVisit({ visit, now, draft, reportPath }) {
+function LeadVisit({ visit, now, draft, reportPath, onBookingUpdated }) {
+  const { showToast } = useToast();
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState("");
   const { booking, occurrence } = visit;
+  const arrivedAt = occurrence.arrivedAt || null;
+  const leftAt = occurrence.leftAt || null;
+
+  /**
+   * Tells the family the caregiver has arrived or left.
+   * @param {"arrived"|"left"} event - What happened.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the API, updates the loaded booking, shows a toast.
+   */
+  async function record(event) {
+    setPending(event);
+    setError("");
+
+    try {
+      const result = await bookingService.recordVisitPresence(booking._id, {
+        date: calendarDateKey(occurrence.date),
+        timeSlot: occurrence.timeSlot,
+        event,
+      });
+      onBookingUpdated(result.booking);
+      showToast(result.message, "success");
+    } catch (requestError) {
+      setError(explainFailure(requestError, event === "arrived" ? "Your arrival was not sent." : "Your leaving was not sent."));
+    } finally {
+      setPending("");
+    }
+  }
+
   const person = describePerson(booking.elderlyProfile);
   const isNow = visit.start <= now && now < visit.end;
   const isOver = visit.isToday && visit.end <= now;
@@ -613,17 +685,108 @@ function LeadVisit({ visit, now, draft, reportPath }) {
           </span>
         </p>
       )}
+      {arrivedAt && (
+        <p className="cg-now__presence">
+          <CheckIcon size={16} aria-hidden="true" />
+          <span>
+            Arrived at {formatCareTime(arrivedAt)}
+            {leftAt ? `, left at ${formatCareTime(leftAt)}` : ""}. The family can see this.
+          </span>
+        </p>
+      )}
       <div className="cg-now__actions">
+        {visit.isToday && !arrivedAt && (
+          <Button type="button" isLoading={pending === "arrived"} disabled={Boolean(pending)} onClick={() => record("arrived")}>
+            I&rsquo;ve arrived
+          </Button>
+        )}
         {visit.isToday && (
-          <Link className="button button--primary" to={draft ? `/caregiver/wellness-reports/${draft._id}/edit` : reportPath}>
+          <Link
+            className={arrivedAt ? "button button--primary" : "button button--secondary"}
+            to={draft ? `/caregiver/wellness-reports/${draft._id}/edit` : reportPath}
+          >
             {draft ? "Continue report" : "Write report"}
           </Link>
         )}
         <Link className={visit.isToday ? "button button--secondary" : "button button--primary"} to={tasksPath}>
           Tasks
         </Link>
+        {visit.isToday && arrivedAt && !leftAt && (
+          <Button
+            type="button"
+            variant="secondary"
+            isLoading={pending === "left"}
+            disabled={Boolean(pending)}
+            onClick={() => record("left")}
+          >
+            I&rsquo;ve left
+          </Button>
+        )}
       </div>
+      {error && <p className="cg-now__error" role="alert">{error}</p>}
     </>
+  );
+}
+
+/**
+ * Shown on Today while the joining fee is due (after approval): what it is, that
+ * it is paid once, and one button. Payment is simulated in this prototype.
+ * @param {{fee: {amount: number}, onPaid: (application: object) => void}} props - The fee due and a callback with the updated application.
+ * @returns {import("react").ReactElement} The panel.
+ * @sideEffects Calls the payment API and shows a toast.
+ */
+function JoiningFeePanel({ fee, onPaid }) {
+  const { showToast } = useToast();
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
+  const [error, setError] = useState("");
+  const amount = formatMoney(fee.amount);
+
+  /**
+   * Pays the fee after the caregiver confirms.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the API, shows a toast, hands the updated application back.
+   */
+  async function pay() {
+    setIsPaying(true);
+    setError("");
+
+    try {
+      const result = await caregiverService.payJoiningFee();
+      setIsConfirming(false);
+      showToast(result.message, "success");
+      onPaid(result.application);
+    } catch (requestError) {
+      setIsConfirming(false);
+      setError(explainFailure(requestError, "The payment did not go through. Nothing was charged."));
+    } finally {
+      setIsPaying(false);
+    }
+  }
+
+  return (
+    <section className="panel cg-fee" aria-labelledby="cg-fee-title">
+      <div className="cg-fee__text">
+        <h2 className="block__title" id="cg-fee-title">One step left: the joining fee</h2>
+        <p className="cg-quiet">
+          Your application is approved. Pay the one-time joining fee of {amount} and families can find and book
+          you. You pay it once; nothing renews.
+        </p>
+        {error && <p className="cg-now__error" role="alert">{error}</p>}
+      </div>
+      <Button type="button" className="cg-fee__pay" onClick={() => setIsConfirming(true)} disabled={isPaying}>
+        Pay {amount}
+      </Button>
+      <ConfirmDialog
+        open={isConfirming}
+        title={`Pay the ${amount} joining fee?`}
+        body="This is a prototype: no card is needed and no money is taken. Families can book you straight after."
+        confirmLabel={`Pay ${amount}`}
+        busy={isPaying}
+        onConfirm={pay}
+        onCancel={() => setIsConfirming(false)}
+      />
+    </section>
   );
 }
 

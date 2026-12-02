@@ -531,7 +531,7 @@ export function HomePage() {
                 For people in Bangladesh who visit and care for older adults at home. Families
                 book you for the hours you offer, at the rates you set, and pay you directly.
               </p>
-              <p className="home-band-note">Applying and taking bookings through ProbashiCare is free for caregivers.</p>
+              <p className="home-band-note">Applying is free. Once your application is approved, a one-time joining fee of ৳500 lets families find and book you. Nothing renews.</p>
               {!user && (
                 <div className="home-actions">
                   <Link className="button button--primary" to="/caregiver/signup">Apply as a caregiver</Link>

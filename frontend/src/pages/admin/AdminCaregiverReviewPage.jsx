@@ -12,7 +12,7 @@ import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { formatSlot } from "../../lib/careTime.js";
-import { getErrorMessage, humanize, plural } from "../../lib/format.js";
+import { formatMoney, getErrorMessage, humanize, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
 import { normalizeApiError } from "../../services/api.js";
 
@@ -117,8 +117,8 @@ export function AdminCaregiverReviewPage() {
     setIsBusy(true);
     setError("");
     try {
-      await adminService.approveCaregiverApplication(profileId);
-      showToast("Caregiver application approved.", "success");
+      const result = await adminService.approveCaregiverApplication(profileId);
+      showToast(result?.message || "Caregiver application approved.", "success");
       navigate("/admin/caregivers", { replace: true });
     } catch (requestError) {
       // The dialog stays open so the reason is read where the action was taken.
@@ -198,6 +198,14 @@ export function AdminCaregiverReviewPage() {
             {application.reviewedAt && status !== "submitted" && (
               <>
                 {" · "}Reviewed <AdminTimestamp value={application.reviewedAt} />
+              </>
+            )}
+            {status === "approved" && application.joiningFee?.status === "unpaid" && (
+              <>{" · "}Joining fee of {formatMoney(application.joiningFee.amount)} not paid yet, so families cannot book them</>
+            )}
+            {status === "approved" && application.joiningFee?.status === "paid" && (
+              <>
+                {" · "}Joining fee paid <AdminTimestamp value={application.joiningFee.paidAt} />
               </>
             )}
           </>

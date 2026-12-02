@@ -54,6 +54,7 @@ platform without exposing one family's private information to another.
 - Draft, submission, rejection, resubmission, and approval application states
 - Private Cloudinary verification-document upload scaffold
 - Admin caregiver review queue with approve/reject decisions
+- One-time ৳500 caregiver joining fee, due after approval; families can find and book a caregiver once it is paid (simulated payment)
 - Approved caregiver dashboard and profile/availability editing
 - HTTP-only JWT session cookies
 - Shared API error handling and reusable auth/role middleware
@@ -62,6 +63,7 @@ platform without exposing one family's private information to another.
 - Caregiver marketplace with protected contact information and weekly availability
 - One-time, scheduled recurring, and long-term caregiver bookings
 - Family booking history/cancellation and caregiver accept/decline/complete workflow
+- One-tap "I've arrived" / "I've left" on the day of a visit, shown to the family on Today and as notifications
 - Doctor appointment planning with caregiver escorts and optional Google Calendar sync
 - Caregiver daily wellness reports with mood, meals, medicine, observations, and vitals
 - Thirty-day vital trends, rule-based early alerts, and optional Gemini summaries
@@ -141,6 +143,17 @@ for every parent on the account. When a plan ends nothing is deleted and booked
 visits carry on. Entitlements are enforced by the backend (the code still calls
 the paid level `premium`); hiding a frontend button is never treated as
 authorization.
+
+### Caregiver joining fee
+
+Applying is free. When an administrator approves an application, the caregiver
+owes a one-time joining fee of ৳500 (`backend/config/caregiverFee.js`). Until it
+is paid they do not appear in the caregiver list and cannot be booked or
+assigned as an escort; one rule (`utils/caregiverBookable.js`) decides this
+everywhere. Caregivers approved before the fee existed have no fee record and
+are not asked to pay. Payment is simulated in this prototype
+(`POST /api/caregivers/joining-fee/pay`), as for family plans. Families pay the
+caregiver's own hourly or monthly rate to the caregiver directly.
 
 ## System architecture
 

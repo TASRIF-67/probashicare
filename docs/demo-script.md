@@ -42,6 +42,7 @@ Timings are a guide. Bold items are what you click.
 - On the bar, click **Caregiver**.
 *Say:* "Now Shahana, on her phone during the visit."
 - Point at **Visit now** (Abdul Karim Rahman, with the **Now** tag and his address) and at **To do**, where Nusrat's **New booking request** is first.
+- In the **Visit now** card, click **I've arrived**. *Say:* "One tap, and the family abroad sees that she is there."
 - On that request, click **Accept**, then **Accept visit**.
 - In the **Visit now** card, click **Tasks**. Tick **Check blood pressure before and after his walk** and **Refill the weekly pill organiser** (each offers Undo).
 - Click **Today** in the menu, then **Write report** in the **Visit now** card.
@@ -50,14 +51,15 @@ Timings are a guide. Bold items are what you click.
 
 ### 4. Family — the report arrives (≈ 30 s)
 - On the bar, click **Family**.
-- Point at **Latest report** (today, "In good spirits."), **Blood pressure 136/84, today**, and the notification count (**New wellness report**, **Booking accepted**). **Needs you** is down to 2.
+- Point at the **Next visit** card ("Shahana arrived at …" and the **Arrived** tag in **Coming up**), **Latest report** (today, "In good spirits."), **Blood pressure 136/84, today**, and the notifications (**Shahana Akter arrived**, **New visit report**, **Booking accepted**). **Needs you** is down to 2.
 - Click **Health** in the menu and scroll to **Readings, last 30 days**. *Say:* "Three weeks of readings from every visit. The pressure rose to 152 and is back to 136 today. The alert, with the visits that raised it, is on the right. These are records, not a diagnosis."
 
 ### 5. Admin — reviewing caregivers (≈ 20 s)
 - On the bar, click **Admin**.
 - On the Overview, under **Needs attention**, click **Review** next to "Caregiver applications to review".
 - Click **Mousumi Akter** (Sylhet, four years in a clinic). Point at the details, the identity document and the weekly hours.
-- Click **Approve for bookings**, then **Approve caregiver**. *Say:* "Nobody can be booked until an administrator has read their application and document."
+- Click **Approve for bookings**, then **Approve caregiver**. *Say:* "Nobody can be booked until an administrator has read their application and document, and the caregiver has paid a one-time ৳500 joining fee."
+- *Optional (≈ 15 s):* open `/caregiver/dashboard?previewCaregiverStatus=submitted` to be Mousumi. Today shows **One step left: the joining fee**; click **Pay ৳500**, then **Pay ৳500** in the confirmation. Families can now find and book her.
 
 *Close:* "One family abroad, one caregiver at home, one record they share, in taka and in Bangladesh time."
 
@@ -71,7 +73,7 @@ Timings are a guide. Bold items are what you click.
 
 ## What is real and what is simulated
 - Everything you click runs the real app, with the same rules as the backend: who may do what, booking clashes, the report rules, alerts from repeated readings. The data comes from an in-memory sample set, not a server.
-- Payments are simulated (sandbox); no real money moves. The caregiver's fee is paid to the caregiver directly and is not collected by ProbashiCare.
+- Payments are simulated (sandbox); no real money moves. That covers the family plan and the caregiver's one-time ৳500 joining fee (charged only after approval). The caregiver's hourly or monthly rate is paid to the caregiver directly and is not collected by ProbashiCare.
 - The "Automated summary" on Health is written by software from the reports and is labelled as such.
 
 ## Checked

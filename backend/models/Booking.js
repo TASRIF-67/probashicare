@@ -11,6 +11,9 @@ const occurrenceSchema = new mongoose.Schema(
       required: true,
       match: /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/,
     },
+    // Tapped by the caregiver on the day ("I've arrived", "I've left").
+    arrivedAt: { type: Date, default: null },
+    leftAt: { type: Date, default: null },
   },
   { _id: false },
 );

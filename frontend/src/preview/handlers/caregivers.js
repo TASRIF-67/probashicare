@@ -1,6 +1,14 @@
 import { HttpError, buildPagination, byNewest, isObjectId, readLenientPagination, slicePage } from "../http.js";
 import { createId, nowIso } from "../store.js";
-import { assertText, caregiverProfileOf, fileAccessUrl, findUser, storeUploadedFile } from "./shared.js";
+import {
+  assertText,
+  caregiverProfileOf,
+  fileAccessUrl,
+  findUser,
+  isCaregiverBookable,
+  joiningFeeView,
+  storeUploadedFile,
+} from "./shared.js";
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const PHONE_PATTERN = /^[+\d][\d\s()-]{5,29}$/;
@@ -21,6 +29,8 @@ function toApplicationResponse(profile, user) {
     ...profile,
     verificationDocument: documentResponse(profile.verificationDocument),
     isVerificationDocumentRequired: REQUIRE_VERIFICATION_DOCUMENT,
+    joiningFee: joiningFeeView(profile),
+    canTakeBookings: isCaregiverBookable(profile),
     user: { id: user._id, name: user.name, email: user.email },
   };
 }
@@ -182,6 +192,21 @@ function submitApplication({ db, user, body }) {
   return { message: "Application submitted for review.", application: toApplicationResponse(profile, user) };
 }
 
+function payJoiningFee({ db, user }) {
+  const profile = requireApplication(db, user, ["approved"]);
+  if (profile.joiningFee?.status !== "unpaid") {
+    throw new HttpError(409, profile.joiningFee?.status === "paid" ? "The joining fee is already paid." : "No joining fee is due.");
+  }
+  profile.joiningFee = {
+    ...profile.joiningFee,
+    status: "paid",
+    paidAt: nowIso(),
+    reference: "CGFEE-" + createId().slice(-8).toUpperCase(),
+  };
+  profile.updatedAt = nowIso();
+  return { message: "Joining fee paid. Families can now find and book you.", application: toApplicationResponse(profile, user) };
+}
+
 function updateApprovedProfile({ db, user, body }) {
   const profile = requireApplication(db, user, ["approved"]);
   if (!profile) throw new HttpError(404, "Caregiver profile not found.");
@@ -206,7 +231,7 @@ function listCaregivers({ db, query }) {
   let caregivers = [];
 
   for (const profile of db.caregiverProfiles) {
-    if (profile.applicationStatus !== "approved") continue;
+    if (!isCaregiverBookable(profile)) continue;
     if (serviceType && !profile.supportedServiceTypes.includes(String(serviceType))) continue;
     if (day && !profile.availability.some((slot) => slot.day === String(day).toLowerCase())) continue;
     const user = findUser(db, profile.userId);
@@ -250,7 +275,7 @@ function requireVerifiedCaregiver(db, caregiverId) {
 function getAvailability({ db, params }) {
   const user = requireVerifiedCaregiver(db, params.id);
   const profile = caregiverProfileOf(db, user._id);
-  if (!profile || profile.applicationStatus !== "approved") {
+  if (!profile || !isCaregiverBookable(profile)) {
     throw new HttpError(404, "Caregiver availability is not available.");
   }
   return {
@@ -312,6 +337,7 @@ export const caregiverRoutes = [
   ["POST", "/caregivers/application/document", uploadDocument, caregiver],
   ["POST", "/caregivers/application/submit", submitApplication, caregiver],
   ["PUT", "/caregivers/profile", updateApprovedProfile, caregiver],
+  ["POST", "/caregivers/joining-fee/pay", payJoiningFee, caregiver],
   ["GET", "/caregivers/:id/reviews", listPublicReviews, familyOrAdmin],
   ["GET", "/caregivers/:id/availability", getAvailability, familyOrAdmin],
 ];

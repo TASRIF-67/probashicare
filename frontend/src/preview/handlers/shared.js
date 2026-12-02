@@ -12,6 +12,35 @@ export const PREMIUM_ENTITLEMENTS = [
   "advanced_vitals",
 ];
 
+/** The caregiver joining fee, as in backend/config/caregiverFee.js. */
+export const CAREGIVER_JOINING_FEE = Object.freeze({ amount: 500, currency: "BDT" });
+
+/**
+ * Mirrors backend utils/caregiverBookable.js: approved, and the joining fee not
+ * outstanding (profiles approved before the fee have no record and count as settled).
+ * @param {object|null|undefined} profile - Caregiver profile.
+ * @returns {boolean} True when families can find and book the caregiver.
+ */
+export function isCaregiverBookable(profile) {
+  return profile?.applicationStatus === "approved" && profile?.joiningFee?.status !== "unpaid";
+}
+
+/**
+ * Mirrors backend joiningFeeView().
+ * @param {object|null|undefined} profile - Caregiver profile.
+ * @returns {{status: string, amount: number, currency: string, paidAt: string|null, reference: string}} Fee view.
+ */
+export function joiningFeeView(profile) {
+  const fee = profile?.joiningFee || {};
+  return {
+    status: fee.status || "not-required",
+    amount: fee.amount ?? CAREGIVER_JOINING_FEE.amount,
+    currency: fee.currency || CAREGIVER_JOINING_FEE.currency,
+    paidAt: fee.paidAt || null,
+    reference: fee.reference || "",
+  };
+}
+
 export function findUser(db, userId) {
   return db.users.find((user) => user._id === userId) || null;
 }

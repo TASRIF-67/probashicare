@@ -4,6 +4,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
 import { weekday } from "../utils/bookingSchedule.js";
 import { careNow } from "../utils/careTime.js";
+import { BOOKABLE_CAREGIVER_FILTER, isCaregiverBookable } from "../utils/caregiverBookable.js";
 
 /**
  * Creates the privacy-safe caregiver information shown in the marketplace.
@@ -50,7 +51,8 @@ function sanitizeCaregiverSummary(
 export async function listCaregivers(request, response) {
   const { serviceType, day, availableOn } = request.query;
 
-  const match = { applicationStatus: "approved" };
+  // Approved and not waiting on the joining fee.
+  const match = { ...BOOKABLE_CAREGIVER_FILTER };
 
   if (serviceType) {
     match.supportedServiceTypes = { $in: [String(serviceType)] };
@@ -165,7 +167,7 @@ export async function getCaregiverAvailability(request, response) {
   }
 
   const caregiverProfile = await CaregiverProfile.findOne({ userId: caregiverUser._id });
-  if (!caregiverProfile || caregiverProfile.applicationStatus !== "approved") {
+  if (!caregiverProfile || !isCaregiverBookable(caregiverProfile)) {
     throw new ApiError(404, "Caregiver availability is not available.");
   }
 

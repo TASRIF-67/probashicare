@@ -41,7 +41,7 @@ const SIGNUP_COPY = {
       { icon: SendIcon, text: "We email you a link to confirm your address." },
       { icon: FileTextIcon, text: "You fill in an application: experience, skills, languages, the area you cover, your rates and the hours you can work. It saves as a draft." },
       { icon: UploadIcon, text: "You may be asked to upload an identity document." },
-      { icon: BadgeCheckIcon, text: "An administrator reads the application. Families can book you once it is approved. Applying and taking bookings is free for caregivers." },
+      { icon: BadgeCheckIcon, text: "An administrator reads the application. Applying is free; once it is approved, a one-time ৳500 joining fee lets families find and book you." },
     ],
   },
 };

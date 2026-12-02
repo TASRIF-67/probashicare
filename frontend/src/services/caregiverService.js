@@ -64,8 +64,19 @@ async function listCaregivers(params = {}) {
   return response.data.data;
 }
 
+/**
+ * Pays the one-time joining fee after approval (simulated in this prototype).
+ * @returns {Promise<{message: string, application: object}>} The application, now with `joiningFee.status: "paid"`.
+ * @sideEffects Calls POST `/caregivers/joining-fee/pay`.
+ */
+async function payJoiningFee() {
+  const response = await api.post("/caregivers/joining-fee/pay");
+  return response.data.data;
+}
+
 export const caregiverService = {
   getApplication,
+  payJoiningFee,
   saveDraft,
   uploadDocument,
   submitApplication,

@@ -9,6 +9,7 @@ import {
   elderDisplayName,
   findElderlyProfile,
   findUser,
+  isCaregiverBookable,
   requireEntitlement,
   requireFamilyProfile,
   syncAssignmentFromBooking,
@@ -164,7 +165,7 @@ function validateBookingRequest(db, user, body) {
     throw fail({ caregiverId: "Choose a verified caregiver." });
   }
   const caregiverProfile = caregiverProfileOf(db, caregiverUser._id);
-  if (!caregiverProfile || caregiverProfile.applicationStatus !== "approved") {
+  if (!caregiverProfile || !isCaregiverBookable(caregiverProfile)) {
     throw fail({ caregiverId: "This caregiver is unavailable." });
   }
   if (!caregiverProfile.supportedServiceTypes.includes(serviceType)) {
@@ -369,6 +370,59 @@ function updateCaregiverBookingStatus({ db, user, params, body }) {
   return { message: "Booking " + status + ".", booking: formatBooking(db, booking) };
 }
 
+// ───────────────────────── Arrived / left ─────────────────────────
+
+const careClock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "numeric", minute: "2-digit", hour12: true });
+
+/** Mirrors backend recordVisitPresence(): today's visit only, arrival before leaving, once each. */
+function recordVisitPresence({ db, user, params, body }) {
+  requireApplication(db, user, ["approved"]);
+  if (!isObjectId(params.bookingId)) throw new HttpError(404, "Booking not found.");
+  const event = String(body?.event || "");
+  const date = String(body?.date || "");
+  const timeSlot = String(body?.timeSlot || "");
+  if (!["arrived", "left"].includes(event)) throw new HttpError(422, "Choose arrived or left.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(422, "Give the visit date as YYYY-MM-DD.");
+  if (!TIME_SLOT_PATTERN.test(timeSlot)) throw new HttpError(422, "Give the visit time as HH:mm-HH:mm.");
+
+  const booking = db.bookings.find((entry) => entry._id === params.bookingId && entry.caregiverId === user._id);
+  if (!booking) throw new HttpError(404, "Booking not found.");
+  if (!["accepted", "confirmed"].includes(booking.status)) throw new HttpError(409, "Arrival can be recorded only for an accepted booking.");
+  const visit = (booking.occurrences || []).find((entry) => String(entry.date).slice(0, 10) === date && entry.timeSlot === timeSlot);
+  if (!visit) throw new HttpError(404, "This visit is not part of the booking.");
+  if (date !== careNow().dateKey) throw new HttpError(409, "Arrival and leaving can be recorded only on the day of the visit.");
+  if (event === "arrived" && visit.arrivedAt) throw new HttpError(409, "Your arrival is already recorded.");
+  if (event === "left" && !visit.arrivedAt) throw new HttpError(409, "Record your arrival first.");
+  if (event === "left" && visit.leftAt) throw new HttpError(409, "Your leaving is already recorded.");
+
+  const now = new Date();
+  visit[event === "arrived" ? "arrivedAt" : "leftAt"] = now.toISOString();
+  booking.updatedAt = nowIso();
+
+  const caregiverName = user.name || "Your caregiver";
+  const elderlyName = elderDisplayName(findElderlyProfile(db, booking.elderlyProfileId), "your parent");
+  const clock = careClock.format(now);
+  createNotification(db, {
+    recipientUserId: booking.familyMemberId,
+    actorUserId: user._id,
+    type: event === "arrived" ? "visit-arrived" : "visit-left",
+    priority: "important",
+    title: event === "arrived" ? `${caregiverName} arrived` : `${caregiverName} left`,
+    message: event === "arrived"
+      ? `${caregiverName} arrived for ${elderlyName}'s visit at ${clock} Bangladesh time.`
+      : `${caregiverName} left after ${elderlyName}'s visit at ${clock} Bangladesh time.`,
+    actionPath: "/dashboard",
+    relatedEntityType: "booking",
+    relatedEntityId: booking._id,
+    eventKey: `visit:${booking._id}:${date}:${timeSlot}:${event}`,
+  });
+
+  return {
+    message: event === "arrived" ? "Arrival recorded. The family has been told." : "Leaving recorded. The family has been told.",
+    booking: formatBooking(db, booking),
+  };
+}
+
 // ───────────────────────── Feedback and complaints ─────────────────────────
 
 function requireCompletedBooking(db, user, bookingId, notCompletedMessage) {
@@ -507,4 +561,5 @@ export const bookingRoutes = [
   ["PATCH", "/bookings/:bookingId/cancel", cancelMyBooking, family],
   ["GET", "/caregivers/bookings/mine", listCaregiverBookings, caregiver],
   ["PATCH", "/caregivers/bookings/:bookingId/status", updateCaregiverBookingStatus, caregiver],
+  ["POST", "/caregivers/bookings/:bookingId/visits/presence", recordVisitPresence, caregiver],
 ];

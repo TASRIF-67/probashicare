@@ -112,6 +112,34 @@ async function run() {
   const sameDay = await callApi("/bookings", { method: "POST", cookie: familyACookie, expectedStatus: 201, body: payload({ caregiver, elderly: elderlyA, startDate: today }) });
   await callApi(`/bookings/${sameDay.payload.data.booking._id}/cancel`, { method: "PATCH", cookie: familyACookie });
 
+  // Arrived / left on today's visit: only for an accepted booking, only in order, once each; the family is told.
+  const visitToday = await callApi("/bookings", { method: "POST", cookie: familyACookie, expectedStatus: 201, body: payload({ caregiver, elderly: elderlyA, startDate: today }) });
+  const visitId = visitToday.payload.data.booking._id;
+  const presencePath = `/caregivers/bookings/${visitId}/visits/presence`;
+  const presence = (event, overrides = {}) => ({ date: today, timeSlot: "00:00-23:59", event, ...overrides });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("arrived"), expectedStatus: 409 });
+  await callApi(`/caregivers/bookings/${visitId}/status`, { method: "PATCH", cookie: caregiverCookie, body: { status: "accepted" } });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("left"), expectedStatus: 409 });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("arrived", { date: addDays(1) }), expectedStatus: 404 });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("came"), expectedStatus: 422 });
+  await callApi(presencePath, { method: "POST", cookie: familyACookie, body: presence("arrived"), expectedStatus: 403 });
+  const arrived = await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("arrived") });
+  if (!arrived.payload.data.booking.occurrences.find((visit) => visit.timeSlot === "00:00-23:59")?.arrivedAt) {
+    throw new Error("Arrival was not recorded on today's visit.");
+  }
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("arrived"), expectedStatus: 409 });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("left") });
+  await callApi(presencePath, { method: "POST", cookie: caregiverCookie, body: presence("left"), expectedStatus: 409 });
+  const familyVisit = (await callApi("/bookings", { cookie: familyACookie })).payload.data.bookings.find((booking) => booking._id === visitId);
+  if (!familyVisit?.occurrences?.[0]?.arrivedAt || !familyVisit.occurrences[0].leftAt) {
+    throw new Error("The family did not see the arrival and leaving times.");
+  }
+  const presenceNotices = await Notification.find({ recipientUserId: familyA._id, type: { $in: ["visit-arrived", "visit-left"] } });
+  if (presenceNotices.length !== 2 || !presenceNotices.every((notice) => /Bangladesh time/.test(notice.message))) {
+    throw new Error(`Expected one arrival and one leaving notification, found ${presenceNotices.length}.`);
+  }
+  await callApi(`/bookings/${visitId}/cancel`, { method: "PATCH", cookie: familyACookie });
+
   await callApi("/bookings", { method: "POST", cookie: familyACookie, expectedStatus: 404, body: payload({ caregiver, elderly: elderlyB, startDate: addDays(1) }) });
 
   const rangeStart = addDays(2);

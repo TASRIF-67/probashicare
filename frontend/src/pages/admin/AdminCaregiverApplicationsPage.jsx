@@ -217,11 +217,16 @@ export function AdminCaregiverApplicationsPage() {
                       <AdminTimestamp value={application.submittedAt} fallback="Not submitted" />
                     </td>
                     <td data-label="Status">
-                      <StatusTag
-                        status={application.applicationStatus}
-                        domain="application"
-                        label={APPLICATION_STATUS_LABELS[application.applicationStatus]}
-                      />
+                      <span className="admin-cell">
+                        <StatusTag
+                          status={application.applicationStatus}
+                          domain="application"
+                          label={APPLICATION_STATUS_LABELS[application.applicationStatus]}
+                        />
+                        {application.applicationStatus === "approved" && application.joiningFee?.status === "unpaid" && (
+                          <span className="admin-cell__sub">Joining fee not paid</span>
+                        )}
+                      </span>
                     </td>
                     {/* The row opens the application too; the button says so. */}
                     <td className="admin-td-action">

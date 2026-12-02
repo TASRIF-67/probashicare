@@ -14,7 +14,7 @@ import { CareNote } from "../ui/CareNote.jsx";
 import { SkeletonRows, SkeletonText } from "../ui/LoadState.jsx";
 import { StatCard } from "../ui/StatCard.jsx";
 import { StatusTag } from "../ui/StatusTag.jsx";
-import { formatCalendarDate, formatCareTimeRange } from "../../lib/careTime.js";
+import { formatCalendarDate, formatCareTime, formatCareTimeRange } from "../../lib/careTime.js";
 import { plural } from "../../lib/format.js";
 import { normalizeApiError } from "../../services/api.js";
 import { TodoList, TodoRow } from "./TodoList.jsx";
@@ -350,14 +350,25 @@ export function ComingUpPanel({ status, error, onRetry, visits, requests, parent
         {visits.slice(0, COMING_UP_ROWS).map((visit) => {
           const isNow = visit.start <= now && now < visit.end;
           const service = capitalise(serviceWords(visit.booking.serviceType));
+          // The caregiver's "I've arrived" / "I've left" taps, as soon as they happen.
+          let tag = isNow ? "Now" : "";
+          let tagTone = "info";
+
+          if (visit.occurrence.leftAt) {
+            tag = `Left ${formatCareTime(visit.occurrence.leftAt)}`;
+            tagTone = "neutral";
+          } else if (visit.occurrence.arrivedAt) {
+            tag = `Arrived ${formatCareTime(visit.occurrence.arrivedAt)}`;
+            tagTone = "success";
+          }
 
           return (
             <TodoRow
               key={`${visit.booking._id}-${visit.start.getTime()}`}
               icon={CalendarIcon}
               title={`${dayLabel(visit.occurrence.date, now)}, ${formatCareTimeRange(visit.start, visit.end)}`}
-              tag={isNow ? "Now" : ""}
-              tagTone="info"
+              tag={tag}
+              tagTone={tagTone}
               sub={[visit.booking.caregiver?.name, service].filter(Boolean).join(" · ")}
               to="/bookings"
             />

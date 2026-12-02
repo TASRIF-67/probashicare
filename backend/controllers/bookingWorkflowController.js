@@ -5,8 +5,8 @@ import { FamilyBookingReservation } from "../models/FamilyBookingReservation.js"
 import { syncCareAssignmentFromBooking } from "../services/careAssignmentService.js";
 import { createNotification } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
-import { buildReservationDocuments, hasOccurrenceEnded } from "../utils/bookingSchedule.js";
-import { careStartOfToday } from "../utils/careTime.js";
+import { buildReservationDocuments, dateKey, hasOccurrenceEnded } from "../utils/bookingSchedule.js";
+import { careStartOfToday, careTodayKey } from "../utils/careTime.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
 import { CaregiverComplaint } from "../models/CaregiverComplaint.js";
 import { env } from "../config/env.js";
@@ -409,4 +409,105 @@ export async function updateCaregiverBookingStatus(request, response) {
   }).finally(() => session.endSession());
   if (!booking) throw new ApiError(409, "The booking status changed while it was being reviewed.");
   response.json({ success: true, data: { message: `Booking ${status}.`, booking: formatBooking(booking, null, null, { forCaregiver: true }) } });
+}
+
+const PRESENCE_EVENTS = ["arrived", "left"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const careClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Dhaka",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+/**
+ * POST /api/caregivers/bookings/:bookingId/visits/presence
+ * Body: `{ date: "YYYY-MM-DD", timeSlot: "HH:mm-HH:mm", event: "arrived"|"left" }`.
+ * Success 200: `{ success: true, data: { message, booking } }` with the visit's
+ * `arrivedAt` or `leftAt` set; the family member who booked is notified.
+ * Failure: 422 for a malformed body; 404 for another caregiver's booking or a
+ * visit that is not in it; 409 when the visit is not today (Bangladesh), the
+ * booking is not accepted, arrival is already recorded, or leaving comes
+ * before arrival. Auth: authenticated `caregiver` with an approved application.
+ * @param {import("express").Request} request - Caregiver request with the visit and the event.
+ * @param {import("express").Response} response - Express response writer.
+ * @returns {Promise<void>}
+ * @sideEffects Sets one visit's arrival or leaving time and creates a family notification.
+ */
+export async function recordVisitPresence(request, response) {
+  if (!mongoose.isValidObjectId(request.params.bookingId)) throw new ApiError(404, "Booking not found.");
+
+  const event = String(request.body?.event || "");
+  const date = String(request.body?.date || "");
+  const timeSlot = String(request.body?.timeSlot || "");
+
+  if (!PRESENCE_EVENTS.includes(event)) throw new ApiError(422, "Choose arrived or left.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError(422, "Give the visit date as YYYY-MM-DD.");
+  if (!/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(timeSlot)) throw new ApiError(422, "Give the visit time as HH:mm-HH:mm.");
+
+  const existing = await Booking.findOne({ _id: request.params.bookingId, caregiverId: request.user._id });
+  if (!existing) throw new ApiError(404, "Booking not found.");
+  if (!["accepted", "confirmed"].includes(existing.status)) {
+    throw new ApiError(409, "Arrival can be recorded only for an accepted booking.");
+  }
+
+  const occurrence = (existing.occurrences || []).find((item) => dateKey(item.date) === date && item.timeSlot === timeSlot);
+  if (!occurrence) throw new ApiError(404, "This visit is not part of the booking.");
+  if (date !== careTodayKey()) throw new ApiError(409, "Arrival and leaving can be recorded only on the day of the visit.");
+  if (event === "arrived" && occurrence.arrivedAt) throw new ApiError(409, "Your arrival is already recorded.");
+  if (event === "left" && !occurrence.arrivedAt) throw new ApiError(409, "Record your arrival first.");
+  if (event === "left" && occurrence.leftAt) throw new ApiError(409, "Your leaving is already recorded.");
+
+  const field = event === "arrived" ? "arrivedAt" : "leftAt";
+  const dayStart = new Date(`${date}T00:00:00.000Z`);
+  const now = new Date();
+  const updated = await Booking.findOneAndUpdate(
+    {
+      _id: existing._id,
+      caregiverId: request.user._id,
+      status: { $in: ["accepted", "confirmed"] },
+      occurrences: {
+        $elemMatch: {
+          date: { $gte: dayStart, $lt: new Date(dayStart.getTime() + DAY_MS) },
+          timeSlot,
+          [field]: null,
+          ...(event === "left" ? { arrivedAt: { $ne: null } } : {}),
+        },
+      },
+    },
+    { $set: { [`occurrences.$.${field}`]: now } },
+    { new: true },
+  );
+
+  if (!updated) throw new ApiError(409, "This visit changed while it was being updated. Refresh and try again.");
+
+  const booking = await populateBooking(Booking.findById(updated._id));
+  const caregiverName = booking.caregiverId?.name || "Your caregiver";
+  const elderlyName = booking.elderlyProfileId?.personalInformation
+    ? elderlyDisplayName(booking.elderlyProfileId, "your parent")
+    : "your parent";
+  const clock = careClock.format(now);
+
+  await createNotification({
+    recipientUserId: booking.familyMemberId?._id || booking.familyMemberId,
+    actorUserId: request.user._id,
+    type: event === "arrived" ? "visit-arrived" : "visit-left",
+    priority: "important",
+    title: event === "arrived" ? `${caregiverName} arrived` : `${caregiverName} left`,
+    message: event === "arrived"
+      ? `${caregiverName} arrived for ${elderlyName}'s visit at ${clock} Bangladesh time.`
+      : `${caregiverName} left after ${elderlyName}'s visit at ${clock} Bangladesh time.`,
+    actionPath: "/dashboard",
+    relatedEntityType: "booking",
+    relatedEntityId: booking._id,
+    eventKey: `visit:${booking._id}:${date}:${timeSlot}:${event}`,
+  });
+
+  response.json({
+    success: true,
+    data: {
+      message: event === "arrived" ? "Arrival recorded. The family has been told." : "Leaving recorded. The family has been told.",
+      booking: formatBooking(booking, null, null, { forCaregiver: true }),
+    },
+  });
 }
