@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { ChevronLeftIcon } from "../Icons.jsx";
 
-const LATIN_ONLY = /^[\u0000-\u024F\u2000-\u206F\u20A0-\u20CF]*$/;
+// Whitespace, Latin (basic to extended-B), general punctuation and currency signs.
+const LATIN_ONLY = /^[\s\u0020-\u024F\u2000-\u206F\u20A0-\u20CF]*$/;
 
 /**
  * Renders the page's one header and its single `<h1>` (24 px, 700).

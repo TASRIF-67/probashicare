@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Button } from "../Button.jsx";
 import { Modal } from "../Modal.jsx";
+import { formatViewerDate } from "../../lib/format.js";
 
 /**
  * Displays one controlled renewal reminder.
@@ -17,19 +18,26 @@ export function SubscriptionExpiryModal({
     reminder?.dismissedUntil &&
     new Date(reminder.dismissedUntil).getTime() > Date.now();
   const isOpen = Boolean(reminder) && !dismissalIsActive;
+  // Wording: plan copy deck §7.
+  const endsAt = reminder?.metadata?.periodEndsAt || null;
+  const hasEnded = endsAt ? new Date(endsAt).getTime() <= Date.now() : reminder?.type === "subscription_expired";
+  const date = endsAt ? formatViewerDate(endsAt) : "";
+  let body = reminder?.message || "";
+
+  if (date) {
+    body = hasEnded
+      ? `Your Family plan ended on ${date}. Visits already booked and their reports carry on.`
+      : `Your Family plan ends on ${date}. After that, visits already booked and their reports carry on; new bookings, charts, alerts and summaries pause until you buy again.`;
+  }
 
   return (
     <Modal
       isOpen={isOpen}
-      title={reminder?.title || "Premium access reminder"}
+      title={reminder?.title || "Your Family plan"}
       onClose={onDismiss}
     >
       <div className="stack">
-        <p>{reminder?.message}</p>
-        <p className="premium-quiet">
-          Existing bookings and stored care information remain available after
-          expiry. New Premium actions will need a renewal.
-        </p>
+        <p>{body}</p>
       </div>
       <div className="modal-actions">
         <Button

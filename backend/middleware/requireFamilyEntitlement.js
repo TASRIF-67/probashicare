@@ -38,7 +38,7 @@ export function requireFamilyEntitlement(entitlement) {
       next(
         new ApiError(
           403,
-          "Only family accounts can use Family Premium features.",
+          "Only family accounts can use Family plan features.",
         ),
       );
       return;
@@ -52,7 +52,7 @@ export function requireFamilyEntitlement(entitlement) {
         next(
           new ApiError(
             403,
-            "An active trial or Premium subscription is required for this feature.",
+            "This needs the Family plan or its free trial.",
             {
               code: "PREMIUM_REQUIRED",
               entitlement,

@@ -10,11 +10,13 @@ import {
   FileTextIcon,
   InfoIcon,
   MoneyIcon,
+  RefreshIcon,
   SearchIcon,
   ShieldCheckIcon,
   UploadIcon,
 } from "../components/Icons.jsx";
 import { Money } from "../components/ui/Money.jsx";
+import { StatusTag } from "../components/ui/StatusTag.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useAsync } from "../hooks/useAsync.js";
 import { getHomePath } from "../hooks/useAuthRedirect.js";
@@ -33,6 +35,15 @@ import {
   TwoClocksChip,
   TwoPlaces,
 } from "./home/HomeVisuals.jsx";
+import {
+  FREE_POINTS,
+  OFFER,
+  PLAN_POINTS,
+  PLAN_TERMS,
+  monthlyPrice,
+  visiblePlans,
+  yearlySaving,
+} from "./home/planOffer.js";
 
 const HEADER_LINKS = [
   { href: "#platform", label: "For families" },
@@ -42,17 +53,33 @@ const HEADER_LINKS = [
 ];
 
 /**
- * The plan catalogue as the server defines it (`backend/config/subscriptionPlans.js`).
+ * The plans on sale as the server defines them (`backend/config/subscriptionPlans.js`).
  * `GET /subscriptions/plans` needs a signed-in session, so a signed-out visitor is
  * shown this copy; a signed-in visitor gets the live list from the API instead.
  */
 const PUBLISHED_PLANS = [
-  { code: "day_pass", name: "Day Pass", durationType: "hours", durationValue: 24, price: 199 },
   { code: "monthly", name: "Monthly", durationType: "months", durationValue: 1, price: 1499 },
   { code: "yearly", name: "Yearly", durationType: "years", durationValue: 1, price: 14999 },
 ];
 
 const DURATION_UNITS = { hours: "hour", months: "month", years: "year" };
+
+/**
+ * Ways into the sample-data copy, one per persona. Shown only when the app runs on sample data
+ * (`__PC_MOCK__` is a compile-time constant, false in every normal build, so this list and the
+ * block that uses it are dropped from the deployable bundle). Each is a full page load: the
+ * sample-data layer reads the persona from the address when the page starts.
+ */
+const SAMPLE_PERSONAS = __PC_MOCK__
+  ? [
+    { href: "/dashboard?previewRole=family", label: "Family abroad", who: "Nusrat, living in Toronto" },
+    { href: "/caregiver/dashboard?previewRole=caregiver", label: "Caregiver", who: "Shahana, on today's visit" },
+    { href: "/admin?previewRole=admin", label: "Admin", who: "Reviews new caregivers" },
+  ]
+  : [];
+
+/** The icon beside each "Good to know" question, by the key `planOffer.js` gives it. */
+const TERM_ICONS = { trial: ClockIcon, payment: RefreshIcon, ends: CalendarIcon, fee: MoneyIcon };
 
 /** True statements about the product, nothing counted or claimed beyond it. */
 const FACTS = [
@@ -104,7 +131,7 @@ const FEATURES = [
       "Blood pressure, blood sugar and weight",
       "An alert when a reading needs your attention",
     ],
-    note: "Trends and alerts are part of a plan.",
+    note: "Charts and alerts are part of the Family plan.",
     Visual: TrendCard,
   },
   {
@@ -159,12 +186,6 @@ const REVIEW_STEPS = [
   },
 ];
 
-/** What every plan gives, after its own length. */
-const PLAN_POINTS = [
-  "Book one visit, a weekly schedule or long-term care",
-  "Reading trends and alerts",
-];
-
 /** How a caregiver starts, in the product's real order. */
 const CAREGIVER_STEPS = [
   { icon: FileTextIcon, title: "Apply", body: "Fill in the application. It saves as a draft." },
@@ -217,10 +238,13 @@ export function HomePage() {
   const [now] = useState(() => new Date());
   const isSignedIn = status === "authenticated" && Boolean(user);
   const livePlans = useAsync(() => subscriptionService.listPlans(), [isSignedIn], { enabled: isSignedIn });
-  const plans = livePlans.status === "ready" && livePlans.data?.plans?.length
+  const plans = visiblePlans(livePlans.status === "ready" && livePlans.data?.plans?.length
     ? livePlans.data.plans
-    : PUBLISHED_PLANS;
-  const lowestPrice = Math.min(...plans.map((plan) => plan.price));
+    : PUBLISHED_PLANS);
+  const monthly = plans.find((plan) => plan.code === "monthly");
+  const yearly = plans.find((plan) => plan.code === "yearly");
+  const saving = yearlySaving(plans);
+  const lowestPerMonth = Math.min(...plans.map(monthlyPrice).filter((value) => value !== null));
   const isFamily = user?.role === "family";
   const planLink = user ? "/subscription" : "/signup";
   const showPlanButtons = !user || isFamily;
@@ -230,7 +254,10 @@ export function HomePage() {
       <PublicHeader links={HEADER_LINKS} />
 
       <main id="main" tabIndex={-1} className="home-main">
-        <section className="public-container home-hero" aria-labelledby="home-title">
+        <section
+          className={__PC_MOCK__ ? "public-container home-hero home-hero--sample" : "public-container home-hero"}
+          aria-labelledby="home-title"
+        >
           <p className="home-kicker home-hero-kicker">For families abroad</p>
           <h1 className="home-title" id="home-title">
             Look after a parent in Bangladesh from wherever you live.
@@ -252,9 +279,30 @@ export function HomePage() {
           </div>
           {!user && (
             <p className="home-fineprint">
-              An account is free. Booking a visit needs a plan, from {formatMoney(lowestPrice)}.{" "}
-              <a className="home-fineprint-link" href="#plans">See the plans</a>
+              An account is free. Booking a caregiver needs the {OFFER.planName}
+              {monthly && yearly
+                ? <>: {formatMoney(monthly.price)} a month, or {formatMoney(monthlyPrice(yearly))} a month paid yearly, after a free 7-day trial.</>
+                : <>, after a free 7-day trial.</>}{" "}
+              <a className="home-fineprint-link" href="#plans">See what is free</a>
             </p>
+          )}
+          {__PC_MOCK__ && SAMPLE_PERSONAS.length > 0 && (
+            <div className="home-sample" role="group" aria-labelledby="home-sample-title">
+              <p className="home-sample-title" id="home-sample-title">
+                <StatusTag tone="info" label="Sample data" />
+                <span>This copy runs on invented sample data. Open it as:</span>
+              </p>
+              <ul className="home-sample-links">
+                {SAMPLE_PERSONAS.map((persona) => (
+                  <li key={persona.href}>
+                    <a className="home-sample-link" href={persona.href}>
+                      <span className="home-sample-label">{persona.label}</span>
+                      <span className="home-sample-who">{persona.who}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="home-hero-visual">
             <AppPreview />
@@ -389,42 +437,86 @@ export function HomePage() {
         <section className="public-container home-section" id="plans" aria-labelledby="home-plans-title">
           <div className="home-section-head">
             <p className="home-kicker">Plans</p>
-            <h2 className="home-section-title" id="home-plans-title">The price, before you commit</h2>
-            <p className="home-muted">
-              A plan is needed to book a caregiver and to see reading trends and alerts. Visit
-              reports, care tasks, essentials and doctor visits stay open without one.
-            </p>
+            <h2 className="home-section-title" id="home-plans-title">What is free, and what the {OFFER.planName} adds</h2>
+            <p className="home-muted">One plan covers every parent on your family account. Prices are in taka.</p>
           </div>
-          <ul className="home-plans" aria-label="Plans and prices">
-            {plans.map((plan) => (
-              <li className="panel home-plan" key={plan.code}>
-                <h3 className="home-card-title">{plan.name}</h3>
-                <p className="home-plan-price">
-                  <Money amount={plan.price} />
-                  <span className="home-plan-once">paid once</span>
-                </p>
-                <CheckList
-                  className="home-plan-points"
-                  points={[`Premium for ${describeDuration(plan)}`, ...PLAN_POINTS]}
-                />
-                {showPlanButtons && (
-                  <Link className="button button--secondary home-plan-action" to={planLink}>
-                    Choose {plan.name}
-                  </Link>
+          <div className="home-offer">
+            <div className="panel home-offer-tier">
+              <div className="home-offer-head">
+                <h3 className="home-offer-title">{OFFER.freeName}</h3>
+                <p className="home-plan-price"><Money amount={0} /></p>
+              </div>
+              <CheckList points={FREE_POINTS} />
+            </div>
+            <div className="panel home-offer-tier home-offer-tier--plan">
+              <div className="home-offer-head">
+                <h3 className="home-offer-title">{OFFER.planName}</h3>
+                {Number.isFinite(lowestPerMonth) && (
+                  <p className="home-plan-price">
+                    <span className="home-plan-once">from</span>
+                    <Money amount={lowestPerMonth} />
+                    <span className="home-plan-once">a month</span>
+                  </p>
                 )}
-              </li>
-            ))}
-          </ul>
+              </div>
+              <p className="home-muted home-offer-lead">Everything in the free account, and:</p>
+              <CheckList points={PLAN_POINTS} />
+              <ul className="home-plans" aria-label="Ways to pay for the Family plan">
+                {plans.map((plan) => {
+                  const perMonth = monthlyPrice(plan);
+                  const isYearly = plan.code === "yearly";
+
+                  return (
+                    <li className="home-plan" key={plan.code}>
+                      <div className="home-plan-head">
+                        <h4 className="home-plan-name">{OFFER.planLabels[plan.code] || plan.name}</h4>
+                        {isYearly && saving && <StatusTag tone="success" label={`Saves ${saving.percent}%`} />}
+                      </div>
+                      <p className="home-plan-price">
+                        <Money amount={plan.price} />
+                        <span className="home-plan-once">for {describeDuration(plan)}</span>
+                      </p>
+                      <p className="home-plan-detail">
+                        {OFFER.planPurposes[plan.code]}
+                        {isYearly && perMonth !== null && (
+                          <>
+                            {" "}<Money amount={perMonth} /> a month
+                            {saving && <>, <Money amount={saving.amount} /> less than paying monthly</>}.
+                          </>
+                        )}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              {showPlanButtons && (
+                <Link className="button button--primary home-plan-action" to={planLink}>
+                  {user ? "See plans" : "Start with a free 7-day trial"}
+                </Link>
+              )}
+            </div>
+          </div>
           <div className="home-plan-terms">
-            <p className="home-muted">
-              Each plan is a single payment for a fixed period; nothing renews by itself. A
-              family account can use one free 7-day trial of Premium. A caregiver sets their
-              own hourly and monthly rates, shown on their profile before you book.
-            </p>
+            <h3 className="home-terms-title">Good to know</h3>
+            <ul className="home-terms">
+              {PLAN_TERMS.map((term) => {
+                const Icon = TERM_ICONS[term.icon];
+
+                return (
+                  <li className="home-term" key={term.question}>
+                    <span className="icon-tile icon-tile--sm" aria-hidden="true"><Icon size={16} strokeWidth={1.8} /></span>
+                    <div className="home-term-copy">
+                      <h4 className="home-term-question">{term.question}</h4>
+                      <p className="home-term-answer">{term.text}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
             <div className="alert alert--info">
               <div>
                 <strong className="alert__title">Payments are simulated in this prototype</strong>
-                No real money is taken, and these prices are sample values.
+                No real money is taken, and the prices are sample values.
               </div>
             </div>
           </div>
@@ -437,8 +529,9 @@ export function HomePage() {
               <h2 className="home-section-title" id="home-caregivers-title">Work as a caregiver with ProbashiCare</h2>
               <p>
                 For people in Bangladesh who visit and care for older adults at home. Families
-                book you for the hours you offer, at the rates you set.
+                book you for the hours you offer, at the rates you set, and pay you directly.
               </p>
+              <p className="home-band-note">Applying and taking bookings through ProbashiCare is free for caregivers.</p>
               {!user && (
                 <div className="home-actions">
                   <Link className="button button--primary" to="/caregiver/signup">Apply as a caregiver</Link>

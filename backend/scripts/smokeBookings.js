@@ -134,6 +134,11 @@ async function run() {
   const scheduledStart = addDays(7);
   const scheduled = await callApi("/bookings", { method: "POST", cookie: familyACookie, expectedStatus: 201, body: payload({ caregiver, elderly: elderlyA, bookingType: "scheduled", startDate: scheduledStart, endDate: addDays(20) }) });
   await callApi(`/caregivers/bookings/${scheduled.payload.data.booking._id}/status`, { method: "PATCH", cookie: caregiverCookie, body: { status: "accepted" } });
+  const afterAccept = await callApi("/caregivers/bookings/mine", { cookie: caregiverCookie });
+  const acceptedView = afterAccept.payload.data.bookings.find((booking) => booking._id === scheduled.payload.data.booking._id);
+  if (acceptedView?.elderlyProfile?.address !== "Smoke address" || acceptedView.elderlyProfile.district !== "Dhaka") {
+    throw new Error("An accepted booking did not share the home address and district with its caregiver.");
+  }
   const acceptedAssignment = await CareAssignment.findOne({
     sourceBookingId: scheduled.payload.data.booking._id,
     caregiverUserId: caregiver._id,
@@ -351,6 +356,18 @@ async function run() {
   const familyHistory = await callApi("/bookings", { cookie: familyACookie });
   const caregiverHistory = await callApi("/caregivers/bookings/mine", { cookie: caregiverCookie });
   if (familyHistory.payload.data.count < 4 || caregiverHistory.payload.data.count < 5) throw new Error("Booking history did not expose the full authenticated workflow.");
+  // Where the visit is: the district always; the home address only while the booking is agreed.
+  for (const booking of caregiverHistory.payload.data.bookings) {
+    const place = booking.elderlyProfile || {};
+    const shared = ["accepted", "confirmed"].includes(booking.status);
+    if (place.district !== "Dhaka") throw new Error(`Caregiver booking ${booking.status} is missing the district.`);
+    if (shared ? place.address !== "Smoke address" : place.address !== null) {
+      throw new Error(`Caregiver booking ${booking.status} exposed the wrong address: ${JSON.stringify(place.address)}`);
+    }
+  }
+  if (familyHistory.payload.data.bookings.some((booking) => "address" in (booking.elderlyProfile || {}))) {
+    throw new Error("Family booking responses gained an address field.");
+  }
   await FamilySubscription.updateOne(
     { family: familyA._id },
     {

@@ -69,6 +69,31 @@
     overflow-wrap: anywhere;
   }
 
+  /* Readings: an open panel between Medicine and the observation. */
+  .report-readings {
+    gap: var(--space-5);
+  }
+
+  .report-readings__head {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .report-readings__head .report-group__title {
+    margin: 0;
+  }
+
+  .report-readings__note {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  .report-readings__sugar {
+    display: grid;
+    gap: var(--space-3);
+  }
+
   /* A panel that opens: the summary is its title. */
   .report-more {
     border: 0;
@@ -119,13 +144,39 @@
 
   .report-pressure__pair {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-end;
     gap: var(--space-2);
   }
 
+  /* "Upper" / "Lower" above each box, so the pair explains itself. */
+  .report-pressure__part {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .report-pressure__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  /* Big numeric boxes: readings are typed on a phone, often standing up. */
   .report-pressure__input {
-    width: 5.5rem;
+    width: 6rem;
+    font-size: var(--text-20);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
     text-align: center;
+  }
+
+  /* Level with the boxes, not with the "Upper" / "Lower" labels above them. */
+  .report-pressure__slash,
+  .report-pressure__unit {
+    align-self: flex-end;
+    min-height: var(--control-height);
+    display: inline-flex;
+    align-items: center;
   }
 
   .report-pressure__slash {
@@ -147,6 +198,7 @@
 
   .report-unit__input {
     padding-inline-end: calc(var(--space-16) + var(--space-4));
+    font-variant-numeric: tabular-nums;
   }
 
   .report-unit__unit {
@@ -531,9 +583,10 @@
     gap: var(--space-3);
   }
 
+  /* A heading over the caregiver's note: not smaller than the note under it. */
   .report-letter__subheading {
     margin-top: var(--space-2);
-    font-size: var(--text-14);
+    font-size: var(--text-16);
     font-weight: var(--weight-bold);
     line-height: var(--leading-body);
   }
@@ -596,8 +649,9 @@
     min-width: 0;
   }
 
-  /* The latest report and the report table on the left, alerts on the right;
-     one column, in reading order, below 1200 px. */
+  /* The latest report on the left, alerts on the right; one column, in
+     reading order, below 1200 px. The readings and the report table follow,
+     full width. */
   .health-page__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -628,12 +682,7 @@
 
     .health-page__alerts {
       grid-column: 2;
-      grid-row: 1 / span 2;
-    }
-
-    .health-page__reports {
-      grid-column: 1;
-      grid-row: 2;
+      grid-row: 1;
     }
   }
 

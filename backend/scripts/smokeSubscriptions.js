@@ -6,7 +6,6 @@ import { env, validateEnvironment } from "../config/env.js";
 import { FamilySubscription } from "../models/FamilySubscription.js";
 import { Notification } from "../models/Notification.js";
 import { SubscriptionPayment } from "../models/SubscriptionPayment.js";
-import { SubscriptionPlan } from "../models/SubscriptionPlan.js";
 import { User } from "../models/User.js";
 import { synchronizeSubscriptionPlans } from "../services/subscriptionPlanService.js";
 import { expireStalePrototypePayments } from "../services/prototypePaymentService.js";
@@ -127,8 +126,10 @@ async function run() {
   const plans = await callApi("/subscriptions/plans", {
     cookie: familyACookie,
   });
-  if (plans.payload.data.plans.length !== 3) {
-    throw new Error("Expected three active subscription plans.");
+  // The Family plan is sold monthly and yearly; the Day Pass is kept only for history.
+  const planCodes = plans.payload.data.plans.map((plan) => plan.code).sort().join(",");
+  if (planCodes !== "monthly,yearly") {
+    throw new Error("Expected the monthly and yearly plans only, received: " + planCodes);
   }
 
   await callApi("/subscriptions/trial/activate", {
@@ -150,19 +151,26 @@ async function run() {
     expectedStatus: 409,
   });
 
+  await callApi("/subscriptions/purchase", {
+    method: "POST",
+    cookie: familyACookie,
+    expectedStatus: 409,
+    body: { planCode: "day_pass", paymentMethod: "test_wallet" },
+  });
+
   const pending = await callApi("/subscriptions/purchase", {
     method: "POST",
     cookie: familyACookie,
     expectedStatus: 201,
     body: {
-      planCode: "day_pass",
+      planCode: "monthly",
       paymentMethod: "test_wallet",
       price: 1,
       durationValue: 999,
     },
   });
   const payment = pending.payload.data.payment;
-  if (payment.amount !== 199 || payment.planSnapshot.durationValue !== 24) {
+  if (payment.amount !== 1499 || payment.planSnapshot.durationValue !== 1) {
     throw new Error("Backend-authoritative plan values were not preserved.");
   }
 
@@ -214,7 +222,7 @@ async function run() {
     method: "POST",
     cookie: familyBCookie,
     expectedStatus: 201,
-    body: { planCode: "day_pass", paymentMethod: "test_wallet" },
+    body: { planCode: "yearly", paymentMethod: "test_wallet" },
   });
   const futureClock = new Date(Date.now() + 20 * 60 * 1000);
   await expireStalePrototypePayments({

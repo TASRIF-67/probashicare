@@ -38,7 +38,7 @@ export function errorHandler(error, _request, response, _next) {
         ? "Please correct the submitted information."
         : isDuplicateKeyError
           ? "A record with that unique information already exists."
-          : "An unexpected server error occurred.";
+          : "Something went wrong on our side. Please try again in a moment.";
   const validationDetails = isValidationError
     ? Object.fromEntries(
         Object.entries(error.errors).map(([field, issue]) => [field, issue.message]),

@@ -37,6 +37,9 @@
  *   Use <StatCard>. Every figure is real data; show "—" and a muted note when
  *   there is none.
  *
+ *   Below 600 px a card is compact: 16 px padding, the 28 px icon beside the
+ *   label, a 20 px figure.
+ *
  * ICON TILE  .icon-tile (+ --sm)   the tinted icon square: 34 px (28 px),
  *            radius 10, teal tint, teal icon.  Hooks: --tile-bg, --tile-fg
  *
@@ -342,6 +345,40 @@
 
   .stat--empty .stat__value {
     color: var(--color-text-muted);
+  }
+
+  /* Phones: a compact card, so four of them leave room on the first screen for
+     what comes next. The icon square (28 px) sits beside the label; the figure
+     and its note span the card. Same rounded grey card and tinted icon. */
+  @media (max-width: 599px) {
+    .stat {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-4);
+    }
+
+    .stat > .stat__icon {
+      --tile-size: 28px;
+      margin-bottom: 0;
+      border-radius: var(--space-2);
+    }
+
+    .stat > :not(.stat__icon, .stat__label) {
+      grid-column: 1 / -1;
+    }
+
+    .stat__label {
+      font-size: var(--text-13);
+    }
+
+    .stat__value {
+      font-size: var(--text-20);
+    }
+
+    .stat__note {
+      font-size: var(--text-13);
+    }
   }
 
   /* ---- Statement: ordinary text now ---- */

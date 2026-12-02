@@ -33,7 +33,8 @@ export const STATUS_MAP = {
   booking: {
     pending: { tone: "attention", label: "Awaiting reply", icon: "clock" },
     accepted: { tone: "success", label: "Accepted", icon: "check" },
-    confirmed: { tone: "success", label: "Confirmed", icon: "check" },
+    // Nothing sets "confirmed" any more; older bookings in that state read as accepted.
+    confirmed: { tone: "success", label: "Accepted", icon: "check" },
     completed: { tone: "success", label: "Completed", icon: "check" },
     declined: { tone: "neutral", label: "Declined", icon: "x" },
     cancelled: { tone: "neutral", label: "Cancelled", icon: "x" },

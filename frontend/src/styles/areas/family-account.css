@@ -122,8 +122,9 @@
     gap: var(--space-1);
   }
 
+  /* A section on the page (h2): larger than the panel titles and questions (16 px) inside it. */
   .plan-section__title {
-    font-size: var(--text-16);
+    font-size: var(--text-18);
     font-weight: var(--weight-bold);
     line-height: var(--leading-body);
     scroll-margin-top: var(--space-16);
@@ -135,7 +136,7 @@
     line-height: var(--leading-body);
   }
 
-  /* Plans: three panels side by side; stacked on phones. */
+  /* Plans: the two ways to pay side by side; stacked on phones. */
   .plan-list {
     display: grid;
     gap: var(--gap-panel);
@@ -183,18 +184,130 @@
     line-height: var(--leading-body);
   }
 
+  .plan-card__per-month {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+  }
+
   .plan-card__choose {
-    justify-self: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
     margin-top: var(--space-2);
+  }
+
+  .plan-card__starts {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .plan-compare__lead {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
   }
 
   @media (min-width: 900px) {
     .plan-list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .plan-card {
-      grid-template-rows: auto auto 1fr auto;
+      grid-template-rows: auto auto auto 1fr auto;
+    }
+  }
+
+  /* Free account vs Family plan: two lists, side by side from 900 px. */
+  .plan-compare {
+    display: grid;
+    gap: var(--gap-panel);
+  }
+
+  .plan-compare__side {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  .plan-compare__title {
+    margin: 0;
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .plan-compare__list {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plan-compare__list li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    line-height: var(--leading-body);
+  }
+
+  .plan-compare__icon {
+    flex: none;
+    margin-top: calc(var(--space-1) / 2);
+    color: var(--color-accent);
+  }
+
+  @media (min-width: 900px) {
+    .plan-compare {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* "Good to know": the terms as the questions a family asks. A 2 × 2 grid of
+     short blocks on wide screens, one column on phones. The question is the
+     heading (16 px, bold, ink); the answer sits under it, regular and muted. */
+  .plan-faq {
+    display: grid;
+    gap: var(--space-6) var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plan-faq__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .plan-faq__text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .plan-faq__question {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
+  }
+
+  .plan-faq__answer {
+    margin: 0;
+    color: var(--color-text-muted);
+    line-height: var(--leading-body);
+  }
+
+  @media (min-width: 900px) {
+    .plan-faq {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 

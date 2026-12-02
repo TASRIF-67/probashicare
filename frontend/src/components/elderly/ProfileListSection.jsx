@@ -20,6 +20,7 @@ import {
   cleanDate,
   readProfileError,
 } from "./profileOptions.js";
+import { personName } from "../../lib/personName.js";
 
 const DATE_OPTIONS = { weekday: false, year: true };
 
@@ -660,7 +661,7 @@ export function ProfileListSection({ sectionKey, profile, canEdit, addRequest = 
   const [removeError, setRemoveError] = useState("");
   const items = profile[sectionKey] || [];
   const sorted = config.sort ? [...items].sort(config.sort) : items;
-  const parentName = profile.personalInformation?.preferredName || profile.personalInformation?.fullName || "this parent";
+  const parentName = personName(profile, "this parent");
 
   useEffect(() => {
     if (addRequest > 0 && canEdit) {

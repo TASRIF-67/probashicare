@@ -13,6 +13,7 @@ import { caregiverFeedbackService } from "../../services/caregiverFeedbackServic
 import { apiMessage } from "./apiMessage.js";
 import { RatingStars } from "./RatingStars.jsx";
 import { serviceLabel } from "./bookingFormat.js";
+import { personName } from "../../lib/personName.js";
 
 const COMPLAINT_CATEGORIES = [
   {
@@ -398,7 +399,7 @@ export function CaregiverFeedbackModal({
         onClose={isSubmitting ? () => {} : onClose}
       >
         <p className="feedback-summary">
-          {serviceLabel(booking.serviceType)} for {booking.elderlyProfile?.name || "your parent"}
+          {serviceLabel(booking.serviceType)} for {personName(booking.elderlyProfile, "your parent")}
           {booking.completedAt && (
             <>
               {" · completed "}
@@ -417,6 +418,9 @@ export function CaregiverFeedbackModal({
           disabled={isSubmitting}
           onChange={showMode}
           options={MODE_OPTIONS}
+          hint={mode === "complaint"
+            ? "A private complaint goes to administrators only. It is never published."
+            : "A review is a rating and a few words the caregiver sees, without your name."}
         />
 
         {content}

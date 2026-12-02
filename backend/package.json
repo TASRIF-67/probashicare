@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch server.js",
     "start": "node server.js",
+    "test": "node --test test/",
     "seed:admin": "node scripts/seedAdmin.js",
     "db:sync-indexes": "node scripts/syncDatabaseIndexes.js",
     "db:migrate-bookings": "node scripts/migrateLegacyBookings.js",

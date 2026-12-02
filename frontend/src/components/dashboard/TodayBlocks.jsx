@@ -1,16 +1,47 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../Button.jsx";
+import {
+  CalendarIcon,
+  ClipboardListIcon,
+  ClockIcon,
+  HeartPulseIcon,
+  ShoppingBasketIcon,
+  StarIcon,
+  StethoscopeIcon,
+} from "../Icons.jsx";
 import { CareNote } from "../ui/CareNote.jsx";
 import { SkeletonRows, SkeletonText } from "../ui/LoadState.jsx";
 import { StatCard } from "../ui/StatCard.jsx";
 import { StatusTag } from "../ui/StatusTag.jsx";
+import { formatCalendarDate, formatCareTimeRange } from "../../lib/careTime.js";
 import { plural } from "../../lib/format.js";
 import { normalizeApiError } from "../../services/api.js";
-import { describeReportFields } from "./statusSentence.js";
-import { dayLabel } from "./todayModel.js";
+import { TodoList, TodoRow } from "./TodoList.jsx";
+import { dayLabel, serviceWords } from "./todayModel.js";
 
 const NEEDS_YOU_VISIBLE = 5;
+const COMING_UP_ROWS = 3;
+
+/* The icon of each kind of "Needs you" row (kinds from `buildNeedsYou`). */
+const NEEDS_LOOK = {
+  approval: { icon: ShoppingBasketIcon, tone: "default" },
+  alert: { icon: HeartPulseIcon, tone: "attention" },
+  "plan reminder": { icon: ClipboardListIcon, tone: "default" },
+  "doctor visit": { icon: StethoscopeIcon, tone: "attention" },
+  booking: { icon: CalendarIcon, tone: "default" },
+  rating: { icon: StarIcon, tone: "default" },
+};
+
+/**
+ * Upper-cases the first letter, for a service name that opens a line.
+ * @param {string} text - Words such as "personal care".
+ * @returns {string} "Personal care".
+ * @sideEffects None.
+ */
+function capitalise(text) {
+  return text ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : "";
+}
 
 /**
  * One line saying that part of the page did not load, with its own Retry.
@@ -111,7 +142,8 @@ export function TodayStat({ icon: Icon, label, value, note, to, href, linkLabel,
 
 /**
  * "Latest report": what the newest submitted visit report says, as a short
- * sentence, with the caregiver's own note and who sent it when.
+ * sentence, with the caregiver's own note and who sent it when. "All reports"
+ * opens the parent's Health page, where every report is listed.
  *
  * @param {object} props - Panel properties.
  * @param {"loading"|"error"|"ready"} props.status - State of the reports request.
@@ -171,10 +203,11 @@ export function LatestReportPanel({ status, error, onRetry, care, report, profil
           {care.signature && <p className="today-report__signature">{care.signature}</p>}
 
           {report && (
-            <div>
+            <div className="today-report__actions">
               <Link className="button button--secondary" to={`/wellness/${profileId}/reports/${report._id}`}>
                 Read the report
               </Link>
+              <Link className="today-panel__link" to={`/wellness/${profileId}`}>All reports</Link>
             </div>
           )}
         </>
@@ -225,49 +258,41 @@ export function NeedsYouPanel({ items, isLoading, failures, onRate, onSnoozePlan
       )}
 
       {visible.length > 0 && (
-        <ul className="today-needs__list">
-          {visible.map((item, index) => {
-            const buttonClass = index === 0 ? "button button--primary" : "button button--secondary";
+        <TodoList label="Needs you">
+          {visible.map((item) => {
+            const look = NEEDS_LOOK[item.kind] || NEEDS_LOOK.booking;
+            const common = {
+              icon: look.icon,
+              tone: look.tone,
+              title: item.title,
+              sub: item.sub,
+              tag: item.tag,
+              action: item.action.label,
+            };
+
+            if (item.action.kind === "rate") {
+              return <TodoRow key={item.id} {...common} onClick={() => onRate(item.action.booking)} />;
+            }
 
             return (
-              <li className="today-needs__item" key={item.id}>
-                <div className="today-needs__text">
-                  <p className="today-needs__title">
-                    {item.title}
-                    {item.tag && <> <StatusTag tone="urgent" label={item.tag} /></>}
-                  </p>
-                  {item.sub && <p className="today-needs__sub">{item.sub}</p>}
-                </div>
-                <div className="today-needs__actions">
-                  {item.action.kind === "rate" ? (
-                    <Button
-                      type="button"
-                      variant={index === 0 ? "primary" : "secondary"}
-                      aria-label={item.title}
-                      onClick={() => onRate(item.action.booking)}
-                    >
-                      {item.action.label}
-                    </Button>
-                  ) : (
-                    <Link className={buttonClass} to={item.action.to} aria-label={`${item.action.label}: ${item.title}`}>
-                      {item.action.label}
-                    </Link>
-                  )}
-                  {item.action.kind === "plan" && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      isLoading={isSnoozing}
-                      onClick={() => onSnoozePlan(item.action.reminderId)}
-                    >
-                      Remind me tomorrow
-                    </Button>
-                  )}
-                </div>
-              </li>
+              <TodoRow
+                key={item.id}
+                {...common}
+                to={item.action.to}
+                extra={item.action.kind === "plan" ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    isLoading={isSnoozing}
+                    onClick={() => onSnoozePlan(item.action.reminderId)}
+                  >
+                    Remind me tomorrow
+                  </Button>
+                ) : null}
+              />
             );
           })}
-        </ul>
+        </TodoList>
       )}
 
       {hidden > 0 && (
@@ -293,115 +318,73 @@ export function NeedsYouPanel({ items, isLoading, failures, onRate, onSnoozePlan
 }
 
 /**
- * The people caring for this parent, each linking to the bookings.
+ * "Coming up": the parent's next visits (when, who, what) and any request a
+ * caregiver has not answered yet. Each row opens Visits. Times are Bangladesh
+ * time, said once in the heading.
  *
  * @param {object} props - Panel properties.
  * @param {"loading"|"error"|"ready"} props.status - State of the bookings request.
  * @param {unknown} props.error - The failure, when there is one.
  * @param {() => void} props.onRetry - Reloads the bookings.
- * @param {object[]} props.team - Entries from `buildCareTeam`.
+ * @param {ReturnType<import("./todayModel.js").listUpcomingVisits>} props.visits - Upcoming visits for this parent, soonest first.
+ * @param {object[]} props.requests - This parent's bookings still waiting for the caregiver's answer.
  * @param {string} props.parentName - The parent's name.
  * @param {Date} props.now - The moment the page was loaded.
  * @returns {import("react").ReactElement} The panel.
  * @sideEffects None.
  */
-export function CareTeamPanel({ status, error, onRetry, team, parentName, now }) {
+export function ComingUpPanel({ status, error, onRetry, visits, requests, parentName, now }) {
   let content = <SkeletonRows count={2} />;
 
   if (status === "error") {
-    content = <BlockError what="The care team" error={error} onRetry={onRetry} />;
-  } else if (status === "ready" && team.length === 0) {
+    content = <BlockError what="The coming visits" error={error} onRetry={onRetry} />;
+  } else if (status === "ready" && visits.length === 0 && requests.length === 0) {
     content = (
       <p className="today-quiet">
-        No caregiver is looking after {parentName} yet. <Link to="/caregivers">Find a caregiver</Link>
+        No visit is booked for {parentName}. <Link to="/caregivers">Find a caregiver</Link>
       </p>
     );
   } else if (status === "ready") {
     content = (
-      <ul className="today-rows">
-        {team.map((member) => (
-          <li key={member.id}>
-            <Link className="row today-rows__row" to={member.awaitingReply ? "/bookings?status=current" : "/bookings"}>
-              <span className="row__main">
-                <span className="row__title">{member.name}</span>
-                <span className="row__sub">
-                  {member.service ? `${member.service.charAt(0).toUpperCase()}${member.service.slice(1)}` : "Care"}
-                  {member.next && `. Next visit ${dayLabel(member.next.occurrence.date, now, { inSentence: true })}`}
-                  {!member.awaitingReply && !member.next && ". No visit ahead"}
-                </span>
-              </span>
-              {member.awaitingReply && <StatusTag status="pending" domain="booking" />}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  return (
-    <section className="panel today-panel today-team" aria-labelledby="today-team-title" aria-busy={status === "loading" || undefined}>
-      <h2 className="block__title today-panel__title" id="today-team-title">Care team</h2>
-      {content}
-    </section>
-  );
-}
-
-/**
- * The recent visit reports as rows: the day, who wrote it, and what was recorded.
- *
- * @param {object} props - Panel properties.
- * @param {"loading"|"error"|"ready"} props.status - State of the reports request.
- * @param {unknown} props.error - The failure, when there is one.
- * @param {() => void} props.onRetry - Reloads the reports.
- * @param {object[]} props.reports - Submitted reports, newest first.
- * @param {string} props.profileId - The parent.
- * @param {Date} props.now - The moment the page was loaded.
- * @returns {import("react").ReactElement} The panel.
- * @sideEffects None.
- */
-export function RecentReportsPanel({ status, error, onRetry, reports, profileId, now }) {
-  let content = <SkeletonRows count={3} />;
-
-  if (status === "error") {
-    content = <BlockError what="The reports" error={error} onRetry={onRetry} />;
-  } else if (status === "ready") {
-    content = (
-      <ul className="today-rows">
-        {reports.map((report) => {
-          const parts = describeReportFields(report);
-          const needsLook = parts.filter((part) => part.attention);
+      <TodoList label="Coming up">
+        {visits.slice(0, COMING_UP_ROWS).map((visit) => {
+          const isNow = visit.start <= now && now < visit.end;
+          const service = capitalise(serviceWords(visit.booking.serviceType));
 
           return (
-            <li key={report._id}>
-              <Link className="row today-rows__row" to={`/wellness/${profileId}/reports/${report._id}`}>
-                <span className="row__main">
-                  <span className="row__title">
-                    {dayLabel(report.visitDate, now)}
-                    {report.caregiver?.name && <span className="today-rows__by">, {report.caregiver.name}</span>}
-                  </span>
-                  <span className="row__sub">
-                    {parts.map((part) => part.text).join(" ") || "No mood, meal or medicine details."}
-                  </span>
-                </span>
-                {needsLook.length > 0 && (
-                  <StatusTag
-                    tone="attention"
-                    label={(needsLook.find((part) => part.key === "medicine") || needsLook[0]).tag}
-                  />
-                )}
-              </Link>
-            </li>
+            <TodoRow
+              key={`${visit.booking._id}-${visit.start.getTime()}`}
+              icon={CalendarIcon}
+              title={`${dayLabel(visit.occurrence.date, now)}, ${formatCareTimeRange(visit.start, visit.end)}`}
+              tag={isNow ? "Now" : ""}
+              tagTone="info"
+              sub={[visit.booking.caregiver?.name, service].filter(Boolean).join(" · ")}
+              to="/bookings"
+            />
           );
         })}
-      </ul>
+        {requests.map((booking) => (
+          <TodoRow
+            key={booking._id}
+            icon={ClockIcon}
+            title={`Request to ${booking.caregiver?.name || "a caregiver"}`}
+            tag="Awaiting reply"
+            tagTone="attention"
+            sub={[capitalise(serviceWords(booking.serviceType)), `from ${formatCalendarDate(booking.startDate)}`].filter(Boolean).join(" · ")}
+            to="/bookings?status=current"
+          />
+        ))}
+      </TodoList>
     );
   }
 
   return (
-    <section className="panel today-panel today-reports" aria-labelledby="today-reports-title" aria-busy={status === "loading" || undefined}>
+    <section className="panel today-panel today-coming" aria-labelledby="today-coming-title" aria-busy={status === "loading" || undefined}>
       <div className="today-panel__head today-panel__head--spread">
-        <h2 className="block__title today-panel__title" id="today-reports-title">Recent reports</h2>
-        <Link className="today-panel__link" to={`/wellness/${profileId}`}>All reports</Link>
+        <h2 className="block__title today-panel__title" id="today-coming-title">
+          Coming up <span className="today-panel__note">Bangladesh time</span>
+        </h2>
+        <Link className="today-panel__link" to="/bookings">All visits</Link>
       </div>
       {content}
     </section>

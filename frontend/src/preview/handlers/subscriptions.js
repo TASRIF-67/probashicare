@@ -82,8 +82,8 @@ function synchronizeReminder(db, subscription) {
   if (remaining <= 0) {
     return upsertNotification(db, subscription.family, periodKey + ":expired", {
       type: "subscription_expired",
-      title: "Subscription expired",
-      message: "Premium access has ended. Existing care history and bookings remain available.",
+      title: "Family plan ended",
+      message: "Your Family plan has ended. Visits already booked and their reports carry on; new bookings, charts, alerts and summaries are paused.",
       metadata: { periodEndsAt: expiry.toISOString() },
     });
   }
@@ -108,10 +108,13 @@ function synchronizeReminder(db, subscription) {
   let nearest = null;
   for (const threshold of thresholds) {
     if (remaining <= threshold.milliseconds) {
+      const isTrial = subscription.status === "trialing";
       nearest = upsertNotification(db, subscription.family, periodKey + ":" + threshold.key, {
-        type: subscription.status === "trialing" ? "trial_expiring" : "subscription_expiring",
-        title: "Premium access expires soon",
-        message: "Your Premium access expires in approximately " + threshold.label + ". Renew to keep Premium tools available.",
+        type: isTrial ? "trial_expiring" : "subscription_expiring",
+        title: isTrial ? "Free trial ends soon" : "Family plan ends soon",
+        message: isTrial
+          ? "Your free trial ends in about " + threshold.label + ". Choose Monthly or Yearly to keep booking and to keep the charts and alerts."
+          : "Your Family plan ends in about " + threshold.label + ". Buy another month or year to keep booking and to keep the charts and alerts.",
         metadata: { threshold: threshold.key, periodEndsAt: expiry.toISOString() },
       });
     }
@@ -139,7 +142,7 @@ function activateTrial({ db, user }) {
   // running must not be replaced by a trial.
   const access = determineAccess(subscription);
   if (access.isPremium && subscription.status === "active") {
-    throw new HttpError(409, "A paid Premium plan is already active, so the free trial cannot be started.");
+    throw new HttpError(409, "A paid Family plan is already active, so the free trial cannot be started.");
   }
   const now = new Date();
   const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * DAY_MS).toISOString();
@@ -244,8 +247,8 @@ function completePayment(db, user, payment) {
   });
   upsertNotification(db, user._id, "payment:" + payment._id + ":completed", {
     type: "payment_completed",
-    title: "Prototype payment completed",
-    message: snapshot.name + " Premium access is active. This was a development simulation.",
+    title: "Test payment completed",
+    message: "Family plan · " + snapshot.name + " is on. This was a development simulation.",
     metadata: { paymentId: payment._id },
   });
   return { payment, subscription, alreadyCompleted: false };

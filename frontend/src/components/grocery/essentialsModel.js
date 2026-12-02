@@ -1,5 +1,6 @@
 import { careDateKey } from "../../lib/careTime.js";
 import { formatMoney, plural } from "../../lib/format.js";
+import { personName } from "../../lib/personName.js";
 
 /*
  * Essentials (grocery requests): the facts every screen in this area shares.
@@ -71,7 +72,7 @@ export function describeMethod(method, role) {
 }
 
 export function getParentName(request) {
-  return request.elderly?.name || "Care recipient";
+  return personName(request.elderly, "Care recipient");
 }
 
 export function getCaregiverName(request) {

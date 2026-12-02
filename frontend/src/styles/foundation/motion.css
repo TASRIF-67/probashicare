@@ -34,6 +34,41 @@
   }
 }
 
+/* Loader: the ring turns while the teal arc grows and shrinks around it. */
+@keyframes pc-loader-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pc-loader-dash {
+  0% {
+    stroke-dasharray: 12 200;
+    stroke-dashoffset: 0;
+  }
+
+  50% {
+    stroke-dasharray: 90 200;
+    stroke-dashoffset: -35;
+  }
+
+  100% {
+    stroke-dasharray: 90 200;
+    stroke-dashoffset: -124;
+  }
+}
+
+/* Full-page loaders fade in after a short delay, so a fast load never flashes. */
+@keyframes pc-loader-appear {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @layer base {
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -43,6 +78,23 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+
+    /* A loader must still show that work is happening: a fixed arc that turns
+       slowly, with no growing or shrinking. */
+    .loader__ring {
+      animation-duration: 2.4s !important;
+      animation-iteration-count: infinite !important;
+    }
+
+    .loader__arc {
+      animation: none !important;
+      stroke-dasharray: 60 200;
+    }
+
+    .spinner {
+      animation-duration: 1.6s !important;
+      animation-iteration-count: infinite !important;
     }
   }
 }

@@ -1,3 +1,5 @@
+import { personName } from "../../lib/personName.js";
+
 /*
  * Shared option lists and small pure helpers for the parent profile screens
  * (the one-screen create form, the parents list and the profile page).
@@ -227,14 +229,13 @@ export function calculateAge(dateOfBirth) {
 }
 
 /**
- * The name a parent goes by.
+ * The name a parent is shown by: their full name.
  * @param {object|null|undefined} profile - Elderly profile from the API.
- * @returns {string} Preferred name, else full name.
+ * @returns {string} Full name (never the family nickname).
  * @sideEffects None.
  */
 export function getDisplayName(profile) {
-  const information = profile?.personalInformation || {};
-  return information.preferredName || information.fullName || "Parent";
+  return personName(profile, "Parent");
 }
 
 /**

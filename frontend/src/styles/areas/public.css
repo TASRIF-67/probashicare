@@ -19,7 +19,8 @@
  *       .home-features  alternating rows: copy · .home-visual
  *       .home-stepper   the caregiver review pipeline
  *       .home-wide      the two clocks and taka
- *       .home-plans     three plan panels
+ *       .home-offer     free account beside the Family plan (.home-plans: its two ways to pay),
+ *                       then .home-plan-terms (.home-terms) and the prototype note
  *       .home-band      the teal-tinted band for caregivers
  *     .home-not         what the service is not
  *
@@ -160,6 +161,65 @@
     white-space: nowrap;
   }
 
+  /* Sample-data builds only: the way into each persona, under the hero's actions. */
+  .home-sample {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .home-sample-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .home-sample-links {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-sample-links > li {
+    display: grid;
+  }
+
+  .home-sample-link {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .home-sample-link:hover {
+    border-color: var(--color-action);
+  }
+
+  .home-sample-label {
+    color: var(--color-action);
+    font-size: var(--text-15);
+    font-weight: var(--weight-bold);
+  }
+
+  .home-sample-who {
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+  }
+
   .home-hero-visual {
     position: relative;
     display: grid;
@@ -212,7 +272,14 @@
   }
 
   .home-app-word {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
     font-weight: var(--weight-bold);
+  }
+
+  .home-app-word .logo__mark {
+    height: 1.4em;
   }
 
   .home-app-body {
@@ -815,9 +882,50 @@
 
   /* ── Plans ─────────────────────────────────────────────────────────────── */
 
-  .home-plans {
+  /* The free account beside the Family plan: two grey panels. */
+  .home-offer {
     display: grid;
     gap: var(--home-gap);
+    min-width: 0;
+  }
+
+  .home-offer-tier {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  /* The plan's panel carries the teal tint so the two levels read apart at a glance. */
+  .home-offer-tier--plan {
+    background: var(--color-action-soft);
+  }
+
+  .home-offer-head {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* The level's name leads its panel; the price under it is a little smaller. */
+  .home-offer-title {
+    margin: 0;
+    font-size: var(--text-22);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-offer-head > .home-plan-price {
+    font-size: var(--text-20);
+  }
+
+  .home-offer-lead {
+    margin: 0;
+  }
+
+  /* The ways to pay for the plan: white cards inside the tinted panel. */
+  .home-plans {
+    display: grid;
+    gap: var(--space-3);
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -826,9 +934,38 @@
 
   .home-plan {
     display: grid;
-    grid-template-rows: auto auto 1fr auto;
-    gap: var(--space-3);
+    align-content: start;
+    gap: var(--space-2);
+    min-width: 0;
     margin: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+
+  .home-plan-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .home-plan-name {
+    margin: 0;
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-plan .home-plan-price {
+    font-size: var(--text-18);
+  }
+
+  .home-plan-detail {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
   }
 
   .home-plan-price {
@@ -855,7 +992,6 @@
 
   .home-plan-action {
     justify-self: start;
-    margin-top: var(--space-2);
   }
 
   .home-plan-terms {
@@ -864,8 +1000,53 @@
     align-items: start;
   }
 
-  .home-plan-terms > p {
+  /* "Good to know": plain questions in ink, each answer muted beneath, a small teal icon beside. */
+  .home-terms-title {
     margin: 0;
+    font-size: var(--text-20);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-terms {
+    display: grid;
+    gap: var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-term {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .home-term-copy {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .home-term-question {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-16);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+  }
+
+  .home-term-answer {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-15);
+  }
+
+  .home-band-note {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
   }
 
   /* ── For caregivers: the teal-tinted band ──────────────────────────────── */
@@ -994,7 +1175,13 @@
     }
 
     .home-plans {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    }
+
+    .home-terms {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--home-gap);
+      row-gap: var(--space-6);
     }
 
     .home-band {
@@ -1026,8 +1213,7 @@
       max-width: calc(var(--space-16) * 9);
     }
 
-    .home-review-notes,
-    .home-plan-terms {
+    .home-review-notes {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--home-gap);
     }
@@ -1038,6 +1224,16 @@
   @media (min-width: 900px) {
     .home-main {
       --home-section-space: calc(var(--space-16) + var(--space-8));
+    }
+
+    /* The free account beside the Family plan, which gets the wider column. */
+    .home-offer {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      align-items: start;
+    }
+
+    .home-terms {
+      column-gap: var(--space-12);
     }
 
     /* Copy on the left, centred against the preview, which spans every row. */
@@ -1073,6 +1269,19 @@
 
     .home-fineprint {
       grid-row: 6;
+    }
+
+    /* A sample-data build adds the persona block as one more row. */
+    .home-hero--sample {
+      grid-template-rows: 1fr auto auto auto auto auto auto 1fr;
+    }
+
+    .home-sample {
+      grid-row: 7;
+    }
+
+    .home-sample-links {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     .home-hero-visual {

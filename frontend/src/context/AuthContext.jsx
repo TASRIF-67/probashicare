@@ -15,8 +15,9 @@ const AuthContext = createContext(null);
 
 /**
  * Waits between automatic attempts to restore the session while the server is
- * unreachable. With the 12 s request timeout this covers roughly a minute, which
- * is how long a sleeping free-tier backend can take to wake.
+ * unreachable. With the 12 s development timeout this covers roughly a minute,
+ * which is how long a sleeping free-tier backend can take to wake; production
+ * builds wait up to 60 s for the first answer (see `services/api.js`).
  */
 const AUTO_RETRY_DELAYS_MS = [2000, 5000, 10000];
 

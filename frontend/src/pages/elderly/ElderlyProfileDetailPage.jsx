@@ -231,10 +231,6 @@ export function ElderlyProfileDetailPage() {
   const metaParts = [];
 
   if (profile) {
-    if (personal.preferredName && personal.preferredName !== personal.fullName) {
-      metaParts.push(`Known as ${personal.preferredName}`);
-    }
-
     if (age !== null) {
       metaParts.push(`${age} years old`);
     }
@@ -258,7 +254,7 @@ export function ElderlyProfileDetailPage() {
         meta={metaParts.length > 0 ? metaParts.join(" · ") : undefined}
         actions={profile ? (
           <nav className="profile-links" aria-label={`Care for ${displayName}`}>
-            <Link className="button button--secondary" to={`/wellness/${profileId}`}>Wellness reports</Link>
+            <Link className="button button--secondary" to={`/wellness/${profileId}`}>Health</Link>
             <Link className="button button--secondary" to={`/care-tasks/${profileId}`}>Care tasks</Link>
             <Link className="button button--primary" to="/caregivers">Book a visit</Link>
           </nav>
@@ -373,6 +369,9 @@ export function ElderlyProfileDetailPage() {
                     />
                   ) : (
                     <dl className="profile-facts">
+                      {personal.preferredName && personal.preferredName !== personal.fullName && (
+                        <Fact label="Known at home as">{personal.preferredName}</Fact>
+                      )}
                       <Fact label="Date of birth">
                         {personal.dateOfBirth && (
                           <>

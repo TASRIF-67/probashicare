@@ -22,7 +22,6 @@ import {
   UNIT_SUGAR,
   UNIT_WEIGHT,
   assignmentTypeLabel,
-  formatBloodPressure,
   formatBloodSugar,
   formatWeight,
   getElderlyName,
@@ -79,7 +78,8 @@ function toFormValue(report) {
             ? "unknown"
             : "",
       weightKg: sourceVitals.weightKg ?? "",
-      measuredAt: toCareInputValue(sourceVitals.measuredAt),
+      // Pre-filled with now so readings need no typing for the time; sent only with a reading.
+      measuredAt: sourceVitals.measuredAt ? toCareInputValue(sourceVitals.measuredAt) : careNowInputValue(),
     },
     exerciseDurationMinutes: source.exerciseDurationMinutes ?? "",
     observations: source.observations || "",
@@ -266,8 +266,8 @@ function UnitField({ label, unit, value, error, hint, inputMode = "decimal", dis
  * Renders the caregiver's visit report as one screen.
  *
  * Routine report: three chips (mood, meals, medicine — never pre-selected),
- * one observation phrase, then "Send report" and a confirmation. Readings,
- * check-out and the hand-off note open on the same screen.
+ * the readings (always open, optional), one observation phrase, then "Send
+ * report" and a confirmation. Check-out and the hand-off note open on the same screen.
  *
  * @param {{report?: object|null, assignments: object[], errors?: object, isBusy?: boolean, initialAssignmentId?: string, onSaveDraft: (payload: object) => void, onRequestSubmit: (payload: object, context: {recipientName: string, familyName: string}) => void, onEdit?: () => void}} props - Existing draft, available assignments, server field messages, busy state, an optional assignment to start on, and the save / send callbacks. Both callbacks receive the request body with Bangladesh-zoned times. `onEdit` is called whenever the caregiver changes something, so the page can warn before unsaved work is lost.
  * @returns {import("react").ReactElement} One-screen controlled report form.
@@ -284,11 +284,12 @@ export function WellnessReportForm({
   onEdit,
 }) {
   const [value, setValue] = useState(() => toFormValue(report));
-  const [isReadingsOpen, setIsReadingsOpen] = useState(() => hasAnyReading(toFormValue(report).vitals));
   const [isMoreOpen, setIsMoreOpen] = useState(() => hasAnyExtra(toFormValue(report)));
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
   const formReference = useRef(null);
   const diastolicReference = useRef(null);
+  // True once the caregiver sets "Measured at" themselves; until then the first reading restamps it with now.
+  const measuredAtEditedRef = useRef(Boolean(report?.vitals?.measuredAt));
   const loadedReportId = useRef(report?._id || null);
   const bloodPressureId = useId();
   const checkOutId = useId();
@@ -303,7 +304,7 @@ export function WellnessReportForm({
     if (previousId && nextId && previousId !== nextId) {
       const nextValue = toFormValue(report);
       setValue(nextValue);
-      setIsReadingsOpen(hasAnyReading(nextValue.vitals));
+      measuredAtEditedRef.current = Boolean(report?.vitals?.measuredAt);
       setIsMoreOpen(hasAnyExtra(nextValue));
     }
   }, [report]);
@@ -316,10 +317,6 @@ export function WellnessReportForm({
 
     if (!fields.length) {
       return;
-    }
-
-    if (fields.some((field) => field.startsWith("vitals."))) {
-      setIsReadingsOpen(true);
     }
 
     if (fields.some((field) => MORE_FIELDS.includes(field))) {
@@ -401,8 +398,8 @@ export function WellnessReportForm({
   }
 
   /**
-   * Updates one nested vitals field. The first reading entered stamps
-   * "measured at" with the current Bangladesh time.
+   * Updates one nested vitals field. Until the caregiver sets "Measured at"
+   * themselves, entering a reading stamps it with the current Bangladesh time.
    * @param {string} field - Vitals property name.
    * @param {string} nextValue - New controlled input value.
    * @returns {void}
@@ -412,7 +409,9 @@ export function WellnessReportForm({
     edit((current) => {
       const vitals = { ...current.vitals, [field]: nextValue };
 
-      if (field !== "measuredAt" && field !== "bloodSugarContext" && nextValue !== "" && !current.vitals.measuredAt) {
+      if (field === "measuredAt") {
+        measuredAtEditedRef.current = true;
+      } else if (field !== "bloodSugarContext" && nextValue !== "" && !measuredAtEditedRef.current) {
         vitals.measuredAt = careNowInputValue();
       }
 
@@ -486,7 +485,6 @@ export function WellnessReportForm({
   const extraFacts = [formatBloodSugar(value.vitals), formatWeight(value.vitals)].filter(Boolean);
   const summary = [...facts, ...extraFacts].join(" · ");
   const selectedPhrases = OBSERVATION_PHRASES.filter((phrase) => value.observations.includes(phrase));
-  const anyReading = hasAnyReading(value.vitals);
   const bloodPressureError = [...new Set([errors["vitals.systolic"], errors["vitals.diastolic"]].filter(Boolean))].join(" ");
   const peopleOptions = toPeopleOptions(assignments);
   const showRecipientChoice = peopleOptions.length > 1 && !report;
@@ -523,8 +521,7 @@ export function WellnessReportForm({
             />
           ) : (
             <div className="report-recipient">
-              <span className="report-group__title">Report for</span>
-              <span className="report-recipient__name">{recipientName || "Care recipient"}</span>
+              <h2 className="report-recipient__name">Report for {recipientName || "the care recipient"}</h2>
               {(errors.careAssignmentId || errors.elderlyProfileId) && (
                 <p className="field__error" role="alert">
                   {errors.careAssignmentId || errors.elderlyProfileId}
@@ -613,6 +610,108 @@ export function WellnessReportForm({
           )}
         </div>
 
+        <section className="panel report-group report-readings" aria-labelledby={`${bloodPressureId}-title`}>
+          <div className="report-readings__head">
+            <h2 className="report-group__title" id={`${bloodPressureId}-title`}>Readings</h2>
+            <p className="report-readings__note">Optional — fill in what you measured.</p>
+          </div>
+
+          <fieldset
+            className="report-pressure"
+            aria-invalid={bloodPressureError ? true : undefined}
+            aria-describedby={`${bloodPressureId}-hint`}
+          >
+            <legend className="report-pressure__legend">Blood pressure</legend>
+            <div className="report-pressure__pair">
+              <label className="report-pressure__part">
+                <span className="report-pressure__label">Upper</span>
+                <input
+                  className="input report-pressure__input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={3}
+                  aria-label="Blood pressure, upper number (systolic)"
+                  aria-invalid={errors["vitals.systolic"] ? true : undefined}
+                  value={value.vitals.systolic}
+                  disabled={isBusy}
+                  onChange={(event) => handleVitalChange("systolic", event.target.value.replace(/\D/g, ""))}
+                  onKeyDown={(event) => {
+                    if (event.key === "/" || event.key === " ") {
+                      event.preventDefault();
+                      diastolicReference.current?.focus();
+                    }
+                  }}
+                />
+              </label>
+              <span className="report-pressure__slash" aria-hidden="true">/</span>
+              <label className="report-pressure__part">
+                <span className="report-pressure__label">Lower</span>
+                <input
+                  ref={diastolicReference}
+                  className="input report-pressure__input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={3}
+                  aria-label="Blood pressure, lower number (diastolic)"
+                  aria-invalid={errors["vitals.diastolic"] ? true : undefined}
+                  value={value.vitals.diastolic}
+                  disabled={isBusy}
+                  onChange={(event) => handleVitalChange("diastolic", event.target.value.replace(/\D/g, ""))}
+                />
+              </label>
+              <span className="report-pressure__unit">{UNIT_PRESSURE}</span>
+            </div>
+            {bloodPressureError ? (
+              <p className="field__error" id={`${bloodPressureId}-hint`}>{bloodPressureError}</p>
+            ) : (
+              <p className="field__hint" id={`${bloodPressureId}-hint`}>For example 128 / 82.</p>
+            )}
+          </fieldset>
+
+          <div className="report-readings__sugar">
+            <UnitField
+              label="Blood sugar"
+              unit={UNIT_SUGAR}
+              value={value.vitals.bloodSugar}
+              error={errors["vitals.bloodSugar"]}
+              disabled={isBusy}
+              onChange={(next) => handleVitalChange("bloodSugar", next)}
+            />
+            <ChoiceChips
+              legend="When was it measured?"
+              name="report-sugar-context"
+              value={value.vitals.bloodSugarContext}
+              onChange={(next) => handleVitalChange("bloodSugarContext", next)}
+              options={SUGAR_CONTEXT_OPTIONS}
+              error={errors["vitals.bloodSugarContext"]}
+              disabled={isBusy || !isFilled(value.vitals.bloodSugar)}
+              hint={isFilled(value.vitals.bloodSugar) ? undefined : "Enter the blood sugar first."}
+            />
+          </div>
+
+          <UnitField
+            label="Weight"
+            unit={UNIT_WEIGHT}
+            value={value.vitals.weightKg}
+            error={errors["vitals.weightKg"]}
+            disabled={isBusy}
+            onChange={(next) => handleVitalChange("weightKg", next)}
+          />
+
+          <Input
+            type="datetime-local"
+            label="Measured at"
+            hint={`${CARE_ZONE_LABEL}. Set to now; change it if you measured earlier.`}
+            value={value.vitals.measuredAt}
+            error={errors["vitals.measuredAt"]}
+            disabled={isBusy}
+            onChange={(event) => handleVitalChange("measuredAt", event.target.value)}
+            fieldClassName="report-form__time"
+          />
+        </section>
+
         <div className="panel report-group">
           <ChoiceChips
             legend={<span className="report-group__title">What did you notice?</span>}
@@ -635,111 +734,6 @@ export function WellnessReportForm({
             onChange={handleChange}
           />
         </div>
-
-        <details
-          className="panel report-more"
-          open={isReadingsOpen}
-          onToggle={(event) => setIsReadingsOpen(event.currentTarget.open)}
-        >
-          <summary className="report-more__summary">
-            <span className="report-more__label">
-              {anyReading ? "Readings" : "Add readings"}
-              <span className="report-more__hint">
-                {anyReading ? [formatBloodPressure(value.vitals), ...extraFacts].filter(Boolean).join(" · ") || "Not complete yet" : "Blood pressure, blood sugar, weight"}
-              </span>
-            </span>
-          </summary>
-          <div className="report-more__content">
-            <fieldset
-              className="report-pressure"
-              aria-invalid={bloodPressureError ? true : undefined}
-              aria-describedby={`${bloodPressureId}-hint`}
-            >
-              <legend className="report-pressure__legend">Blood pressure</legend>
-              <div className="report-pressure__pair">
-                <input
-                  className="input report-pressure__input"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={3}
-                  aria-label="Systolic, the upper number"
-                  aria-invalid={errors["vitals.systolic"] ? true : undefined}
-                  value={value.vitals.systolic}
-                  disabled={isBusy}
-                  onChange={(event) => handleVitalChange("systolic", event.target.value.replace(/\D/g, ""))}
-                  onKeyDown={(event) => {
-                    if (event.key === "/" || event.key === " ") {
-                      event.preventDefault();
-                      diastolicReference.current?.focus();
-                    }
-                  }}
-                />
-                <span className="report-pressure__slash" aria-hidden="true">/</span>
-                <input
-                  ref={diastolicReference}
-                  className="input report-pressure__input"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={3}
-                  aria-label="Diastolic, the lower number"
-                  aria-invalid={errors["vitals.diastolic"] ? true : undefined}
-                  value={value.vitals.diastolic}
-                  disabled={isBusy}
-                  onChange={(event) => handleVitalChange("diastolic", event.target.value.replace(/\D/g, ""))}
-                />
-                <span className="report-pressure__unit">{UNIT_PRESSURE}</span>
-              </div>
-              {bloodPressureError ? (
-                <p className="field__error" id={`${bloodPressureId}-hint`}>{bloodPressureError}</p>
-              ) : (
-                <p className="field__hint" id={`${bloodPressureId}-hint`}>Upper number, then lower — for example 128 / 82.</p>
-              )}
-            </fieldset>
-
-            <UnitField
-              label="Blood sugar"
-              unit={UNIT_SUGAR}
-              value={value.vitals.bloodSugar}
-              error={errors["vitals.bloodSugar"]}
-              disabled={isBusy}
-              onChange={(next) => handleVitalChange("bloodSugar", next)}
-            />
-            {(isFilled(value.vitals.bloodSugar) || errors["vitals.bloodSugarContext"]) && (
-              <ChoiceChips
-                legend="When was the blood sugar measured?"
-                name="report-sugar-context"
-                value={value.vitals.bloodSugarContext}
-                onChange={(next) => handleVitalChange("bloodSugarContext", next)}
-                options={SUGAR_CONTEXT_OPTIONS}
-                error={errors["vitals.bloodSugarContext"]}
-                disabled={isBusy}
-              />
-            )}
-            <UnitField
-              label="Weight"
-              unit={UNIT_WEIGHT}
-              value={value.vitals.weightKg}
-              error={errors["vitals.weightKg"]}
-              disabled={isBusy}
-              onChange={(next) => handleVitalChange("weightKg", next)}
-            />
-
-            {(anyReading || value.vitals.measuredAt || errors["vitals.measuredAt"]) && (
-              <Input
-                type="datetime-local"
-                label="Readings taken at"
-                hint={CARE_ZONE_LABEL}
-                value={value.vitals.measuredAt}
-                error={errors["vitals.measuredAt"]}
-                disabled={isBusy}
-                onChange={(event) => handleVitalChange("measuredAt", event.target.value)}
-                fieldClassName="report-form__time"
-              />
-            )}
-          </div>
-        </details>
 
         <details
           className="panel report-more"

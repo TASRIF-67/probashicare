@@ -17,8 +17,8 @@ export const PREVIEW_REFUSAL_MESSAGE =
  * @returns {boolean} Whether the sample-data layer may start here.
  */
 export function isPreviewHostAllowed(location = window.location, extraHosts = PREVIEW_ALLOWED_HOSTS) {
-  let protocol = "";
-  let origin = "";
+  let protocol;
+  let origin;
   let hostname = "";
   try {
     protocol = String(location.protocol || "").toLowerCase();

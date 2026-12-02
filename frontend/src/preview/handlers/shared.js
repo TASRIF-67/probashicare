@@ -55,9 +55,14 @@ export function toBarePublicUser(user) {
   };
 }
 
+/**
+ * The name the API sends for a person receiving care: always the full name (owner ruling,
+ * 2026-12-02 — a family nickname such as "Abba" is never used as a name). `preferredName`
+ * stays in the record and is returned only inside the full profile.
+ */
 export function elderDisplayName(profile, fallback = "") {
   if (!profile) return fallback;
-  return profile.personalInformation?.preferredName || profile.personalInformation?.fullName || fallback;
+  return profile.personalInformation?.fullName || fallback;
 }
 
 export function findElderlyProfile(db, profileId) {
@@ -156,7 +161,7 @@ export function getSubscriptionAccess(db, userId) {
 export function requireEntitlement(db, user, entitlement) {
   const { access } = getSubscriptionAccess(db, user._id);
   if (!access.entitlements.includes(entitlement)) {
-    throw new HttpError(403, "An active trial or Premium subscription is required for this feature.", {
+    throw new HttpError(403, "This needs the Family plan (the free trial or a paid month or year).", {
       code: "PREMIUM_REQUIRED",
       entitlement,
     });

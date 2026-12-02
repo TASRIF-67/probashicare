@@ -306,8 +306,22 @@ function listCaregiverBookings({ db, user }) {
   const bookings = db.bookings
     .filter((booking) => booking.caregiverId === user._id)
     .sort(byNewest())
-    .map((booking) => formatBooking(db, booking));
+    .map((booking) => withCaregiverPlace(db, booking, formatBooking(db, booking)));
   return { count: bookings.length, bookings };
+}
+
+/**
+ * Mirrors `backend/utils/bookingLocation.js` for the caregiver's own list: every booking's
+ * person gains `district` ("" when unknown) and `address`, which is the home address only
+ * while the booking is accepted (or the legacy confirmed) and `null` otherwise (pending,
+ * declined, cancelled, completed). Family responses are unchanged.
+ */
+function withCaregiverPlace(db, booking, formatted) {
+  const elderly = findElderlyProfile(db, booking.elderlyProfileId);
+  if (!elderly || !formatted.elderlyProfile) return formatted;
+  const information = elderly.personalInformation || {};
+  const address = ["accepted", "confirmed"].includes(booking.status) ? information.address || null : null;
+  return { ...formatted, elderlyProfile: { ...formatted.elderlyProfile, district: information.district || "", address } };
 }
 
 function updateCaregiverBookingStatus({ db, user, params, body }) {

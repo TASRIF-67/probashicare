@@ -10,6 +10,8 @@ import { careStartOfToday } from "../utils/careTime.js";
 import { CaregiverReview } from "../models/CaregiverReview.js";
 import { CaregiverComplaint } from "../models/CaregiverComplaint.js";
 import { env } from "../config/env.js";
+import { caregiverVisitLocation } from "../utils/bookingLocation.js";
+import { elderlyDisplayName } from "../utils/elderlyName.js";
 
 /**
  * Converts one populated booking into the shared participant response shape.
@@ -17,10 +19,13 @@ import { env } from "../config/env.js";
  * @param {import("mongoose").Document} booking - Populated booking document.
  * @param {object|null} [review=null] - Family-owned review summary.
  * @param {object|null} [complaint=null] - Family-owned complaint summary.
+ * @param {{forCaregiver?: boolean}} [options] - `forCaregiver` adds `elderlyProfile.district`
+ *   (always) and `elderlyProfile.address` (the home address while the booking is accepted or
+ *   confirmed, otherwise null); see `utils/bookingLocation.js`.
  * @returns {object} Safe booking response with participant names and schedule.
  * @sideEffects None.
  */
-function formatBooking(booking, review = null, complaint = null) {
+function formatBooking(booking, review = null, complaint = null, { forCaregiver = false } = {}) {
   const caregiver = booking.caregiverId?._id
     ? booking.caregiverId
     : null;
@@ -33,8 +38,7 @@ function formatBooking(booking, review = null, complaint = null) {
   let elderlyName = "";
 
   if (elderly) {
-    elderlyName = elderly.personalInformation.preferredName
-      || elderly.personalInformation.fullName;
+    elderlyName = elderlyDisplayName(elderly, "");
   }
 
   return {
@@ -59,6 +63,7 @@ function formatBooking(booking, review = null, complaint = null) {
       ? {
           id: elderly._id.toString(),
           name: elderlyName,
+          ...(forCaregiver ? caregiverVisitLocation(elderly, booking.status) : {}),
         }
       : null,
     bookingType: booking.bookingType,
@@ -91,7 +96,7 @@ function populateBooking(query) {
     .populate("familyMemberId", "name role")
     .populate(
       "elderlyProfileId",
-      "personalInformation.fullName personalInformation.preferredName",
+      "personalInformation.fullName personalInformation.preferredName personalInformation.district personalInformation.address",
     );
 }
 
@@ -333,7 +338,7 @@ export async function listCaregiverBookings(request, response) {
   const formattedBookings = [];
 
   for (const booking of bookings) {
-    formattedBookings.push(formatBooking(booking));
+    formattedBookings.push(formatBooking(booking, null, null, { forCaregiver: true }));
   }
 
   response.json({
@@ -403,5 +408,5 @@ export async function updateCaregiverBookingStatus(request, response) {
     }
   }).finally(() => session.endSession());
   if (!booking) throw new ApiError(409, "The booking status changed while it was being reviewed.");
-  response.json({ success: true, data: { message: `Booking ${status}.`, booking: formatBooking(booking) } });
+  response.json({ success: true, data: { message: `Booking ${status}.`, booking: formatBooking(booking, null, null, { forCaregiver: true }) } });
 }

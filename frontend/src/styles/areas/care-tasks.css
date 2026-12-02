@@ -14,9 +14,9 @@
  *     .tasks-quick > li > .tasks-quick__chip     one-tap common tasks
  *     .tasks-custom                              "Something else" + Add task
  *     .tasks-group > h2 + .tasks-list > .tasks-list__item > .tasks-row | .tasks-edit
- *   checklist-*  the caregiver's visit checklist (CaregiverChecklist, CaregiverTasksPage)
- *     .checklist > .checklist__head + .checklist__body
- *     .checklist-group > .checklist-group__label + .checklist-list
+ *   checklist-*  one visit's checklist rows (VisitChecklist in CaregiverChecklist.jsx)
+ *     .checklist-list > .checklist-item[data-state] …
+ *   visit-*      the caregiver's Tasks page, visit by visit (CaregiverTasksPage)
  *     .checklist-item[data-state] > .checklist-item__tap | __static, .checklist-item__side, .checklist-skip
  */
 @layer areas {
@@ -276,58 +276,9 @@
 
   /* ── Caregiver checklist ───────────────────────────────────────────────── */
 
-  .checklist-page {
-    display: grid;
-    gap: var(--space-4);
-    max-width: var(--width-main);
-  }
-
-  .checklist {
-    display: grid;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
-  .checklist__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-4);
-  }
-
-  .checklist__head h2 {
-    line-height: var(--leading-user);
-  }
-
   .checklist__count,
   .checklist__none {
     color: var(--color-text-muted);
-  }
-
-  .checklist__body {
-    display: grid;
-    gap: var(--space-6);
-  }
-
-  .checklist-group + .checklist-group {
-    border-top: 1px solid var(--color-border);
-  }
-
-  .checklist-group__label {
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-body);
-  }
-
-  .checklist-group > .checklist-group__label {
-    padding: var(--space-4) var(--space-panel) var(--space-1);
-  }
-
-  .checklist-earlier {
-    display: grid;
-    gap: var(--space-2);
   }
 
   .checklist-list {
@@ -454,7 +405,10 @@
     line-height: var(--leading-body);
   }
 
+  /* Skip and Undo: a 48 px target, like the rows, for a caregiver's thumb. */
   .checklist-item__side {
+    --button-height: var(--target-min);
+
     position: absolute;
     top: var(--space-1);
     inset-inline-end: calc(var(--space-panel) - var(--space-3));
@@ -482,135 +436,201 @@
     padding: var(--space-2) var(--space-panel) var(--space-4);
   }
 
-  /* ── Week strip (DashboardWeekStrip: family Today and the caregiver's Today) ──
-     A grey panel; seven equal columns that always fit their container (no
-     sideways scroll); today is a teal-tinted tile; a teal dot marks a visit day. */
+  /* ── Caregiver Tasks page: visit by visit ─────────────────────────────────
+     .visit-tasks > .visit-tasks__section > h2.visit-tasks__heading
+       + .visit-block (an open visit: head + checklist rows, flush panel)
+       + ul.visit-rows > li.visit-row > button.visit-row__toggle + .visit-row__panel */
 
-  .week-strip {
+  .visit-tasks {
+    display: grid;
+    gap: var(--space-8);
+    max-width: var(--width-main);
+    min-width: 0;
+  }
+
+  .visit-tasks__section {
     display: grid;
     gap: var(--space-3);
     min-width: 0;
   }
 
-  .week-strip__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 var(--space-4);
-    min-width: 0;
-  }
-
-  .week-strip__title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-2);
+  /* Section headings (h2) sit above the person panels (h3, 18 px) and match them. */
+  .visit-tasks__heading {
     margin: 0;
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-body);
   }
 
-  .week-strip__range {
+  .visit-tasks__quiet {
+    margin: 0;
     color: var(--color-text-muted);
-    font-size: var(--text-14);
-    font-weight: var(--weight-regular);
-    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-body);
   }
 
-  /* A text link with a full-height target. */
-  .week-strip__link {
-    display: inline-flex;
-    align-items: center;
+  .visit-tasks__more {
     min-height: var(--target-min);
-    margin-block: calc(var(--space-3) * -1);
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--color-action);
-    font-size: var(--text-14);
+    font: inherit;
     font-weight: var(--weight-strong);
-    text-decoration: none;
+    cursor: pointer;
   }
 
-  .week-strip__link:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+  .visit-block {
+    scroll-margin-top: var(--space-16);
   }
 
-  .week-strip__days {
+  .visit-block__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-panel) var(--space-panel) var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .visit-block__who {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--space-1);
     min-width: 0;
+  }
+
+  .visit-block__name {
+    margin: 0;
+    font-size: var(--text-18);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .visit-block__when,
+  .visit-block__where {
+    margin: 0;
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .visit-block__where {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+  }
+
+  .visit-block .checklist__count {
+    margin: 0;
+    font-size: var(--text-14);
+    white-space: nowrap;
+  }
+
+  .visit-block > .checklist__none,
+  .visit-block__pad {
+    margin: 0;
+    padding: var(--space-4) var(--space-panel);
+  }
+
+  .visit-block__error {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+
+  .visit-block__error p {
+    margin: 0;
+    line-height: var(--leading-body);
+  }
+
+  .visit-rows {
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .week-strip__day {
-    position: relative;
-    display: grid;
-    justify-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    padding: var(--space-2) 0;
-    border-radius: var(--radius-sm);
-    color: var(--color-text-muted);
+  .visit-row {
+    margin: 0;
+    border-top: 1px solid var(--color-border);
+    scroll-margin-top: var(--space-16);
   }
 
-  .week-strip__day[aria-current="date"] {
-    background: var(--color-action-soft);
-    color: var(--color-text-on-soft);
+  .visit-row:first-child {
+    border-top: 0;
   }
 
-  .week-strip__weekday {
-    font-size: var(--text-14);
-    line-height: var(--leading-tight);
-  }
-
-  .week-strip__date {
-    font-size: var(--text-18);
-    font-variant-numeric: tabular-nums;
-    line-height: var(--leading-tight);
-  }
-
-  .week-strip__day[data-visits="yes"] {
-    color: var(--color-text);
-  }
-
-  .week-strip__day[aria-current="date"][data-visits="yes"] {
-    color: var(--color-text-on-soft);
-  }
-
-  .week-strip__day[data-visits="yes"] .week-strip__date,
-  .week-strip__day[aria-current="date"] .week-strip__date {
-    font-weight: var(--weight-bold);
-  }
-
-  /* The visit marker: a teal dot; a number beside it when there are several. */
-  .week-strip__mark {
+  .visit-row__toggle {
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: calc(var(--target-min) + var(--space-4));
+    padding: var(--space-3) var(--space-panel);
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  @media (hover: hover) {
+    .visit-row__toggle:hover {
+      background: var(--color-neutral-soft);
+    }
+  }
+
+  .visit-row__toggle:focus-visible {
+    outline-offset: calc(var(--focus-offset) * -1);
+  }
+
+  .visit-row__main {
+    display: grid;
+    flex: 1 1 auto;
     gap: var(--space-1);
-    min-height: var(--space-4);
-    font-size: var(--text-14);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
+    min-width: 0;
   }
 
-  .week-strip__day[data-visits="yes"] .week-strip__mark::before {
-    content: "";
-    width: var(--space-2);
-    height: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--color-accent);
-  }
-
-  .week-strip__summary {
-    margin: 0;
+  .visit-row__when {
+    font-weight: var(--weight-strong);
     line-height: var(--leading-body);
   }
 
-  .week-strip__key {
+  .visit-row__who {
+    color: var(--color-text);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .visit-row__area {
+    color: var(--color-text-muted);
+  }
+
+  .visit-row__count {
+    flex: none;
     color: var(--color-text-muted);
     font-size: var(--text-14);
+    text-align: end;
+  }
+
+  .visit-row__chevron {
+    flex: none;
+    color: var(--color-text-muted);
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+
+  .visit-row[data-open] .visit-row__chevron {
+    transform: rotate(90deg);
+  }
+
+  .visit-row__panel {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .visit-row__panel > .checklist__none,
+  .visit-row__panel > .visit-block__error,
+  .visit-row__panel > [aria-hidden] {
+    margin: 0;
+    padding: var(--space-4) var(--space-panel);
   }
 }

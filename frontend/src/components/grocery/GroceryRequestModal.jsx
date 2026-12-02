@@ -8,6 +8,7 @@ import { VisitTime } from "../ui/VisitTime.jsx";
 import { plural } from "../../lib/format.js";
 import { GroceryCart, GroceryCatalog, toCartItems } from "./GroceryCatalog.jsx";
 import { formatQuantity, getCareDayKeys, getLastRequestFor, summarizeItems } from "./essentialsModel.js";
+import { personName } from "../../lib/personName.js";
 
 const DRAFT_KEY = "probashicare:essentials-request-draft";
 
@@ -250,7 +251,7 @@ export function GroceryRequestForm({
     }
   }
 
-  const recipientName = assignment?.elderly?.name || "";
+  const recipientName = personName(assignment?.elderly, "");
   const isPastDate = neededMode === "date" && Boolean(neededBy) && neededBy < dayKeys.today;
   const lastMatchesCart =
     Boolean(lastRequest)

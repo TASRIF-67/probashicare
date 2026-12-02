@@ -6,6 +6,7 @@
  * units stay exactly "mmHg", "mg/dL" and "kg".
  */
 import { getStatusLabel } from "../../lib/statusMap.js";
+import { personName } from "../../lib/personName.js";
 
 export const UNIT_PRESSURE = "mmHg";
 export const UNIT_SUGAR = "mg/dL";
@@ -189,11 +190,11 @@ export function composeReportStatement(report, { readings = true } = {}) {
 
 /**
  * The name to show for the person a report is about.
- * @param {{preferredName?: string, fullName?: string}|null|undefined} elderly - Summary from the API.
- * @returns {string} Preferred name, full name, or a plain fallback.
+ * @param {{fullName?: string, name?: string}|null|undefined} elderly - Summary from the API.
+ * @returns {string} Full name, or a plain fallback (never the family nickname).
  */
 export function getElderlyName(elderly) {
-  return elderly?.preferredName || elderly?.fullName || "Care recipient";
+  return personName(elderly, "Care recipient");
 }
 
 /** @param {string} value @returns {string} "Long-term care" … or "" for an unknown type. */

@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
-import { ClockIcon, InfoIcon } from "../../components/Icons.jsx";
+import { CalendarIcon, CheckIcon, ClockIcon, InfoIcon, MoneyIcon, PlusIcon, RefreshIcon } from "../../components/Icons.jsx";
 import { Modal } from "../../components/Modal.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
 import { ChoiceChips } from "../../components/ui/ChoiceChips.jsx";
@@ -28,7 +28,104 @@ const PAYMENT_METHODS = [
 ];
 const PAYMENTS_PER_PAGE = 10;
 const TRIAL_DAYS = 7;
-const SANDBOX_NOTE = "Payments here run in a sandbox for testing. No real money moves.";
+const SANDBOX_LEAD = "Payments are simulated in this prototype.";
+const SANDBOX_NOTE = "No real money is taken, and the prices are sample values.";
+// The 24-hour pass is no longer sold (owner decision); past payments for it still show in the history.
+const RETIRED_PLAN_CODES = ["day_pass"];
+
+/*
+ * What is free and what the Family plan adds: copy deck §2, identical to the
+ * home page. Figures are worked out from the plan data where they appear.
+ */
+const FREE_ITEMS = [
+  "Add your parents and their health details",
+  "Browse reviewed caregivers, their rates and reviews",
+  "Everything about care you have already booked: each visit report in full, care tasks, essentials, doctor visits and notifications",
+  "Rate a finished visit, or send a private complaint",
+];
+const PLAN_ITEMS = [
+  "Book a caregiver: one visit, a weekly schedule for up to 12 weeks, or long-term care for up to a year",
+  "Charts of blood pressure, blood sugar and weight over time",
+  "Early alerts when reports repeat a pattern: high readings, missed medicine, low mood",
+  "An automated summary of recent visit reports",
+];
+
+/*
+ * The terms (copy deck §3), as the questions a family asks. Each answer is the
+ * deck's sentence, unchanged.
+ */
+const PLAN_QUESTIONS = [
+  {
+    icon: ClockIcon,
+    question: "How does the free trial work?",
+    answer: "Try the Family plan free for 7 days, once per family account. It starts when you press Start. No payment details are asked for, and nothing is charged when it ends.",
+  },
+  {
+    icon: RefreshIcon,
+    question: "Will I be charged again?",
+    answer: "One payment for a fixed period. Nothing renews or is charged by itself, so there is nothing to cancel. Buy again at any time and the new period starts when the current one ends.",
+  },
+  {
+    icon: CalendarIcon,
+    question: "What happens when the plan ends?",
+    answer: "Nothing is deleted. Visits already booked carry on and their reports keep arriving. New bookings, charts, alerts and summaries pause until you buy again.",
+  },
+  {
+    icon: MoneyIcon,
+    question: "What do I pay the caregiver?",
+    answer: "The caregiver's fee is set by the caregiver, shown before you book, and paid to them directly. ProbashiCare does not collect it.",
+  },
+];
+
+/**
+ * The yearly plan's saving against twelve monthly payments.
+ * @param {object[]} plans - Plans on offer.
+ * @returns {{perMonth: number, saving: number, percent: number}|null} Figures, or null without both plans.
+ * @sideEffects None.
+ */
+function yearlyFigures(plans) {
+  const monthly = plans.find((plan) => plan.code === "monthly");
+  const yearly = plans.find((plan) => plan.code === "yearly");
+
+  if (!monthly || !yearly) {
+    return null;
+  }
+
+  const saving = monthly.price * 12 - yearly.price;
+
+  return {
+    perMonth: Math.round(yearly.price / 12),
+    saving,
+    percent: Math.round((saving / (monthly.price * 12)) * 100),
+  };
+}
+
+/**
+ * The lines on a plan card (copy deck §1).
+ * @param {object} plan - The plan.
+ * @param {object[]} plans - Every plan on offer.
+ * @returns {{pitch: string, perMonth: string, tag: string}} One line, the per-month line and an optional tag.
+ * @sideEffects None.
+ */
+function planCopy(plan, plans) {
+  if (plan.code === "yearly") {
+    const figures = yearlyFigures(plans);
+
+    return {
+      pitch: "The same plan for a whole year.",
+      perMonth: figures
+        ? `${formatMoney(figures.perMonth)} a month · saves ${formatMoney(figures.saving)} (${figures.percent}%)`
+        : "",
+      tag: figures && figures.percent > 0 ? `Saves ${figures.percent}%` : "",
+    };
+  }
+
+  if (plan.code === "monthly") {
+    return { pitch: "Pay for one month at a time.", perMonth: `${formatMoney(plan.price)} a month`, tag: "" };
+  }
+
+  return { pitch: plan.description || "", perMonth: "", tag: "" };
+}
 
 /**
  * Formats the access period stored with a subscription plan.
@@ -201,10 +298,7 @@ export function FamilySubscriptionPage() {
           }
 
           if (payment?.status === "completed") {
-            showToast(
-              "The test payment completed. Premium is active.",
-              "success",
-            );
+            showToast("The test payment went through. Your Family plan is on.", "success");
           } else if (payment?.status === "pending") {
             // Stays on the page until the family checks again: a toast alone
             // would leave someone who has just paid looking at "No plan".
@@ -269,8 +363,8 @@ export function FamilySubscriptionPage() {
       const endsAt = result?.access?.expiresAt || result?.subscription?.currentPeriodEndsAt;
       showToast(
         endsAt
-          ? "Your free trial is active until " + formatBillingDateTime(endsAt) + "."
-          : "Your seven-day Premium trial is active.",
+          ? "Your free trial is on until " + formatBillingDateTime(endsAt) + "."
+          : "Your free trial is on.",
         "success",
       );
       setTrialEndsAt(null);
@@ -345,9 +439,12 @@ export function FamilySubscriptionPage() {
     setBusy(action);
     try {
       if (action === "success") {
-        await subscriptionService.simulateSuccess(paymentId);
+        const paid = await subscriptionService.simulateSuccess(paymentId);
+        const paidUntil = paid?.subscription?.currentPeriodEndsAt;
         showToast(
-          "The test payment completed. Premium is active.",
+          paidUntil
+            ? "The test payment went through. Your Family plan is on until " + formatBillingDateTime(paidUntil) + "."
+            : "The test payment went through. Your Family plan is on.",
           "success",
           returnTo
             ? {
@@ -452,8 +549,10 @@ export function FamilySubscriptionPage() {
   const currentPlanCode = isPremium && state.subscription?.status === "active"
     ? state.subscription?.planSnapshot?.code
     : "";
-  const expiredPlanCode = !isPremium ? state.subscription?.planSnapshot?.code : "";
-  const renewablePlan = state.plans.find((plan) => plan.code === (currentPlanCode || expiredPlanCode));
+  const offeredPlans = state.plans.filter((plan) => plan.isActive !== false && !RETIRED_PLAN_CODES.includes(plan.code));
+  const fromPerMonth = offeredPlans.length
+    ? Math.min(...offeredPlans.map((plan) => (plan.code === "yearly" ? Math.round(plan.price / 12) : plan.price)))
+    : 0;
   // The one-time trial is offered only to a family that has never used it and
   // has no Premium now: starting it would replace an active paid plan.
   const canStartTrial = state.loaded
@@ -473,35 +572,19 @@ export function FamilySubscriptionPage() {
     setCheckout({ plan, payment: null });
   }
 
-  let currentAction = (
-    <a className="button button--secondary" href="#plan-options">
-      Choose a plan
+  // One action per screen: while a plan is on, "Add a month" / "Add a year" on
+  // the plan cards below is the way to buy more, so the status card has none.
+  const currentAction = isPremium ? null : (
+    <a className={canStartTrial ? "button button--secondary" : "button button--primary"} href="#plan-options">
+      See plans
     </a>
   );
-
-  if (renewablePlan) {
-    currentAction = (
-      <Button
-        type="button"
-        variant={isPremium || canStartTrial ? "secondary" : "primary"}
-        onClick={() => choosePlan(renewablePlan)}
-      >
-        Renew
-      </Button>
-    );
-  } else if (!isPremium && !canStartTrial) {
-    currentAction = (
-      <a className="button button--primary" href="#plan-options">
-        Choose a plan
-      </a>
-    );
-  }
 
   return (
     <>
       <PageHeader
         title="Subscription"
-        meta="You pay once for a period of Premium. Nothing renews or is charged by itself."
+        meta="Free account, or the Family plan to book care and follow the readings. One payment per period; nothing renews by itself."
         back={returnTo
           ? { to: returnTo, label: returnTo === "/caregivers" ? "Back to caregivers" : "Back" }
           : undefined}
@@ -530,7 +613,7 @@ export function FamilySubscriptionPage() {
               <div className="alert alert--info plan-alert" role="status">
                 <div>
                   <strong className="alert__title">Payment received</strong>
-                  Premium is being switched on. This can take a minute.
+                  The Family plan is being switched on. This can take a minute.
                 </div>
                 <Button
                   type="button"
@@ -574,10 +657,10 @@ export function FamilySubscriptionPage() {
                   <ClockIcon size={18} />
                 </span>
                 <div className="plan-trial__text">
-                  <h2 className="plan-trial__title" id="plan-trial-title">Free trial for seven days</h2>
+                  <h2 className="plan-trial__title" id="plan-trial-title">Free trial for 7 days</h2>
                   <p className="plan-trial__body">
-                    All of Premium, with no payment. It can be used once, and the seven days start
-                    as soon as you begin.
+                    Everything in the Family plan for 7 days, once per family account. No payment
+                    details; nothing is charged when it ends.
                   </p>
                 </div>
                 <div className="plan-trial__action">
@@ -590,16 +673,14 @@ export function FamilySubscriptionPage() {
 
             <section className="plan-section" aria-labelledby="plan-options">
               <div className="plan-section__heading">
-                <h2 id="plan-options" className="plan-section__title">Plans</h2>
-                <p className="plan-section__meta">
-                  Every plan gives the same Premium: booking caregivers, wellness trends, early alerts
-                  and report summaries. They differ only in how long it lasts.
-                </p>
+                <h2 id="plan-options" className="plan-section__title">Choose how long</h2>
               </div>
-              {state.plans.length ? (
+              {offeredPlans.length ? (
                 <ul className="plan-list">
-                  {state.plans.map((plan) => {
+                  {offeredPlans.map((plan) => {
                     const isCurrent = plan.code === currentPlanCode;
+                    const copy = planCopy(plan, offeredPlans);
+                    const isYearly = plan.code === "yearly";
 
                     return (
                       <li
@@ -607,26 +688,25 @@ export function FamilySubscriptionPage() {
                         key={plan._id}
                       >
                         <div className="plan-card__head">
-                          <h3 className="plan-card__name">{planTitle(plan.name)}</h3>
-                          {isCurrent && <StatusTag tone="done" label="Your current plan" />}
+                          <h3 className="plan-card__name">{planTitle(plan)}</h3>
+                          {isCurrent
+                            ? <StatusTag tone="done" label="Your current plan" />
+                            : copy.tag && <StatusTag tone="success" label={copy.tag} icon="none" />}
                         </div>
                         <p className="plan-card__price">
                           <Money amount={plan.price} className="figure" />
-                          <span className="figure__unit">one payment</span>
+                          <span className="figure__unit">for {formatPlanDuration(plan)}</span>
                         </p>
-                        <p className="plan-card__what">
-                          {formatPlanDuration(plan)} of Premium
-                          {isCurrent && accessEndsAt ? ", added after your current period ends" : ""}
-                        </p>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="plan-card__choose"
-                          onClick={() => choosePlan(plan)}
-                        >
-                          {isCurrent ? "Renew" : "Choose"}
-                          <span className="sr-only"> {planTitle(plan.name)}</span>
-                        </Button>
+                        {copy.perMonth && <p className="plan-card__per-month">{copy.perMonth}</p>}
+                        <p className="plan-card__what">{copy.pitch}</p>
+                        <div className="plan-card__choose">
+                          <Button type="button" variant="secondary" onClick={() => choosePlan(plan)}>
+                            {accessEndsAt
+                              ? isYearly ? "Add a year" : "Add a month"
+                              : isYearly ? "Choose Yearly" : "Choose Monthly"}
+                          </Button>
+                          {accessEndsAt && <span className="plan-card__starts">Starts when your current period ends</span>}
+                        </div>
                       </li>
                     );
                   })}
@@ -634,10 +714,55 @@ export function FamilySubscriptionPage() {
               ) : (
                 <p className="plan-section__meta">No plans are on offer at the moment.</p>
               )}
+              <div className="plan-compare">
+                <section className="panel plan-compare__side" aria-labelledby="plan-free-title">
+                  <h3 className="plan-compare__title" id="plan-free-title">Free account, ৳0</h3>
+                  <ul className="plan-compare__list">
+                    {FREE_ITEMS.map((item) => (
+                      <li key={item}>
+                        <CheckIcon size={18} aria-hidden="true" className="plan-compare__icon" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+                <section className="panel plan-compare__side" aria-labelledby="plan-adds-title">
+                  <h3 className="plan-compare__title" id="plan-adds-title">
+                    Family plan{fromPerMonth ? `, from ${formatMoney(fromPerMonth)} a month` : ""}
+                  </h3>
+                  <p className="plan-compare__lead">Everything in the free account, and:</p>
+                  <ul className="plan-compare__list">
+                    {PLAN_ITEMS.map((item) => (
+                      <li key={item}>
+                        <PlusIcon size={18} aria-hidden="true" className="plan-compare__icon" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="plan-compare__lead">One plan covers every parent on your family account.</p>
+                </section>
+              </div>
+            </section>
+
+            <section className="plan-section" aria-labelledby="plan-faq-title">
+              <h2 className="plan-section__title" id="plan-faq-title">Good to know</h2>
+              <ul className="plan-faq">
+                {PLAN_QUESTIONS.map(({ icon: Icon, question, answer }) => (
+                  <li className="plan-faq__item" key={question}>
+                    <span className="icon-tile icon-tile--sm plan-faq__icon" aria-hidden="true">
+                      <Icon size={16} />
+                    </span>
+                    <div className="plan-faq__text">
+                      <h3 className="plan-faq__question">{question}</h3>
+                      <p className="plan-faq__answer">{answer}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
               <div className="alert alert--info">
                 <InfoIcon size={18} aria-hidden="true" />
                 <div>
-                  {SANDBOX_NOTE}
+                  <strong>{SANDBOX_LEAD}</strong> {SANDBOX_NOTE}
                   {!canStartTrial && !isPremium && state.subscription?.trialUsed
                     ? " Your free trial has already been used."
                     : ""}
@@ -665,7 +790,7 @@ export function FamilySubscriptionPage() {
                     <tbody>
                       {state.payments.map((payment) => (
                         <tr key={payment._id}>
-                          <th scope="row">{planTitle(payment.planSnapshot?.name)}</th>
+                          <th scope="row">{planTitle(payment.planSnapshot)}</th>
                           <td data-label="Date">
                             {formatBillingDateTime(payment.completedAt || payment.createdAt)}
                           </td>
@@ -715,10 +840,9 @@ export function FamilySubscriptionPage() {
 
       <ConfirmDialog
         open={Boolean(trialEndsAt)}
-        title="Start your free trial now?"
+        title="Start your free trial?"
         body={trialEndsAt
-          ? "The seven days start now and end on " + formatBillingDateTime(trialEndsAt)
-            + ". The trial can be used once, and no payment is asked for."
+          ? "It ends on " + formatBillingDateTime(trialEndsAt) + ". Nothing is charged when it ends."
           : ""}
         confirmLabel="Start free trial"
         cancelLabel="Not now"
@@ -734,7 +858,7 @@ export function FamilySubscriptionPage() {
       <Modal
         isOpen={Boolean(checkout)}
         variant="sheet"
-        title={checkout ? planTitle(checkout.plan.name) : "Checkout"}
+        title={checkout ? planTitle(checkout.plan) : "Checkout"}
         onClose={closeCheckout}
       >
         {checkout && (
@@ -747,7 +871,7 @@ export function FamilySubscriptionPage() {
               <div>
                 <dt>You get</dt>
                 <dd>
-                  {formatPlanDuration(checkout.plan)} of Premium
+                  {formatPlanDuration(checkout.plan)} of the Family plan
                   {accessEndsAt
                     ? ", added after your current period ends on " + formatBillingDateTime(accessEndsAt) + ". No days are lost."
                     : ", starting when the payment completes."}

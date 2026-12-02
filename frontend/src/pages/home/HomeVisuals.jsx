@@ -5,6 +5,7 @@ import {
   FileTextIcon,
   HeartPulseIcon,
 } from "../../components/Icons.jsx";
+import { LogoMark } from "../../components/Logo.jsx";
 import { Avatar } from "../../components/ui/Avatar.jsx";
 import { CareNote } from "../../components/ui/CareNote.jsx";
 import { Money } from "../../components/ui/Money.jsx";
@@ -121,12 +122,17 @@ export function AppPreview({ className = "" }) {
     <div className={["home-app", className].filter(Boolean).join(" ")} aria-hidden="true">
       <div className="home-app-bar">
         <span className="home-app-dots"><i /><i /><i /></span>
-        <span className="home-app-word">ProbashiCare</span>
+        <span className="home-app-word">
+          <LogoMark />
+          <span>
+            Probashi<span className="logo__word-care">Care</span>
+          </span>
+        </span>
         <StatusTag tone="info" label="Example" />
       </div>
       <div className="home-app-body">
         <div className="home-mini-stack">
-          <span className="home-app-title">Today for Amma</span>
+          <span className="home-app-title">Today for Rahima Begum</span>
           <span className="home-mini-meta">Dhanmondi, Dhaka</span>
         </div>
         <div className="home-app-stats">
@@ -150,7 +156,7 @@ export function AppPreview({ className = "" }) {
               <StatusTag tone="success" label="All medicines taken" />
             </div>
             <p className="home-mini-line">Mood good. Ate a full meal.</p>
-            <p className="home-app-quote">Khala was in good spirits this morning and finished her whole breakfast.</p>
+            <p className="home-app-quote">She was in good spirits this morning and finished her whole breakfast.</p>
             <p className="home-mini-meta">
               Shahana Akter · <VisitTime value={sampleInstant("11:40", 0)} part="time" />
             </p>
@@ -158,7 +164,7 @@ export function AppPreview({ className = "" }) {
           <div className="home-app-panel home-app-needs">
             <span className="home-mini-title">Needs you</span>
             <div className="home-mini-stack">
-              <span className="home-mini-line">Essentials for Amma</span>
+              <span className="home-mini-line">Essentials for Rahima Begum</span>
               <span className="home-mini-meta">{formatMoney(1850)} · Shahana buys</span>
             </div>
             <span className="button button--primary home-fake home-app-button">Approve {formatMoney(1850)}</span>
@@ -207,7 +213,7 @@ export function CaregiverCard() {
         <div className="home-mini-stack">
           <span className="home-mini-head">
             <span className="home-mini-title">Shahana Akter</span>
-            <StatusTag tone="success" label="Verified" />
+            <StatusTag tone="success" label="Reviewed" />
           </span>
           <span className="home-mini-meta">Personal care · <Money amount={350} /> an hour</span>
         </div>
@@ -275,7 +281,7 @@ export function ReportPanel() {
       </dl>
 
       <CareNote
-        text="Khala was in good spirits this morning and ate all of her breakfast. We walked in the corridor for about fifteen minutes. Her left knee is a little stiff; there is no swelling."
+        text="She was in good spirits this morning and ate all of her breakfast. We walked in the corridor for about fifteen minutes. Her left knee is a little stiff; there is no swelling."
         author="Shahana Akter, caregiver"
         at={sampleInstant("11:14")}
       />
@@ -373,8 +379,8 @@ export function EssentialsCard() {
   return (
     <div className="home-mini" aria-hidden="true">
       <div className="home-mini-head home-mini-head--spread">
-        <span className="home-mini-title">Essentials for Amma</span>
-        <StatusTag tone="attention" label="Needs your decision" />
+        <span className="home-mini-title">Essentials for Rahima Begum</span>
+        <StatusTag tone="attention" label="To approve" />
       </div>
       <ul className="home-mini-list">
         {ESSENTIALS.map(([name, amount]) => (

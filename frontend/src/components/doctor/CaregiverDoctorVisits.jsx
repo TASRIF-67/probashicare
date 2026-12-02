@@ -14,6 +14,7 @@ import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { CARE_ZONE_LABEL, formatCareDateTime } from "../../lib/careTime.js";
 import { getErrorMessage } from "../../lib/format.js";
+import { personName } from "../../lib/personName.js";
 
 const DECLINE_REASONS = [
   "I have another visit at that time.",
@@ -58,7 +59,7 @@ function getRecipientLabel(appointment) {
     return "";
   }
 
-  return profile.personalInformation?.preferredName || profile.personalInformation?.fullName || profile.name || "";
+  return personName(profile, "");
 }
 
 /**

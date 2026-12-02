@@ -182,6 +182,7 @@ export function AdminCaregiverApplicationsPage() {
                   <th scope="col">Service area</th>
                   <th scope="col">Submitted</th>
                   <th scope="col">Status</th>
+                  <th scope="col" className="admin-th-action"><span className="sr-only">Action</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -221,6 +222,17 @@ export function AdminCaregiverApplicationsPage() {
                         domain="application"
                         label={APPLICATION_STATUS_LABELS[application.applicationStatus]}
                       />
+                    </td>
+                    {/* The row opens the application too; the button says so. */}
+                    <td className="admin-td-action">
+                      <Link
+                        className={application.applicationStatus === "submitted" ? "button button--primary" : "button button--secondary"}
+                        to={`/admin/caregivers/${application._id}`}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      >
+                        {application.applicationStatus === "submitted" ? "Review" : "Open"}
+                      </Link>
                     </td>
                   </tr>
                 ))}

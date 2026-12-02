@@ -19,13 +19,6 @@
     scroll-margin-top: var(--space-16);
   }
 
-  .cg-plain-list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
   /* An empty list is one quiet line, never a block. */
   .cg-quiet {
     margin: 0;
@@ -39,47 +32,184 @@
     margin-bottom: var(--gap-panel);
   }
 
+  /* Three number cards: three across from 900 px; on a phone two across, with
+     "This week" taking the full width of the second row. */
+  @media (min-width: 900px) {
+    .cg-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 899px) {
+    .cg-stats > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+
   .cg-stat__skeleton {
     display: block;
     width: var(--space-10);
   }
 
-  .cg-panel:focus,
-  .cg-today__side:focus {
+  .cg-panel:focus {
     outline: none;
   }
 
-  /* Phone order is the DOM order: requests, visits, waiting on you, week,
-     links. From 1200 px the waiting panels sit beside requests and visits. */
+  /* Phone order: the visit, To do, Coming up. From 1200 px the visit and
+     Coming up sit on the left and To do runs down the right. */
   .cg-today {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "now"
+      "todo"
+      "coming";
     gap: var(--gap-panel, var(--space-4));
     align-items: start;
   }
 
-  .cg-today__main,
-  .cg-today__side {
-    display: grid;
-    gap: var(--gap-panel, var(--space-4));
-    min-width: 0;
-    scroll-margin-top: var(--space-16);
+  .cg-now {
+    grid-area: now;
   }
 
-  .cg-today__week,
-  .cg-today__links {
-    min-width: 0;
+  .cg-todo {
+    grid-area: todo;
+  }
+
+  .cg-coming {
+    grid-area: coming;
   }
 
   @media (min-width: 1200px) {
     .cg-today {
       grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        "now todo"
+        "coming todo";
     }
+  }
 
-    .cg-today__week,
-    .cg-today__links {
-      grid-column: 1 / -1;
-    }
+  .cg-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .cg-panel__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-3) * -1);
+    color: var(--color-action);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+  }
+
+  .cg-panel__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* The visit now: the time is the biggest line; who, where, then the actions. */
+  .cg-now {
+    display: grid;
+    gap: var(--space-2);
+    align-content: start;
+  }
+
+  .cg-now__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .cg-now__when {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-22);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cg-now__who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin: 0;
+    line-height: var(--leading-user);
+  }
+
+  .cg-now__name {
+    font-size: var(--text-18);
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-now__service {
+    color: var(--color-text-muted);
+  }
+
+  .cg-now__where {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .cg-now__pin {
+    flex: none;
+    margin-top: var(--space-1);
+    color: var(--color-accent);
+  }
+
+  /* "Open in Maps" is a full-size touch target, not a 19 px line of text. */
+  .cg-now__where a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    margin-block: calc(var(--space-3) * -1);
+    font-weight: var(--weight-strong);
+  }
+
+  .cg-now__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  .cg-todo,
+  .cg-coming {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+
+  /* In To do a request keeps its buttons under the text, whatever the width. */
+  .cg-todo .cg-request {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space-3);
+  }
+
+  .cg-todo .cg-request:first-child {
+    padding-top: 0;
+  }
+
+  .cg-request__kicker {
+    margin: 0;
+    color: var(--color-action);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
   }
 
   /* A request waiting for an answer. */
@@ -154,81 +284,6 @@
     }
   }
 
-  /* A visit: the slot as a bold figure, who and what under it, then actions. */
-  .cg-visit {
-    display: grid;
-    gap: var(--space-3);
-    min-width: 0;
-    margin: 0;
-    padding-block: var(--space-4);
-    border-top: 1px solid var(--color-border);
-  }
-
-  .cg-visit:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .cg-visit:last-child {
-    padding-bottom: 0;
-  }
-
-  .cg-visit--later {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space-3);
-    padding-block: var(--space-3);
-  }
-
-  .cg-visit__main {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .cg-visit__when {
-    margin: 0;
-    font-size: var(--text-18);
-    font-weight: var(--weight-bold);
-    line-height: var(--leading-tight);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cg-visit--later .cg-visit__when {
-    font-size: var(--text-16);
-  }
-
-  .cg-visit__tag {
-    margin-inline-start: var(--space-2);
-    vertical-align: middle;
-  }
-
-  .cg-visit__who {
-    margin: 0;
-    color: var(--color-text-muted);
-    line-height: var(--leading-user);
-    overflow-wrap: anywhere;
-  }
-
-  .cg-visit__name {
-    color: var(--color-text);
-    font-weight: var(--weight-strong);
-  }
-
-  .cg-visit__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  @media (min-width: 600px) {
-    .cg-visit {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--space-5);
-    }
-  }
-
   /* A text-weight button: "Show all 12 dates", "Edit", "Change phone". */
   .cg-text-button {
     display: inline-flex;
@@ -281,71 +336,6 @@
   .cg-quiet-danger {
     --button-fg: var(--color-urgent);
     --button-border: var(--color-urgent);
-  }
-
-  /* Rows that open the page where the step is carried out. */
-  .cg-links-list {
-    display: grid;
-    min-width: 0;
-  }
-
-  .cg-links-list__row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-    min-height: var(--target-min);
-    padding-block: var(--space-3);
-    border-top: 1px solid var(--color-border);
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .cg-links-list__row:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .cg-links-list__row:last-child {
-    padding-bottom: 0;
-  }
-
-  .cg-links-list__icon {
-    align-self: start;
-  }
-
-  .cg-links-list__text {
-    display: grid;
-    gap: var(--space-1);
-    justify-items: start;
-    min-width: 0;
-  }
-
-  .cg-links-list__title {
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-user);
-    overflow-wrap: anywhere;
-  }
-
-  .cg-links-list__sub {
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
-    line-height: var(--leading-body);
-  }
-
-  .cg-links-list__tag {
-    margin-top: var(--space-1);
-  }
-
-  .cg-links-list__chevron {
-    color: var(--color-text-muted);
-  }
-
-  @media (hover: hover) {
-    .cg-links-list__row:hover .cg-links-list__title {
-      color: var(--color-action);
-    }
   }
 
   /* The closing line of links: reviews, profile. */

@@ -22,6 +22,7 @@ import {
 } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { careMidnightInstant } from "../utils/careTime.js";
+import { elderlyDisplayName } from "../utils/elderlyName.js";
 
 const MAXIMUM_LIST_LIMIT = 100;
 const ALLOWED_ITEM_CATEGORIES = [
@@ -249,9 +250,7 @@ function formatRequest(requestDocument) {
     elderlyProfileId = elderly._id;
     elderlySummary = {
       id: elderly._id,
-      name: elderly.personalInformation?.preferredName
-        || elderly.personalInformation?.fullName
-        || "Care recipient",
+      name: elderlyDisplayName(elderly),
     };
   }
 
@@ -406,8 +405,7 @@ export async function listGroceryAssignments(request, response) {
       elderlyProfileId: assignment.elderlyProfileId._id,
       elderly: {
         id: assignment.elderlyProfileId._id,
-        name: assignment.elderlyProfileId.personalInformation.preferredName
-          || assignment.elderlyProfileId.personalInformation.fullName,
+        name: elderlyDisplayName(assignment.elderlyProfileId),
       },
       assignmentType: assignment.assignmentType,
       status: assignment.status,

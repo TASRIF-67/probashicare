@@ -11,8 +11,8 @@ import { formatBillingDateTime, planTitle } from "./CurrentSubscriptionCard.jsx"
 export function SubscriptionStatusCard({ state, loading = false }) {
   const access = state?.access;
   const subscription = state?.subscription;
-  let title = "No Premium plan";
-  let detail = "Premium adds booking caregivers, wellness trends and alerts.";
+  let title = "Free account";
+  let detail = "The Family plan adds booking caregivers, readings over time, early alerts and report summaries.";
   let linkLabel = "See plans";
 
   if (access?.isPremium) {
@@ -23,7 +23,7 @@ export function SubscriptionStatusCard({ state, loading = false }) {
     detail = "Ends " + formatBillingDateTime(access.expiresAt);
     linkLabel = "Manage plan";
   } else if (subscription?.status === "expired" || access?.status === "expired") {
-    title = "Premium has ended";
+    title = "The Family plan has ended";
     detail = "Existing bookings and care history remain available.";
     linkLabel = "Renew";
   }

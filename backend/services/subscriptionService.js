@@ -9,7 +9,7 @@ import {
 const TRIAL_REFUSAL_MESSAGES = {
   trial_used: "The one-time free trial has already been used.",
   paid_plan_active:
-    "A paid Premium plan is already active, so the free trial cannot be started.",
+    "The Family plan is already active, so the free trial cannot be started.",
 };
 
 /**

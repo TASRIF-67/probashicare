@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { getHomePath } from "../../hooks/useAuthRedirect.js";
 import { CloseIcon, MenuIcon } from "../Icons.jsx";
 import { Logo } from "../Logo.jsx";
+import { ThemeToggle } from "../ThemeToggle.jsx";
 import { SkipLink } from "../shell/SkipLink.jsx";
 
 /**
@@ -32,9 +33,9 @@ function HeaderLink({ link, className, onNavigate }) {
 }
 
 /**
- * The public site header: logo, three or four section links, "Sign in" and
- * "Get started". Below 900 px the links move into a menu opened by a labelled
- * button. A signed-in visitor is offered their workspace instead of sign-in.
+ * The public site header: logo, three or four section links, the theme switch,
+ * "Sign in" and "Get started". Below 900 px the links move into a menu opened by
+ * a labelled button; the theme switch stays in the header row beside it. A signed-in visitor is offered their workspace instead of sign-in.
  * @param {{links?: Array<{href?: string, to?: string, label: string}>}} props - Optional replacement for the section links.
  * @returns {import("react").ReactElement} Public header.
  * @sideEffects Registers Escape and outside-pointer listeners while the menu is open.
@@ -103,6 +104,7 @@ export function PublicHeader({ links = DEFAULT_LINKS }) {
             ))}
           </ul>
         </nav>
+        <ThemeToggle className="public-theme-toggle" />
         <div className="public-header-actions">{accountLinks}</div>
         <div className="public-menu-toggle">
           <button

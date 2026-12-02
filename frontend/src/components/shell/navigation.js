@@ -95,7 +95,7 @@ export function getFamilyNavigation(profileId) {
   const visits = { to: "/bookings", label: "Visits", icon: CalendarIcon, match: ["/bookings"] };
   const caregivers = { to: "/caregivers", label: "Caregivers", icon: UsersIcon, match: ["/caregivers"] };
   const careTasks = { to: careTasksPath, label: "Care tasks", icon: CareTasksIcon, match: ["/care-tasks", LEGACY_CARE_TASKS] };
-  const wellness = { to: wellnessPath, label: "Wellness", icon: HeartPulseIcon, match: ["/wellness", LEGACY_WELLNESS] };
+  const wellness = { to: wellnessPath, label: "Health", icon: HeartPulseIcon, match: ["/wellness", LEGACY_WELLNESS] };
   const doctorVisits = { to: "/doctor-appointments", label: "Doctor visits", icon: StethoscopeIcon, match: ["/doctor-appointments"] };
   const essentials = { to: "/groceries", label: "Essentials", icon: ShoppingBasketIcon, match: ["/groceries"] };
   const parents = { to: "/elderly-profiles", label: "Parents", icon: HeartHandshake, match: [isParentsPage] };
@@ -106,13 +106,13 @@ export function getFamilyNavigation(profileId) {
   return {
     groups: [
       { label: "Care", items: [today, visits, caregivers, careTasks] },
-      { label: "Health", items: [wellness, doctorVisits, essentials] },
+      { label: "Health and home", items: [wellness, doctorVisits, essentials] },
       { label: "Account", items: [{ ...parents, match: [isParentsPage, (pathname) => pathname === ADD_PARENT] }, subscription] },
     ],
     tabs: [
       today,
       { ...visits, match: [...visits.match, ...caregivers.match, ...careTasks.match] },
-      { ...wellness, label: "Health", match: [...wellness.match, ...doctorVisits.match] },
+      { ...wellness, match: [...wellness.match, ...doctorVisits.match] },
       essentials,
     ],
     more: [parents, addParent, subscription, account],

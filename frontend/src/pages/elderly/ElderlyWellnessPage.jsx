@@ -107,7 +107,7 @@ function HealthStats({ profileId, recent, alerts, alertsGated }) {
   let alertNote = "Could not load";
 
   if (alertsGated) {
-    alertNote = "Part of Premium";
+    alertNote = "Part of the Family plan";
   } else if (alerts.status === "ready" || alerts.status === "empty") {
     alertValue = String(open.length);
     alertNote = open.length === 0 ? "Nothing to look at" : fresh > 0 ? `${fresh} new` : "Seen, not resolved";
@@ -283,7 +283,7 @@ function ReadingTrends({ profileId, gated }) {
         )}
       </div>
       {isGated ? (
-        <PremiumBlockGate>Charts of blood pressure, blood sugar and weight are part of Premium.</PremiumBlockGate>
+        <PremiumBlockGate>Charts of blood pressure, blood sugar and weight are part of the Family plan.</PremiumBlockGate>
       ) : (
         <LoadState
           status={trends.status}
@@ -397,14 +397,8 @@ export function ElderlyWellnessPage() {
     <>
       <PageHeader
         className="health-header"
-        title={profileName || "Health"}
-        meta={
-          profileName
-            ? reportTotal === null
-              ? "Health"
-              : `Health · ${plural(reportTotal, "visit report")}`
-            : undefined
-        }
+        title="Health"
+        meta={[profileName, reportTotal === null ? "" : plural(reportTotal, "visit report")].filter(Boolean).join(" · ") || undefined}
       />
 
       <div className="health-page">
@@ -434,40 +428,41 @@ export function ElderlyWellnessPage() {
           <div className="health-page__alerts">
             <WellnessAlertsPanel profileId={profileId} alerts={alerts} gated={alertsGated} />
           </div>
-
-          {recent.status === "ready" && (
-            <section className="health-section health-page__reports" aria-labelledby="health-history-heading">
-              <div className="health-section__head">
-                <h2 className="health-section__title" id="health-history-heading">All reports</h2>
-              </div>
-              <LoadState
-                status={history.status}
-                error={history.error}
-                onRetry={history.reload}
-                loadingLabel="Loading reports"
-                errorTitle="The report history did not load"
-                skeleton={<SkeletonRows count={5} />}
-                empty={{ title: "No reports on this page", body: "Go back to the first page to see the newest reports." }}
-              >
-                {() => (
-                  <>
-                    <ReportHistory reports={history.data.reports} profileId={profileId} />
-                    <Pagination
-                      page={history.data.pagination?.page || page}
-                      pages={history.data.pagination?.pages || 1}
-                      total={history.data.pagination?.total || history.data.reports.length}
-                      label="reports"
-                      disabled={history.refreshing}
-                      onPageChange={handlePageChange}
-                    />
-                  </>
-                )}
-              </LoadState>
-            </section>
-          )}
         </div>
 
+        {/* Readings over time come before the full list: they are what a family checks. */}
         <ReadingTrends profileId={profileId} gated={gated} />
+
+        {recent.status === "ready" && (
+          <section className="health-section health-page__reports" aria-labelledby="health-history-heading">
+            <div className="health-section__head">
+              <h2 className="health-section__title" id="health-history-heading">All reports</h2>
+            </div>
+            <LoadState
+              status={history.status}
+              error={history.error}
+              onRetry={history.reload}
+              loadingLabel="Loading reports"
+              errorTitle="The report history did not load"
+              skeleton={<SkeletonRows count={5} />}
+              empty={{ title: "No reports on this page", body: "Go back to the first page to see the newest reports." }}
+            >
+              {() => (
+                <>
+                  <ReportHistory reports={history.data.reports} profileId={profileId} />
+                  <Pagination
+                    page={history.data.pagination?.page || page}
+                    pages={history.data.pagination?.pages || 1}
+                    total={history.data.pagination?.total || history.data.reports.length}
+                    label="reports"
+                    disabled={history.refreshing}
+                    onPageChange={handlePageChange}
+                  />
+                </>
+              )}
+            </LoadState>
+          </section>
+        )}
       </div>
     </>
   );

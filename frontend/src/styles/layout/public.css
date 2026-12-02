@@ -6,7 +6,7 @@
  * filled teal pill for "Get started", hairlines.
  *
  *   .public-container                 page-width container with the page gutter (shared with the public area)
- *   .public-header > .public-header-inner > logo · .public-nav · .public-header-actions · .public-menu-toggle
+ *   .public-header > .public-header-inner > logo · .public-nav · .public-theme-toggle · .public-header-actions · .public-menu-toggle
  *   .public-menu                      the < 900 px menu, a disclosure under the header
  *   .public-footer > .public-footer-inner   white, over a hairline
  */
@@ -99,9 +99,13 @@
     gap: var(--space-2);
   }
 
+  /* The theme switch: beside the Menu button on phones, beside "Sign in" from 900 px. */
+  .public-theme-toggle {
+    margin-inline-start: auto;
+  }
+
   .public-menu-toggle {
     flex: none;
-    margin-inline-start: auto;
   }
 
   /* ── Menu (< 900 px) ───────────────────────────────────────────────────── */
@@ -166,6 +170,10 @@
     .public-menu-toggle,
     .public-menu {
       display: none;
+    }
+
+    .public-theme-toggle {
+      margin-inline-start: 0;
     }
   }
 

@@ -1,15 +1,18 @@
 /*
  * Brand bits emitted by Logo.jsx, ThemeToggle.jsx and BridgeLoader.jsx.
- *   .logo > .logo__word
- *       the one-line wordmark "ProbashiCare" at 700; there is no symbol.
+ *   .logo > .logo__mark + .logo__word (> .logo__word-care)
+ *       the owner's logo: the house-and-bridge symbol (inline SVG, teal, heart
+ *       cut out) and the wordmark "Probashi" + teal "Care" at 700.
+ *       .logo--mark shows the symbol alone.
  *       Hook: --logo-size
- *   .theme-toggle (with a visible label it is a ghost button)
+ *   .theme-toggle: a 44 px icon button (with a visible label, a ghost button)
  *   .bridge-loader (+ --compact): a status line with a spinner
  */
 @layer components {
   .logo {
     display: inline-flex;
     align-items: center;
+    gap: 0.45em;
     min-height: var(--target-compact);
     color: var(--color-text);
     font-family: var(--font-ui);
@@ -25,30 +28,111 @@
     text-decoration: none;
   }
 
+  /* The symbol: teal, about one and a half times the wordmark's cap height. */
+  .logo__mark {
+    flex: none;
+    width: auto;
+    height: 1.55em;
+    color: var(--color-accent);
+    overflow: visible;
+  }
+
+  .logo__word {
+    letter-spacing: -0.01em;
+  }
+
+  .logo__word-care {
+    color: var(--color-accent);
+  }
+
+  .logo--mark {
+    gap: 0;
+  }
+
+  .logo--mark .logo__mark {
+    height: 1.8em;
+  }
+
   .theme-toggle--labelled {
     justify-content: flex-start;
   }
 
+  /* Icon form, at the top of every screen: a 44 px round target. The icon shows
+     the theme it switches to. */
+  .theme-toggle:not(.theme-toggle--labelled) {
+    --button-height: calc(var(--target-compact) + var(--space-1));
+  }
+
+  /* ── Loader (<Spinner>): light teal ring, teal arc that grows, shrinks and turns ── */
+
+  .loader {
+    --loader-size: var(--space-10);
+
+    display: inline-block;
+    flex: none;
+    width: var(--loader-size);
+    height: var(--loader-size);
+    color: var(--color-accent);
+  }
+
+  .loader--sm {
+    --loader-size: var(--space-5);
+  }
+
+  .loader--lg {
+    --loader-size: calc(var(--space-12) + var(--space-2));
+  }
+
+  .loader__ring {
+    display: block;
+    width: 100%;
+    height: 100%;
+    animation: pc-loader-rotate 1.4s linear infinite;
+  }
+
+  .loader__track,
+  .loader__arc {
+    fill: none;
+    stroke-width: 4;
+  }
+
+  .loader__track {
+    stroke: var(--color-action-soft);
+  }
+
+  .loader__arc {
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-dasharray: 12 200;
+    animation: pc-loader-dash 1.4s ease-in-out infinite;
+  }
+
+  /* A whole-page wait: the loader and one line saying what is happening, in the
+     middle of the space. It fades in after 300 ms, so a fast load never flashes. */
   .bridge-loader {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--space-3);
+    gap: var(--space-4);
     min-height: 40vh;
     padding: var(--space-6) var(--page-gutter);
     color: var(--color-text-muted);
     text-align: center;
+    animation: pc-loader-appear var(--duration-base) var(--ease-standard) 300ms both;
   }
 
-  .bridge-loader .spinner {
-    color: var(--color-accent);
+  .bridge-loader__label {
+    font-size: var(--text-15);
+    font-weight: var(--weight-medium);
   }
 
   .bridge-loader--compact {
     flex-direction: row;
     justify-content: flex-start;
+    gap: var(--space-3);
     min-height: 0;
     padding: var(--space-4) 0;
+    animation: none;
   }
 }

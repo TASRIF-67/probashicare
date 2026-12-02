@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
 import { Input } from "../../components/Input.jsx";
-import { ThemeToggle } from "../../components/ThemeToggle.jsx";
 import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -13,7 +12,7 @@ import { authService } from "../../services/authService.js";
 /**
  * Lets a signed-in family owner update their name and verified email identity.
  * @param {void} _unused - This page accepts no props.
- * @returns {import("react").ReactElement} Family account settings: details edited in place, appearance and sign out.
+ * @returns {import("react").ReactElement} Family account settings: details edited in place and sign out.
  * @sideEffects Updates account data, may send a verification email, and may end the session.
  */
 export function FamilyAccountPage() {
@@ -305,19 +304,6 @@ export function FamilyAccountPage() {
               </Link>
             </div>
 
-          </div>
-        </section>
-
-        <section className="panel account-section" aria-labelledby="account-appearance-title">
-          <h2 id="account-appearance-title" className="block__title">Appearance</h2>
-          <div className="account-rows">
-            <div className="account-row">
-              <div className="account-row__main">
-                <span className="account-row__label">Theme</span>
-                <span className="account-row__value account-row__value--plain">Kept on this device.</span>
-              </div>
-              <ThemeToggle showLabel className="account-row__edit account-row__edit--quiet button--flush-start" />
-            </div>
           </div>
         </section>
 

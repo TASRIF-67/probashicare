@@ -234,7 +234,7 @@ test("trial activation leaves an active paid plan untouched", async (t) => {
     name: "ApiError",
     statusCode: 409,
     message:
-      "A paid Premium plan is already active, so the free trial cannot be started.",
+      "The Family plan is already active, so the free trial cannot be started.",
   });
   assert.equal(update.mock.callCount(), 0);
 });
@@ -295,6 +295,6 @@ test("trial activation reports a paid plan that completed during the request", a
   await assert.rejects(activateFamilyTrial("family-id", NOW), {
     statusCode: 409,
     message:
-      "A paid Premium plan is already active, so the free trial cannot be started.",
+      "The Family plan is already active, so the free trial cannot be started.",
   });
 });

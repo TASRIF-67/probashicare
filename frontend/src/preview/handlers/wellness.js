@@ -200,8 +200,8 @@ function submitReport({ db, user, params }) {
     actorUserId: user._id,
     type: "wellness-report-submitted",
     priority: "important",
-    title: "New wellness report",
-    message: "A caregiver submitted a new wellness update.",
+    title: "New visit report",
+    message: "A caregiver sent a new visit report.",
     actionPath: "/elderly-profiles/" + report.elderlyProfileId + "/wellness-reports/" + report._id,
     relatedEntityType: "wellness-report",
     relatedEntityId: report._id,
@@ -332,6 +332,18 @@ function analyzeAndCreateAlerts(db, profileId) {
     const sourceReportIds = candidate.reports.map((report) => report._id);
     const dedupeKey = profileId + ":" + candidate.rule + ":" + sourceReportIds.join(",");
     if (db.wellnessAlerts.some((alert) => alert.dedupeKey === dedupeKey)) continue;
+    // A pattern that is still open (active or acknowledged) for this person takes the new
+    // evidence instead of being raised a second time; only a resolved pattern can be raised
+    // again. Proposed for the backend too (findings, 2026-12-02): today
+    // `wellnessAnalysisService` keys alerts by the exact set of source reports, so each new
+    // report while a pattern lasts would add a duplicate alert.
+    const open = db.wellnessAlerts.find(
+      (alert) => alert.elderlyProfileId === profileId && alert.status !== "resolved" && (alert.triggeredRules || []).includes(candidate.rule),
+    );
+    if (open) {
+      Object.assign(open, { sourceReportIds, detectedValues: candidate.detectedValues, dedupeKey, updatedAt: nowIso() });
+      continue;
+    }
     const timestamp = nowIso();
     db.wellnessAlerts.push({
       _id: createId(),
@@ -449,7 +461,7 @@ function average(values) {
 
 /** Sample text standing in for the Gemini summary; built from the submitted reports so it stays plausible. */
 function composeInsight(profile, reports) {
-  const name = profile.personalInformation.preferredName || profile.personalInformation.fullName;
+  const name = profile.personalInformation.fullName;
   const systolic = average(reports.map((report) => report.vitals?.systolic));
   const diastolic = average(reports.map((report) => report.vitals?.diastolic));
   const sugar = average(reports.map((report) => report.vitals?.bloodSugar));

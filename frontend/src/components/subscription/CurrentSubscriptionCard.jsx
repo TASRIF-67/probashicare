@@ -17,20 +17,24 @@ export function formatBillingDateTime(value) {
 }
 
 /**
- * The name to show for a plan: "Monthly" → "Monthly Premium"; a name that
- * already says what it is ("Day Pass") is left alone.
- * @param {string|undefined} name - Plan name from the server.
+ * The name to show for a plan or plan snapshot (copy deck §1; "Premium" is
+ * never shown): `monthly` → "Family plan · Monthly", `yearly` → "Family plan ·
+ * Yearly", the retired `day_pass` → "Day Pass" (history only). A bare name is
+ * accepted too and gets the same treatment.
+ * @param {{code?: string, name?: string}|string|undefined} plan - Plan, plan snapshot or plan name.
  * @returns {string} Display name.
  * @sideEffects None.
  */
-export function planTitle(name) {
-  const text = String(name || "").trim();
+export function planTitle(plan) {
+  const code = typeof plan === "object" && plan ? String(plan.code || "") : "";
+  const text = String((typeof plan === "object" && plan ? plan.name : plan) || "").trim();
 
-  if (!text) {
-    return "Premium";
-  }
+  if (code === "monthly") return "Family plan · Monthly";
+  if (code === "yearly") return "Family plan · Yearly";
+  if (code === "day_pass" || /day pass/i.test(text)) return "Day Pass";
+  if (!text) return "Family plan";
 
-  return /pass|plan|premium/i.test(text) ? text : text + " Premium";
+  return /family plan/i.test(text) ? text : "Family plan · " + text.replace(/\s*premium\s*/i, " ").trim();
 }
 
 /**
@@ -66,7 +70,7 @@ function formatRemainingTime(expiryValue) {
 /**
  * The Family account's plan as one panel: the plan, its status, exactly when
  * it ends, and the one action. Everything comes from the server's record.
- * @param {{subscription: object|null, access: object|null, action?: import("react").ReactNode}} props - Backend subscription record, effective access, and the action to show beside it (Renew, Choose a plan).
+ * @param {{subscription: object|null, access: object|null, action?: import("react").ReactNode}} props - Backend subscription record, effective access, and the action to show beside it ("Buy another month", "See plans").
  * @returns {import("react").ReactElement} Current-plan panel.
  * @sideEffects Reads current time for the remaining-time note.
  */
@@ -79,12 +83,26 @@ export function CurrentSubscriptionCard({ subscription, access, action }) {
     ? new Date(expiryTime).getTime() <= Date.now()
     : false;
   const hasPlan = status !== "none" && Boolean(expiryTime);
-  const planName = !hasPlan
-    ? "No Premium plan"
-    : subscription?.planSnapshot?.name
-      ? planTitle(subscription.planSnapshot.name)
-      : isTrial || subscription?.trialEndsAt === expiryTime ? "Free trial" : "Premium";
+  const isTrialPeriod = isTrial || (Boolean(expiryTime) && subscription?.trialEndsAt === expiryTime);
+  const hasEnded = hasPlan && !access?.isPremium && (isExpired || status === "expired" || status === "cancelled");
+  let planName = "Free account";
+
+  if (hasEnded) {
+    planName = isTrialPeriod ? "Free trial ended" : "Family plan ended";
+  } else if (hasPlan) {
+    planName = isTrialPeriod ? "Free trial" : subscription?.planSnapshot ? planTitle(subscription.planSnapshot) : "Family plan";
+  }
+
   const remaining = formatRemainingTime(expiryTime);
+  let note = "The Family plan adds booking caregivers, charts, alerts and a summary of reports.";
+
+  if (hasEnded) {
+    note = "Visits already booked and their reports carry on. New bookings, charts, alerts and summaries are paused.";
+  } else if (hasPlan && isTrialPeriod) {
+    note = `Everything in the Family plan until ${formatBillingDateTime(expiryTime)}. Nothing is charged when it ends.`;
+  } else if (hasPlan) {
+    note = "The plan stays on until then. Buy again whenever you like: the new period starts when this one ends.";
+  }
 
   return (
     <section className="panel plan-current" aria-labelledby={headingId}>
@@ -94,24 +112,20 @@ export function CurrentSubscriptionCard({ subscription, access, action }) {
       <div className="plan-current__main">
         <div className="plan-current__heading">
           <h2 className="plan-current__name" id={headingId}>{planName}</h2>
-          <StatusTag status={status} domain="subscription" />
+          {hasEnded
+            ? <StatusTag tone="attention" label="Ended" icon="alert" />
+            : hasPlan && <StatusTag status={isTrialPeriod ? "active" : status} domain="subscription" />}
         </div>
         {hasPlan && (
           <p className="plan-current__when">
-            {isExpired || status === "cancelled" ? "Ended " : "Ends "}
+            {hasEnded ? "Ended " : "Ends "}
             <time dateTime={new Date(expiryTime).toISOString()}>{formatBillingDateTime(expiryTime)}</time>
-            {remaining && status !== "cancelled" && (
+            {remaining && !hasEnded && (
               <span className="plan-current__left"> · {remaining}</span>
             )}
           </p>
         )}
-        <p className="plan-current__note">
-          {access?.isPremium
-            ? "Premium stays on until then. Renew whenever you like: a new period is added after this one."
-            : hasPlan
-              ? "Booking a new caregiver, wellness trends, alerts and report summaries are paused. Existing bookings and care history remain available."
-              : "Profiles, existing bookings, report history, care tasks, essentials and doctor visits are free. Premium adds booking caregivers, wellness trends, alerts and report summaries."}
-        </p>
+        <p className="plan-current__note">{note}</p>
       </div>
       {action && <div className="plan-current__action">{action}</div>}
     </section>

@@ -29,7 +29,7 @@ export function FamilyLayout() {
       roleLabel="Family"
       homeTo="/dashboard"
       navigation={navigation}
-      switcher={<RecipientSwitcher placement="below-end" />}
+      switcher={<RecipientSwitcher placement="below-end" compact />}
       sidebarSwitcher={<RecipientSwitcher placement="below-start" />}
       notifications={NOTIFICATIONS}
     />

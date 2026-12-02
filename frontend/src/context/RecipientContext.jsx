@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { personName } from "../lib/personName.js";
 import { elderlyProfileService } from "../services/elderlyProfileService.js";
 import { useAuth } from "./AuthContext.jsx";
 
@@ -57,14 +58,14 @@ export function matchProfileRoute(pathname) {
 }
 
 /**
- * Returns the short name to show for a parent.
+ * Returns the name to show for a parent: always the full name, never the
+ * family's nickname (owner ruling; see `lib/personName.js`).
  * @param {object|null} profile - Elderly profile from the API.
- * @returns {string} Preferred name, else full name.
+ * @returns {string} Full name, or "Unnamed" when the profile has none.
  * @sideEffects None.
  */
 export function getRecipientName(profile) {
-  const information = profile?.personalInformation || {};
-  return information.preferredName || information.fullName || "Parent";
+  return personName(profile);
 }
 
 function readStoredRecipient() {

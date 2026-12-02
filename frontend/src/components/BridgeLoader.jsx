@@ -1,3 +1,5 @@
+import { Spinner } from "./ui/Spinner.jsx";
+
 /**
  * Displays a plain "working" status line: a spinner and a message. Kept for
  * whole-page waits (session check, route change). For a list or page section
@@ -19,7 +21,7 @@ export function BridgeLoader({
       role="status"
       aria-live="polite"
     >
-      <span className="spinner" aria-hidden="true" />
+      <Spinner size={compact ? "sm" : "lg"} />
       <span className="bridge-loader__label">{label}</span>
     </div>
   );

@@ -19,7 +19,7 @@ import {
   isViewerInCareZone,
   slotToInstants,
 } from "../../lib/careTime.js";
-import { plural } from "../../lib/format.js";
+import { formatMoney, plural } from "../../lib/format.js";
 import { bookingService } from "../../services/bookingService.js";
 import { elderlyProfileService } from "../../services/elderlyProfileService.js";
 import { normalizeApiError } from "../../services/api.js";
@@ -31,9 +31,16 @@ import {
   pluralWeekday,
   serviceLabel,
   shortName,
+  spanInDays,
   weeklyPattern,
 } from "./bookingFormat.js";
+import { personName } from "../../lib/personName.js";
 
+/*
+ * How often. "Every week" covers both of the API's weekly kinds: they mean the
+ * same days and times each week and differ only in length, so the length
+ * chosen below decides which one is sent (see `apiBookingType`).
+ */
 const BOOKING_TYPES = [
   {
     value: "one-time",
@@ -41,30 +48,84 @@ const BOOKING_TYPES = [
     description: "Care on one day.",
   },
   {
-    value: "scheduled",
-    label: "Weekly",
-    description: "The same times every week, for up to 12 weeks.",
-  },
-  {
-    value: "long-term",
-    label: "Long-term",
-    description: "The same times every week, for four weeks to a year.",
+    value: "weekly",
+    label: "Every week",
+    description: "The same days and times each week, for 2 weeks to a year.",
   },
 ];
 
+/* The server's weekly kinds by inclusive length (backend/middleware/validateBooking.js). */
+const SCHEDULED_MAX_DAYS = 84;
+
+/**
+ * Hours in one visit: "09:00" to "13:00" → 4. An end at or before the start runs past midnight.
+ * @param {string} startTime - "HH:mm".
+ * @param {string} endTime - "HH:mm".
+ * @returns {number} Hours (may be fractional), or 0 when malformed.
+ * @sideEffects None.
+ */
+function visitHours(startTime, endTime) {
+  const toMinutes = (time) => {
+    const [hours, minutes] = String(time || "").split(":").map(Number);
+    return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : NaN;
+  };
+  const start = toMinutes(startTime);
+  let end = toMinutes(endTime);
+
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 0;
+  }
+
+  if (end <= start) {
+    end += 24 * 60;
+  }
+
+  return (end - start) / 60;
+}
+
+/**
+ * What a visit costs at the caregiver's own rate, worked out from the chosen
+ * times (no new field): "4 hours at ৳350 = about ৳1,400 for this visit" (plan copy deck §4).
+ * ProbashiCare does not collect this money; the sheet says so under the rate.
+ * @param {{startTime: string, endTime: string}[]} slots - Chosen visit times.
+ * @param {number|undefined} hourlyRate - The caregiver's rate per hour.
+ * @param {boolean} isOneVisit - One visit ("for this visit") or a weekly pattern ("a visit").
+ * @returns {string} The line, or "" when the rate or times are unknown.
+ * @sideEffects None.
+ */
+function visitCostLine(slots, hourlyRate, isOneVisit) {
+  if (typeof hourlyRate !== "number" || hourlyRate <= 0 || slots.length === 0) {
+    return "";
+  }
+
+  const hours = [...new Set(slots.map((slot) => visitHours(slot.startTime, slot.endTime)).filter((value) => value > 0))];
+
+  if (hours.length === 0) {
+    return "";
+  }
+
+  const rate = formatMoney(hourlyRate);
+  const per = isOneVisit ? "for this visit" : "a visit";
+
+  if (hours.length === 1) {
+    const length = hours[0] === 1 ? "1 hour" : `${hours[0]} hours`;
+    return `${length} at ${rate} = about ${formatMoney(Math.round(hours[0] * hourlyRate))} ${per}`;
+  }
+
+  const low = formatMoney(Math.round(Math.min(...hours) * hourlyRate));
+  const high = formatMoney(Math.round(Math.max(...hours) * hourlyRate));
+  return `About ${low} to ${high} a visit at ${rate} per hour`;
+}
+
 /*
  * End-date choices, in weeks. The end date is the start date plus
- * (weeks × 7 − 1) days, so the inclusive span is exactly 28, 56 or 84 days:
- * inside the server's 2–84 day rule for weekly care and its 28–366 day rule
- * for long-term care (backend/middleware/validateBooking.js).
+ * (weeks × 7 − 1) days, so 2, 4, 8 and 12 weeks are 14 to 84 days (sent as
+ * weekly "scheduled" care, 2–84 days) and 6 months and 1 year are 182 and 364
+ * days (sent as "long-term", 28–366 days).
  */
 const DURATION_CHOICES = {
-  scheduled: [
-    { weeks: 4, label: "4 weeks" },
-    { weeks: 8, label: "8 weeks" },
-    { weeks: 12, label: "12 weeks" },
-  ],
-  "long-term": [
+  weekly: [
+    { weeks: 2, label: "2 weeks" },
     { weeks: 4, label: "4 weeks" },
     { weeks: 8, label: "8 weeks" },
     { weeks: 12, label: "12 weeks" },
@@ -73,11 +134,27 @@ const DURATION_CHOICES = {
   ],
 };
 
-/* Inclusive span limits in days, as the server enforces them. */
+/* Inclusive span limits in days for "Every week", as the server allows them overall. */
 const SPAN_LIMITS = {
-  scheduled: { min: 2, max: 84, rule: "Weekly care can run from 2 days to 12 weeks." },
-  "long-term": { min: 28, max: 366, rule: "Long-term care runs from 4 weeks to one year." },
+  weekly: { min: 2, max: 366, rule: "Weekly care can run from 2 days to one year." },
 };
+
+/**
+ * The API's booking type for what the family chose: one visit, or weekly care
+ * sent as "scheduled" up to 84 days and "long-term" beyond.
+ * @param {string} choice - "one-time" or "weekly".
+ * @param {string} startDate - First day, "YYYY-MM-DD".
+ * @param {string} endDate - Last day, "YYYY-MM-DD".
+ * @returns {"one-time"|"scheduled"|"long-term"} Booking type for the request.
+ * @sideEffects None.
+ */
+function apiBookingType(choice, startDate, endDate) {
+  if (choice === "one-time") {
+    return "one-time";
+  }
+
+  return spanInDays(startDate, endDate) <= SCHEDULED_MAX_DAYS ? "scheduled" : "long-term";
+}
 
 const WEEKDAYS = [
   "sunday",
@@ -181,7 +258,7 @@ function collectUpcomingVisits(bookings) {
       visits.push({
         bookingId: booking._id,
         caregiverName: booking.caregiver?.name || "Caregiver",
-        elderlyName: booking.elderlyProfile?.name || "Care recipient",
+        elderlyName: personName(booking.elderlyProfile, "Care recipient"),
         date: occurrenceDate,
         timeSlot: occurrence.timeSlot,
         status: booking.status,
@@ -491,6 +568,16 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
     return result;
   }, [bookedDateSet, form.bookingType, form.startDate, form.endDate]);
 
+  // Weekly times that can be picked come first; days the family has already booked follow, greyed.
+  const weeklySlotsFreeFirst = [...visibleSlots].sort(function freeFirst(left, right) {
+    return Number(bookedByWeekday.has(left.day)) - Number(bookedByWeekday.has(right.day));
+  });
+  const hasNoFreeWeeklyTime = form.bookingType !== "one-time"
+    && visibleSlots.length > 0
+    && visibleSlots.every(function isBooked(slot) {
+      return (bookedByWeekday.get(slot.day) || []).length > 0;
+    });
+
   const slots = [];
 
   for (const entry of Object.entries(form.selectedSlots)) {
@@ -514,7 +601,10 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
 
   const isOneTime = form.bookingType === "one-time";
   const hasConflict = conflictingDates.length > 0;
-  const hasRequiredDates = isOneTime || form.endDate;
+  const weeklySpan = isOneTime ? 0 : spanInDays(form.startDate, form.endDate);
+  const isSpanOutOfRange = !isOneTime && Boolean(form.startDate && form.endDate)
+    && (weeklySpan < SPAN_LIMITS.weekly.min || weeklySpan > SPAN_LIMITS.weekly.max);
+  const hasRequiredDates = isOneTime || (form.endDate && !isSpanOutOfRange);
   const isValid = Boolean(
     form.elderlyProfileId
     && form.serviceType
@@ -801,7 +891,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
       await bookingService.createBooking({
         caregiverId: caregiver._id,
         elderlyProfileId: form.elderlyProfileId,
-        bookingType: form.bookingType,
+        bookingType: apiBookingType(form.bookingType, form.startDate, form.endDate),
         serviceType: form.serviceType,
         startDate: form.startDate,
         endDate: form.bookingType === "one-time"
@@ -809,19 +899,14 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
           : form.endDate,
         slots,
       });
+      // Land on Visits, where the new request is listed as "Awaiting reply":
+      // the family sees it exists instead of being left on the list they booked from.
       showToast(
         "Request sent to " + caregiver.name + ". You will be told when it is accepted or declined.",
         "success",
-        {
-          action: {
-            label: "View in Visits",
-            onClick: function openBookings() {
-              navigate("/bookings");
-            },
-          },
-        },
       );
       onClose();
+      navigate("/bookings?status=current");
     } catch (requestError) {
       const normalized = normalizeApiError(requestError);
       const details = normalized.details || {};
@@ -884,7 +969,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
   const selectedEntry = Object.entries(form.selectedSlots)[0];
   const firstVisitDate = selectedOccurrenceDates[0] || "";
   const firstVisitSlot = firstVisitDate ? form.selectedSlots[dayForDate(firstVisitDate)] : "";
-  const spanLimits = SPAN_LIMITS[form.bookingType];
+  const spanLimits = SPAN_LIMITS.weekly;
   const placedErrors = ["elderlyProfileId", "serviceType", "startDate", "endDate", "slots"];
   const otherMessages = Object.keys(fieldErrors)
     .filter(function isNotPlaced(name) {
@@ -904,6 +989,8 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
     missing = dateMode === "custom" ? "Choose a date." : "Choose a time.";
   } else if (!form.startDate) {
     missing = "Choose a start date.";
+  } else if (isSpanOutOfRange) {
+    missing = "Choose a last day 2 days to one year after the first.";
   } else if (!hasRequiredDates) {
     missing = "Choose how long the care runs.";
   } else if (!slots.length) {
@@ -912,6 +999,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
     missing = "Choose dates on which your family has no care booked yet.";
   }
 
+  const costLine = visitCostLine(slots, caregiver?.hourlyRate, isOneTime);
   let submitLabel = "Send request";
 
   if (isValid && isOneTime && selectedEntry) {
@@ -974,6 +1062,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                     </>
                   )}
                 </span>
+                {costLine && <span className="booking-sheet__line booking-sheet__cost">{costLine}</span>}
               </p>
             ) : (
               <p className="field__hint" id={formId + "-missing"}>{missing}</p>
@@ -1023,6 +1112,9 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                 )}
                 Times are Bangladesh time
                 {viewerSeesOwnTime ? ", with your own time underneath." : "."}
+                <span className="booking-form__fee">
+                  Paid to {firstName} directly; ProbashiCare does not collect it.
+                </span>
               </p>
 
               {profiles.length > 1 && (
@@ -1198,7 +1290,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                       : undefined}
                     onChange={chooseDuration}
                     options={[
-                      ...DURATION_CHOICES[form.bookingType].map(function toOption(choice) {
+                      ...DURATION_CHOICES.weekly.map(function toOption(choice) {
                         return { value: String(choice.weeks), label: choice.label };
                       }),
                       { value: CUSTOM_CHOICE, label: "Another end date…" },
@@ -1212,7 +1304,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                       max={form.startDate ? addDays(form.startDate, spanLimits.max - 1) : undefined}
                       value={form.endDate}
                       disabled={submitting}
-                      error={fieldErrors.endDate}
+                      error={fieldErrors.endDate || (isSpanOutOfRange ? "Choose a last day 2 days to one year after the first." : undefined)}
                       hint={spanLimits.rule}
                       autoFocus
                       onChange={function changeEndDate(event) {
@@ -1222,7 +1314,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                   )}
 
                   {form.startDate && form.endDate ? (
-                    visibleSlots.length ? (
+                    visibleSlots.length && !hasNoFreeWeeklyTime ? (
                       <ChoiceChips
                         legend="Which times each week?"
                         name={formId + "-weekly"}
@@ -1236,7 +1328,7 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                           ? "A day that cannot be chosen already has care booked for your family in this period. Only one booking a day is possible for the whole family."
                           : "One time for each weekday."}
                         onChange={chooseWeeklySlots}
-                        options={visibleSlots.map(function toOption(slot) {
+                        options={weeklySlotsFreeFirst.map(function toOption(slot) {
                           const timeSlot = slot.startTime + "-" + slot.endTime;
                           const booked = bookedByWeekday.get(slot.day) || [];
                           const sampleDate = getSelectedOccurrenceDates(form, [{ weekday: slot.day }])[0] || form.startDate;
@@ -1254,6 +1346,10 @@ export function CaregiverBookingModal({ caregiver, onClose, initialServiceType =
                           };
                         })}
                       />
+                    ) : hasNoFreeWeeklyTime ? (
+                      <p className="booking-form__note" role="status">
+                        {firstName} has no free weekly times on these dates. Try another start date or caregiver.
+                      </p>
                     ) : (
                       <p className="booking-form__note" role="status">
                         {firstName} does not work on any day in this period

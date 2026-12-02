@@ -6,6 +6,8 @@ import { VisitTime } from "../ui/VisitTime.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { getErrorMessage, humanize, plural } from "../../lib/format.js";
 import { bookingService } from "../../services/bookingService.js";
+import { personName } from "../../lib/personName.js";
+import { describePerson } from "./visitTasksModel.js";
 
 const DECLINE_REASONS = [
   "Not free at those times",
@@ -21,11 +23,11 @@ const REASON_LIMIT = 500;
  * asked, the service and the whole schedule, with Accept (confirmed first,
  * because the caregiver cannot reverse it) and Decline (reason chips appear
  * only after Decline is pressed).
- * @param {{booking: object, onChanged: () => void}} props - The pending booking and a callback run after it is accepted or declined.
+ * @param {{booking: object, onChanged: () => void, kicker?: string}} props - The pending booking, a callback run after it is accepted or declined, and an optional small line above the name saying what this is (in a mixed list).
  * @returns {import("react").ReactElement} List item for the request.
  * @sideEffects Calls the caregiver booking status API and shows a toast.
  */
-export function BookingRequestItem({ booking, onChanged }) {
+export function BookingRequestItem({ booking, onChanged, kicker = "" }) {
   const { showToast } = useToast();
   const [isConfirming, setIsConfirming] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
@@ -34,7 +36,9 @@ export function BookingRequestItem({ booking, onChanged }) {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
 
-  const recipient = booking.elderlyProfile?.name || "Care recipient";
+  const recipient = personName(booking.elderlyProfile, "Care recipient");
+  // The district only: the address is shared once the caregiver accepts.
+  const area = describePerson(booking.elderlyProfile).area;
   const requester = booking.familyMember?.name || "the family";
   const occurrences = booking.occurrences || [];
   const visitCount = occurrences.length;
@@ -78,6 +82,7 @@ export function BookingRequestItem({ booking, onChanged }) {
   return (
     <li className="cg-request">
       <div className="cg-request__main">
+        {kicker && <p className="cg-request__kicker">{kicker}</p>}
         <h3 className="cg-request__title">{recipient}</h3>
         <p className="cg-request__when">
           {visitCount > 1 ? (
@@ -95,6 +100,7 @@ export function BookingRequestItem({ booking, onChanged }) {
         </p>
         <p className="cg-request__sub">
           {humanize(booking.serviceType)}, requested by {requester}
+          {area && <> · {area}</>}
         </p>
         {visitCount > 1 && (
           <>

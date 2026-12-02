@@ -60,9 +60,9 @@ export async function synchronizeSubscriptionReminders(
         $setOnInsert: {
           recipient: subscription.family,
           type: "subscription_expired",
-          title: "Subscription expired",
+          title: "Your Family plan has ended",
           message:
-            "Premium access has ended. Existing care history and bookings remain available.",
+            "Nothing is deleted and booked visits carry on. New bookings, charts, alerts and summaries pause until you buy the plan again.",
           actionUrl: "/subscription",
           metadata: { periodEndsAt: expiry },
         },
@@ -94,11 +94,14 @@ export async function synchronizeSubscriptionReminders(
           $setOnInsert: {
             recipient: subscription.family,
             type,
-            title: "Premium access expires soon",
+            title: type === "trial_expiring"
+              ? "Your free trial ends soon"
+              : "Your Family plan ends soon",
             message:
-              "Your Premium access expires in approximately " +
+              (type === "trial_expiring" ? "Your free trial" : "Your Family plan") +
+              " ends in about " +
               threshold.label +
-              ". Renew to keep Premium tools available.",
+              ". Buy the plan to keep booking care and following the readings.",
             actionUrl: "/subscription",
             metadata: {
               threshold: threshold.key,

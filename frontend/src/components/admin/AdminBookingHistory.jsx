@@ -9,6 +9,7 @@ import { getStatusLabel } from "../../lib/statusMap.js";
 import { formatCount, humanize, plural } from "../../lib/format.js";
 import { adminService } from "../../services/adminService.js";
 import { AdminFilterChips, AdminTableSkeleton, AdminTimestamp, AdminToolbar } from "./AdminParts.jsx";
+import { personName } from "../../lib/personName.js";
 
 const ROWS_PER_PAGE = 20;
 const BOOKING_STATUSES = ["pending", "accepted", "confirmed", "completed", "cancelled", "declined"];
@@ -128,7 +129,7 @@ export function AdminBookingHistory() {
                       <tr key={booking.id}>
                         <th scope="row" className="admin-td-nowrap">{booking.family?.name || "Unknown family"}</th>
                         <td data-label="Caregiver" className="admin-td-nowrap">{booking.caregiver?.name || "Unknown caregiver"}</td>
-                        <td data-label="Parent" className="admin-td-nowrap">{booking.elderlyProfile?.name || "Not recorded"}</td>
+                        <td data-label="Parent" className="admin-td-nowrap">{personName(booking.elderlyProfile, "Not recorded")}</td>
                         <td data-label="Care" className="admin-td-nowrap">
                           <span className="admin-cell">
                             <span>{humanize(booking.serviceType)}</span>

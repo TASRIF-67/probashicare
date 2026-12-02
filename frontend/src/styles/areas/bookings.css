@@ -420,6 +420,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* "Paid to Shahana directly; ProbashiCare does not collect it." on its own line. */
+  .booking-form__fee {
+    display: block;
+  }
+
   .booking-form__note {
     color: var(--color-text-muted);
     line-height: var(--leading-body);
@@ -478,6 +483,12 @@
   .booking-sheet__line {
     display: block;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* The caregiver's fee for one visit, worked out from the rate: quieter than the visit itself. */
+  .booking-sheet__cost {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
   }
 
   @media (min-width: 600px) {
@@ -642,10 +653,11 @@
     overflow-wrap: anywhere;
   }
 
+  /* "Farhana's reason" over the reason: a heading, so it is ink and bold, not a faint caption. */
   .booking-row__label {
     display: block;
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
+    color: var(--color-text);
+    font-weight: var(--weight-bold);
     line-height: var(--leading-body);
   }
 
@@ -898,7 +910,7 @@
   }
 
   .feedback-response__title {
-    font-size: var(--text-14);
+    font-size: var(--text-16);
     font-weight: var(--weight-bold);
   }
 

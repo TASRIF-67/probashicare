@@ -8,11 +8,13 @@
  *
  * The family Today page (pages/DashboardPage.jsx, components/dashboard/TodayBlocks.jsx).
  * Chosen style: a white page; a row of four number cards; then grey rounded
- * panels (Latest report beside Needs you, This week beside Care team, Recent
- * reports). The look of a panel and of a number card comes from the shared
- * `panel` / `stat` classes; this file lays the page out and styles what is
- * particular to it. The week strip's own classes (week-strip*) live in
- * care-tasks.css because the caregiver's Today shares the component.
+ * panels: Latest report and Coming up on the left, Needs you on the right
+ * (on a phone: Needs you, Latest report, Coming up). The look of a panel and of
+ * a number card comes from the shared `panel` / `stat` classes; this file lays
+ * the page out and styles what is particular to it.
+ *
+ * todo-  the one-tap rows of components/dashboard/TodoList.jsx, shared by
+ *        "Needs you" here and the caregiver's "To do" and "Coming up".
  */
 @layer areas {
   /* ── Frame ─────────────────────────────────────────────────────────────── */
@@ -106,6 +108,14 @@
     margin: 0;
   }
 
+  /* A muted aside after a panel title: "Coming up  Bangladesh time". */
+  .today-panel__note {
+    margin-inline-start: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    font-weight: var(--weight-regular);
+  }
+
   .today-needs,
   .today-report {
     gap: var(--space-4);
@@ -164,6 +174,13 @@
     line-height: var(--leading-user);
   }
 
+  .today-report__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+  }
+
   .today-report__signature {
     margin: 0;
     color: var(--color-text-muted);
@@ -173,76 +190,6 @@
   }
 
   /* ── Needs you ─────────────────────────────────────────────────────────── */
-
-  .today-needs__list {
-    position: relative;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    container-type: inline-size;
-  }
-
-  /* Every row has the same shape: the text, then its button underneath, so the
-     buttons form one left edge whatever the length of the text. Side by side
-     only where the list is wide enough for every row to stay on one line. */
-  .today-needs__item {
-    display: grid;
-    gap: var(--space-3);
-    justify-items: start;
-    padding-block: var(--space-4);
-    border-top: 1px solid var(--color-border);
-  }
-
-  @container (min-width: 520px) {
-    .today-needs__item {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--space-5);
-    }
-
-    .today-needs__actions {
-      justify-content: flex-end;
-    }
-  }
-
-  .today-needs__item:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .today-needs__item:last-child {
-    padding-bottom: 0;
-  }
-
-  .today-needs__text {
-    display: grid;
-    gap: var(--space-1);
-    min-width: 0;
-  }
-
-  .today-needs__title {
-    margin: 0;
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-user);
-    overflow-wrap: anywhere;
-  }
-
-  .today-needs__sub {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
-    line-height: var(--leading-user);
-    overflow-wrap: anywhere;
-  }
-
-  .today-needs__actions {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    max-width: 100%;
-  }
 
   .today-needs__more {
     margin-block: 0;
@@ -255,32 +202,136 @@
     cursor: pointer;
   }
 
-  /* ── This week: the next visit, with both clocks ───────────────────────── */
+  /* ── One-tap rows (TodoList): Needs you, To do, Coming up ──────────────── */
 
-  .today-next {
-    margin: 0;
-    line-height: var(--leading-user);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* ── Rows (care team, recent reports) ──────────────────────────────────── */
-
-  .today-rows {
+  .todo-list {
+    display: grid;
+    min-width: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .today-rows > li + li {
+  .todo-item {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-block: var(--space-3);
     border-top: 1px solid var(--color-border);
   }
 
-  .today-rows__row {
+  .todo-item:first-child {
+    padding-top: 0;
     border-top: 0;
   }
 
-  .today-rows__by {
-    font-weight: var(--weight-regular);
+  .todo-item:last-child {
+    padding-bottom: 0;
+  }
+
+  /* The whole row is the target: icon · what and its detail · action word ›. */
+  .todo-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+    min-height: var(--target-min);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .todo-row:hover {
+    color: inherit;
+  }
+
+  .todo-row:focus-visible {
+    border-radius: var(--radius-sm);
+  }
+
+  .todo-row__icon {
+    align-self: start;
+  }
+
+  .todo-row__icon--attention {
+    --tile-bg: var(--color-attention-soft);
+    --tile-fg: var(--color-attention);
+  }
+
+  .todo-row__icon--urgent {
+    --tile-bg: var(--color-urgent-soft);
+    --tile-fg: var(--color-urgent);
+  }
+
+  .todo-row__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .todo-row__title {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  .todo-row__tag {
+    margin-inline-start: var(--space-2);
+    vertical-align: middle;
+  }
+
+  .todo-row__sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  .todo-row__go {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+  }
+
+  .todo-row__action {
+    color: var(--color-action);
+    font-size: var(--text-14);
+    font-weight: var(--weight-strong);
+  }
+
+  @media (hover: hover) {
+    .todo-row:hover .todo-row__title {
+      color: var(--color-action);
+    }
+  }
+
+  .todo-row:active .todo-row__title {
+    color: var(--color-action);
+  }
+
+  /* A second control under a row ("Remind me tomorrow"), lined up with the text. */
+  .todo-item__extra {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-inline-start: calc(var(--tile-size, 34px) + var(--space-3));
+  }
+
+  /* On a phone the action word goes and the text gets the room; the row's
+     title already says what to do, and the chevron says it opens. */
+  @media (max-width: 599px) {
+    .todo-row__action {
+      display: none;
+    }
   }
 
   /* ── Profile gaps ──────────────────────────────────────────────────────── */

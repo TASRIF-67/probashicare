@@ -348,21 +348,44 @@ export function analyzeWellnessReportValues(reports) {
 }
 
 /**
- * Runs deterministic analysis and creates only missing alerts.
+ * Stores rule results as alerts, one alert per ongoing pattern:
+ *   1. the exact same evidence (same rule, same reports) is never stored twice;
+ *   2. while an alert of the same rule is still open (active or acknowledged) for
+ *      this person, new evidence updates that alert instead of raising another
+ *      "Repeated elevated blood-pressure readings";
+ *   3. otherwise a new active alert is created. A resolved pattern can therefore
+ *      be raised again when it returns.
+ * The sample-data preview (`src/preview/handlers/wellness.js`) follows the same rule.
  * @param {string|import("mongoose").Types.ObjectId} elderlyProfileId - Elderly profile ID.
- * @returns {Promise<{reports: object[], ruleResults: object[], alerts: object[]}>} Analysis and persisted alerts.
- * @sideEffects Reads reports and upserts WellnessAlert documents.
+ * @param {object[]} ruleResults - Results from analyzeWellnessReportValues.
+ * @param {{findOne: Function, findOneAndUpdate: Function}} [store=WellnessAlert] - Alert model (replaceable in tests).
+ * @returns {Promise<object[]>} The alert for each result, in order.
+ * @sideEffects Reads, updates and upserts WellnessAlert documents.
  */
-export async function analyzeAndCreateWellnessAlerts(elderlyProfileId) {
-  const analysis = await analyzeRecentWellnessReports(elderlyProfileId);
+export async function persistWellnessAlerts(elderlyProfileId, ruleResults, store = WellnessAlert) {
   const alerts = [];
 
-  for (const result of analysis.ruleResults) {
-    const dedupeKey = buildDedupeKey(
-      result.ruleId,
-      result.sourceReportIds,
+  for (const result of ruleResults) {
+    const dedupeKey = buildDedupeKey(result.ruleId, result.sourceReportIds);
+    const existing = await store.findOne({ dedupeKey });
+
+    if (existing) {
+      alerts.push(existing);
+      continue;
+    }
+
+    const open = await store.findOneAndUpdate(
+      { elderlyProfileId, triggeredRules: result.ruleId, status: { $ne: "resolved" } },
+      { $set: { sourceReportIds: result.sourceReportIds, detectedValues: result.detectedValues, dedupeKey } },
+      { new: true, runValidators: true, sort: { createdAt: -1 } },
     );
-    const alert = await WellnessAlert.findOneAndUpdate(
+
+    if (open) {
+      alerts.push(open);
+      continue;
+    }
+
+    const created = await store.findOneAndUpdate(
       {
         dedupeKey,
       },
@@ -387,8 +410,21 @@ export async function analyzeAndCreateWellnessAlerts(elderlyProfileId) {
         setDefaultsOnInsert: true,
       },
     );
-    alerts.push(alert);
+    alerts.push(created);
   }
+
+  return alerts;
+}
+
+/**
+ * Runs deterministic analysis and stores its findings as alerts (see persistWellnessAlerts).
+ * @param {string|import("mongoose").Types.ObjectId} elderlyProfileId - Elderly profile ID.
+ * @returns {Promise<{reports: object[], ruleResults: object[], alerts: object[]}>} Analysis and persisted alerts.
+ * @sideEffects Reads reports and writes WellnessAlert documents.
+ */
+export async function analyzeAndCreateWellnessAlerts(elderlyProfileId) {
+  const analysis = await analyzeRecentWellnessReports(elderlyProfileId);
+  const alerts = await persistWellnessAlerts(elderlyProfileId, analysis.ruleResults);
 
   return {
     reports: analysis.reports,

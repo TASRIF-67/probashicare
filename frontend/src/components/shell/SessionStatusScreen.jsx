@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { Button } from "../Button.jsx";
 import { ShellBrand } from "./ShellBrand.jsx";
+import { Spinner } from "../ui/Spinner.jsx";
 
 const SLOW_RESTORE_MS = 4000;
 
@@ -67,12 +68,12 @@ export function SessionStatusScreen() {
 
   return (
     <main className="shell-status" id="main" tabIndex={-1}>
-      <div className="shell-status-panel">
+      <div className={busy ? "shell-status-panel shell-status-panel--busy" : "shell-status-panel"}>
         <ShellBrand to="/" />
         <div className="shell-status-body" role="status" aria-live="polite">
+          {busy && <Spinner size="lg" className="shell-status-spinner" />}
           <h1 className="shell-status-title">{title}</h1>
           {body && <p className="shell-status-text">{body}</p>}
-          {busy && <span className="shell-status-progress" aria-hidden="true" />}
         </div>
         {canRetry && (
           <Button

@@ -1,17 +1,19 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { BookingRequestItem } from "../../components/caregiver/BookingRequestItem.jsx";
-import { DashboardWeekStrip } from "../../components/dashboard/DashboardWeekStrip.jsx";
+import { describePerson, visitTasksPath } from "../../components/caregiver/visitTasksModel.js";
+import { BlockError } from "../../components/dashboard/TodayBlocks.jsx";
+import { TodoList, TodoRow } from "../../components/dashboard/TodoList.jsx";
 import {
   CalendarIcon,
-  ChevronRightIcon,
   ClipboardListIcon,
   ClockIcon,
   FileTextIcon,
+  MapPinIcon,
   ShoppingBasketIcon,
   StethoscopeIcon,
 } from "../../components/Icons.jsx";
-import { LoadState, SkeletonRows } from "../../components/ui/LoadState.jsx";
+import { SkeletonRows, SkeletonText } from "../../components/ui/LoadState.jsx";
 import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { StatCard } from "../../components/ui/StatCard.jsx";
 import { StatusTag } from "../../components/ui/StatusTag.jsx";
@@ -21,19 +23,22 @@ import {
   CARE_ZONE_LABEL,
   calendarDateKey,
   careDateKey,
+  formatCalendarDate,
   formatCareDate,
   formatCareTimeRange,
   slotToInstants,
   toDate,
 } from "../../lib/careTime.js";
 import { formatMoney, humanize, plural } from "../../lib/format.js";
+import { personName } from "../../lib/personName.js";
 import { bookingService } from "../../services/bookingService.js";
 import { doctorAppointmentService } from "../../services/doctorAppointmentService.js";
 import { groceryRequestService } from "../../services/groceryRequestService.js";
 import { wellnessReportService } from "../../services/wellnessReportService.js";
 
 const ASSIGNED_BOOKING_STATUSES = ["accepted", "confirmed"];
-const VISIT_ROWS = 3;
+const VISIT_ROWS = 4;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Lists the visits the caregiver should see on Today: every visit of today's
@@ -122,24 +127,84 @@ export function describeVisitsToday(visits, now) {
 }
 
 /**
- * Works out the "Awaiting my action" number card from the two waiting lists.
- * @param {number} escortCount - Doctor visits still to escort.
- * @param {number} essentialsCount - Essentials requests where the next step is the caregiver's.
+ * Works out the "To do" number card: how many things wait for the caregiver,
+ * and what they are, in a few words ("1 request, 1 report and 5 more").
+ * @param {{requests: number, drafts: number, escorts: number, essentials: number}} counts - Items in each group.
  * @returns {{value: string, note: string}} The figure and the line under it.
  * @sideEffects None.
  */
-export function describeAwaiting(escortCount, essentialsCount) {
-  const parts = [];
+export function describeTodo({ requests, drafts, escorts, essentials }) {
+  const parts = [
+    requests > 0 && { count: requests, text: plural(requests, "request") },
+    drafts > 0 && { count: drafts, text: plural(drafts, "report") },
+    escorts > 0 && { count: escorts, text: plural(escorts, "doctor visit") },
+    essentials > 0 && { count: essentials, text: `${essentials} essentials` },
+  ].filter(Boolean);
+  const total = requests + drafts + escorts + essentials;
 
-  if (escortCount > 0) {
-    parts.push(plural(escortCount, "doctor visit"));
+  if (parts.length === 0) {
+    return { value: "0", note: "Nothing waiting" };
   }
 
-  if (essentialsCount > 0) {
-    parts.push(`${essentialsCount} essentials`);
+  if (parts.length <= 2) {
+    return { value: String(total), note: parts.map((part) => part.text).join(", ") };
   }
 
-  return { value: String(escortCount + essentialsCount), note: parts.join(", ") || "Nothing waiting" };
+  const rest = parts.slice(2).reduce((sum, part) => sum + part.count, 0);
+
+  return { value: String(total), note: `${parts[0].text}, ${parts[1].text} and ${rest} more` };
+}
+
+/**
+ * Counts the caregiver's visits in this Bangladesh week (Monday to Sunday) and
+ * how many of them are today or later.
+ * @param {object[]} bookings - Caregiver bookings.
+ * @param {Date} now - The current instant.
+ * @returns {{total: number, left: number}} Visits this week, and those still to come.
+ * @sideEffects None.
+ */
+export function countWeekVisits(bookings, now) {
+  const todayKey = careDateKey(now);
+  const today = new Date(`${todayKey}T00:00:00Z`);
+  const monday = new Date(today.getTime() - ((today.getUTCDay() + 6) % 7) * DAY_MS);
+  const firstKey = calendarDateKey(monday);
+  const lastKey = calendarDateKey(new Date(monday.getTime() + 6 * DAY_MS));
+  let total = 0;
+  let left = 0;
+
+  for (const booking of bookings) {
+    if (!ASSIGNED_BOOKING_STATUSES.includes(booking.status)) {
+      continue;
+    }
+
+    for (const occurrence of booking.occurrences || []) {
+      const key = calendarDateKey(occurrence.date);
+
+      if (key && key >= firstKey && key <= lastKey) {
+        total += 1;
+        left += key >= todayKey ? 1 : 0;
+      }
+    }
+  }
+
+  return { total, left };
+}
+
+/**
+ * Finds the caregiver's unsent report for this visit: same person, same day.
+ * @param {ReturnType<typeof collectVisits>[number]} visit - The visit.
+ * @param {object[]|null} drafts - The caregiver's draft reports.
+ * @returns {object|null} The draft, or null.
+ * @sideEffects None.
+ */
+function findDraft(visit, drafts) {
+  const recipientId = String(visit.booking.elderlyProfileId || visit.booking.elderlyProfile?.id || "");
+  const dayKey = calendarDateKey(visit.occurrence.date);
+
+  return (drafts || []).find((draft) => (
+    String(draft.elderlyProfileId?._id || draft.elderlyProfileId || "") === recipientId
+    && (!draft.visitDate || calendarDateKey(draft.visitDate) === dayKey)
+  )) || null;
 }
 
 /**
@@ -168,15 +233,14 @@ function buildReportPath(visit, assignments) {
 }
 
 /**
- * Builds the link to a recipient's task checklist (`?recipient=<elderly profile id>`).
+ * Builds the link that opens this visit's checklist on the Tasks page.
  * @param {object} booking - The visit's booking.
- * @returns {string} Path to the tasks page.
+ * @param {object} occurrence - The visit day ({date, timeSlot}).
+ * @returns {string} Path to the tasks page with the visit open.
  * @sideEffects None.
  */
-function buildTasksPath(booking) {
-  const recipientId = booking.elderlyProfileId || booking.elderlyProfile?.id;
-
-  return recipientId ? `/caregiver/tasks?recipient=${encodeURIComponent(recipientId)}` : "/caregiver/tasks";
+function buildTasksPath(booking, occurrence) {
+  return visitTasksPath(String(booking.elderlyProfileId || booking.elderlyProfile?.id || ""), occurrence?.date);
 }
 
 /**
@@ -188,7 +252,7 @@ function buildTasksPath(booking) {
  * @sideEffects None.
  */
 function describeEssentialsStep(request) {
-  const recipient = request.elderly?.name || "the care recipient";
+  const recipient = personName(request.elderly, "the care recipient");
   const items = plural(request.items?.length || 0, "item");
   const budget = request.approvedBudget ? `up to ${formatMoney(request.approvedBudget)}` : "";
 
@@ -215,11 +279,13 @@ function describeEssentialsStep(request) {
 }
 
 /**
- * The caregiver's Today page: booking requests to answer, today's and the next
- * visits, then doctor escorts and essentials where the next step is theirs.
+ * The caregiver's Today page, in the order a caregiver needs it: three number
+ * cards; the visit now (or next) with its address, "Write report" and "Tasks";
+ * one "To do" list (booking requests to answer, reports not sent, doctor visits
+ * to escort, essentials to buy or deliver); and the visits coming up.
  * Each list loads on its own, so one failure never blanks the others.
  * @returns {import("react").ReactElement} Today page content.
- * @sideEffects Loads bookings, doctor visits, essentials requests, the draft-report count and the reportable assignments.
+ * @sideEffects Loads bookings, doctor visits, essentials requests, draft reports and the reportable assignments.
  */
 export function CaregiverDashboardPage() {
   const bookings = useAsync(
@@ -233,6 +299,7 @@ export function CaregiverDashboardPage() {
         .listAppointments()
         .then((result) => (result.appointments || []).filter((appointment) => appointment.status === "scheduled")),
     [],
+    { isEmpty: () => false },
   );
   const essentials = useAsync(
     () =>
@@ -240,12 +307,13 @@ export function CaregiverDashboardPage() {
         .listCaregiverRequests({ page: 1, limit: 100 })
         .then((result) => (result.requests || []).filter((request) => describeEssentialsStep(request))),
     [],
+    { isEmpty: () => false },
   );
   const drafts = useAsync(
     () =>
       wellnessReportService
-        .listMyReports({ status: "draft", page: 1, limit: 1 })
-        .then((result) => result.pagination?.total || 0),
+        .listMyReports({ status: "draft", page: 1, limit: 10 })
+        .then((result) => result.reports || []),
     [],
     { isEmpty: () => false },
   );
@@ -257,7 +325,7 @@ export function CaregiverDashboardPage() {
     { isEmpty: () => false },
   );
 
-  // A number card that points at a panel on this page ("#cg-visits") scrolls to it.
+  // A number card that points at a panel on this page ("#cg-todo") scrolls to it.
   const location = useLocation();
 
   useEffect(() => {
@@ -274,16 +342,35 @@ export function CaregiverDashboardPage() {
   const requests = bookingsReady ? bookings.data.filter((booking) => booking.status === "pending") : [];
   const visits = bookingsReady ? collectVisits(bookings.data, now) : [];
   const leadVisitKey = findLeadVisitKey(visits, now);
-  const nothingWaiting = escorts.status === "empty" && essentials.status === "empty";
+  const leadVisit = visits.find((visit) => visit.key === leadVisitKey) || null;
+  const laterVisits = visits.filter((visit) => visit.key !== leadVisitKey).slice(0, VISIT_ROWS - 1);
 
-  const waitingReady =
-    (escorts.status === "ready" || escorts.status === "empty")
-    && (essentials.status === "ready" || essentials.status === "empty");
-  const waitingFailed = escorts.status === "error" || essentials.status === "error";
+  const sources = [bookings, drafts, escorts, essentials];
+  const todoLoading = sources.some((source) => source.status === "loading");
+  const todoFailures = [
+    bookings.status === "error" && { key: "requests", what: "Booking requests", error: bookings.error, onRetry: bookings.reload },
+    drafts.status === "error" && { key: "drafts", what: "Unsent reports", error: drafts.error, onRetry: drafts.reload },
+    escorts.status === "error" && { key: "escorts", what: "Doctor visits", error: escorts.error, onRetry: escorts.reload },
+    essentials.status === "error" && { key: "essentials", what: "Essentials", error: essentials.error, onRetry: essentials.reload },
+  ].filter(Boolean);
+  const draftList = drafts.data || [];
+  const escortList = escorts.data || [];
+  const essentialsList = essentials.data || [];
+  const todoCount = requests.length + draftList.length + escortList.length + essentialsList.length;
+
   const visitsStat = bookingsReady ? describeVisitsToday(visits, now) : null;
-  const awaitingStat = waitingReady
-    ? describeAwaiting(escorts.data?.length || 0, essentials.data?.length || 0)
-    : null;
+  const week = bookingsReady ? countWeekVisits(bookings.data, now) : null;
+  const todoStat = describeTodo({
+    requests: requests.length,
+    drafts: draftList.length,
+    escorts: escortList.length,
+    essentials: essentialsList.length,
+  });
+  let todoStatus = todoLoading ? "loading" : "ready";
+
+  if (!todoLoading && todoFailures.length > 0) {
+    todoStatus = "error";
+  }
 
   return (
     <>
@@ -292,161 +379,149 @@ export function CaregiverDashboardPage() {
       <div className="stats cg-stats">
         <StatCard
           className="cg-stat"
-          to="#cg-visits"
-          icon={CalendarIcon}
+          to="#cg-now"
+          icon={ClockIcon}
           label="Visits today"
           {...statProps(bookings.status, visitsStat?.value, visitsStat?.note)}
         />
         <StatCard
           className="cg-stat"
-          to={requests.length > 0 ? "#cg-requests" : "/caregiver/bookings"}
-          icon={ClockIcon}
-          label="Requests waiting"
+          to="#cg-todo"
+          icon={ClipboardListIcon}
+          label="To do"
+          {...statProps(todoStatus, todoStat.value, todoStat.note)}
+        />
+        <StatCard
+          className="cg-stat"
+          to="/caregiver/bookings"
+          icon={CalendarIcon}
+          label="This week"
           {...statProps(
             bookings.status,
-            String(requests.length),
-            requests.length > 0 ? "For your answer" : "Nothing to answer",
-          )}
-        />
-        <StatCard
-          className="cg-stat"
-          to="/caregiver/wellness-reports"
-          icon={FileTextIcon}
-          label="Reports to finish"
-          {...statProps(drafts.status, String(drafts.data ?? 0), drafts.data > 0 ? "Drafts not sent" : "No drafts")}
-        />
-        <StatCard
-          className="cg-stat"
-          to="#cg-waiting"
-          icon={ClipboardListIcon}
-          label="Awaiting my action"
-          {...statProps(
-            waitingFailed ? "error" : waitingReady ? "ready" : "loading",
-            awaitingStat?.value,
-            awaitingStat?.note,
+            week ? String(week.total) : "",
+            week && week.total > 0 ? `${week.left} still to come` : "No visits this week",
           )}
         />
       </div>
 
       <div className="cg-today">
-        <div className="cg-today__main">
-          {!bookingsReady && (
-            <section className="panel cg-panel" aria-labelledby="cg-bookings-title">
-              <h2 className="block__title" id="cg-bookings-title">Requests and visits</h2>
-              <LoadState
-                status={bookings.status}
-                error={bookings.error}
-                onRetry={bookings.reload}
-                errorTitle="Your requests and visits did not load"
-                loadingLabel="Loading requests and visits"
-                skeleton={<SkeletonRows count={3} />}
-              />
-            </section>
-          )}
-
-          {bookingsReady && requests.length > 0 && (
-            <section className="panel cg-panel" id="cg-requests" tabIndex={-1} aria-labelledby="cg-requests-title">
-              <h2 className="block__title" id="cg-requests-title">
-                Booking requests
-                <span className="count">
-                  {requests.length}
-                  <span className="sr-only"> waiting for your answer</span>
-                </span>
-              </h2>
-              <ul className="cg-plain-list">
-                {requests.map((booking) => (
-                  <BookingRequestItem
-                    key={booking._id}
-                    booking={booking}
-                    onChanged={() => bookings.reload({ silent: true })}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {bookingsReady && (
-            <section className="panel cg-panel" id="cg-visits" tabIndex={-1} aria-labelledby="cg-visits-title">
-              <h2 className="block__title" id="cg-visits-title">Today and next visits</h2>
-              {visits.length === 0 ? (
-                <p className="cg-quiet">No visits booked. A booking you accept appears here.</p>
-              ) : (
-                <ul className="cg-plain-list">
-                  {visits.map((visit) => (
-                    <VisitItem
-                      key={visit.key}
-                      visit={visit}
-                      now={now}
-                      isLead={visit.key === leadVisitKey}
-                      reportPath={buildReportPath(visit, assignments.data)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-        </div>
-
-        <div className="cg-today__side" id="cg-waiting" tabIndex={-1}>
-          {nothingWaiting ? (
-            <section className="panel cg-panel" aria-labelledby="cg-waiting-title">
-              <h2 className="block__title" id="cg-waiting-title">Waiting on you</h2>
-              <p className="cg-quiet">Nothing is waiting on you.</p>
-            </section>
-          ) : (
+        <section className="panel cg-panel cg-now" id="cg-now" tabIndex={-1} aria-labelledby="cg-now-title" aria-busy={bookings.status === "loading" || undefined}>
+          {bookings.status === "loading" && (
             <>
-              {escorts.status !== "empty" && (
-                <section className="panel cg-panel" aria-labelledby="cg-escorts-title">
-                  <h2 className="block__title" id="cg-escorts-title">Doctor visits to escort</h2>
-                  <LoadState
-                    status={escorts.status}
-                    error={escorts.error}
-                    onRetry={escorts.reload}
-                    errorTitle="Doctor visits did not load"
-                    loadingLabel="Loading doctor visits"
-                    skeleton={<SkeletonRows count={1} />}
-                  >
-                    {() => (
-                      <nav className="cg-links-list" aria-label="Doctor visits to escort">
-                        {escorts.data.map((appointment) => (
-                          <EscortRow key={appointment._id} appointment={appointment} now={now} />
-                        ))}
-                      </nav>
-                    )}
-                  </LoadState>
-                </section>
-              )}
-              {essentials.status !== "empty" && (
-                <section className="panel cg-panel" aria-labelledby="cg-essentials-title">
-                  <h2 className="block__title" id="cg-essentials-title">Essentials waiting on you</h2>
-                  <LoadState
-                    status={essentials.status}
-                    error={essentials.error}
-                    onRetry={essentials.reload}
-                    errorTitle="Essentials did not load"
-                    loadingLabel="Loading essentials requests"
-                    skeleton={<SkeletonRows count={2} />}
-                  >
-                    {() => (
-                      <nav className="cg-links-list" aria-label="Essentials waiting for you">
-                        {essentials.data.map((request) => (
-                          <EssentialsRow key={request._id} request={request} />
-                        ))}
-                      </nav>
-                    )}
-                  </LoadState>
-                </section>
-              )}
+              <h2 className="block__title" id="cg-now-title">Your visit</h2>
+              <div role="status">
+                <span className="sr-only">Loading your visits</span>
+                <div aria-hidden="true"><SkeletonText lines={3} /></div>
+              </div>
             </>
           )}
-        </div>
+          {bookings.status === "error" && (
+            <>
+              <h2 className="block__title" id="cg-now-title">Your visit</h2>
+              <BlockError what="Your visits" error={bookings.error} onRetry={bookings.reload} />
+            </>
+          )}
+          {bookingsReady && !leadVisit && (
+            <>
+              <h2 className="block__title" id="cg-now-title">Your visit</h2>
+              <p className="cg-quiet">No visits booked. When you accept a booking request, the visit appears here.</p>
+            </>
+          )}
+          {bookingsReady && leadVisit && (
+            <LeadVisit
+              visit={leadVisit}
+              now={now}
+              draft={findDraft(leadVisit, drafts.data)}
+              reportPath={buildReportPath(leadVisit, assignments.data)}
+            />
+          )}
+        </section>
+
+        <section className="panel cg-panel cg-todo" id="cg-todo" tabIndex={-1} aria-labelledby="cg-todo-title" aria-busy={todoLoading || undefined}>
+          <h2 className="block__title" id="cg-todo-title">
+            To do
+            {!todoLoading && todoFailures.length === 0 && todoCount > 0 && (
+              <span className="count">
+                {todoCount}
+                <span className="sr-only"> waiting for you</span>
+              </span>
+            )}
+          </h2>
+
+          {!todoLoading && todoFailures.length === 0 && todoCount === 0 && (
+            <p className="cg-quiet">Nothing is waiting for you. New requests and errands appear here.</p>
+          )}
+
+          {todoCount > 0 && (
+            <TodoList label="To do">
+              {requests.map((booking) => (
+                <BookingRequestItem
+                  key={booking._id}
+                  booking={booking}
+                  kicker="New booking request"
+                  onChanged={() => bookings.reload({ silent: true })}
+                />
+              ))}
+              {draftList.map((draft) => (
+                <TodoRow
+                  key={draft._id}
+                  icon={FileTextIcon}
+                  tone="attention"
+                  title={`Finish the report for ${personName(draft.elderly, "your client")}`}
+                  sub={draft.visitDate ? `Visit on ${formatCalendarDate(draft.visitDate)} · not sent yet` : "Not sent yet"}
+                  to={`/caregiver/wellness-reports/${draft._id}/edit`}
+                  action="Continue"
+                />
+              ))}
+              {escortList.map((appointment) => (
+                <EscortRow key={appointment._id} appointment={appointment} now={now} />
+              ))}
+              {essentialsList.map((request) => (
+                <EssentialsRow key={request._id} request={request} />
+              ))}
+            </TodoList>
+          )}
+
+          {todoLoading && (
+            <div role="status">
+              <span className="sr-only">Checking what is waiting for you</span>
+              <div aria-hidden="true"><SkeletonRows count={todoCount > 0 ? 1 : 2} /></div>
+            </div>
+          )}
+
+          {todoFailures.map((failure) => (
+            <BlockError key={failure.key} what={failure.what} error={failure.error} onRetry={failure.onRetry} />
+          ))}
+        </section>
 
         {bookingsReady && (
-          <div className="cg-today__week">
-            <DashboardWeekStrip bookings={bookings.data} schedulePath="/caregiver/bookings" title="View schedule" />
-          </div>
+          <section className="panel cg-panel cg-coming" aria-labelledby="cg-coming-title">
+            <div className="cg-panel__head">
+              <h2 className="block__title" id="cg-coming-title">Coming up</h2>
+              <Link className="cg-panel__link" to="/caregiver/bookings">Full schedule</Link>
+            </div>
+            {laterVisits.length === 0 ? (
+              <p className="cg-quiet">Nothing else is booked yet.</p>
+            ) : (
+              <TodoList label="Coming up">
+                {laterVisits.map((visit) => (
+                  <TodoRow
+                    key={visit.key}
+                    icon={CalendarIcon}
+                    title={`${visit.isToday ? "Today" : formatCareDate(visit.start)}, ${formatCareTimeRange(visit.start, visit.end)}`}
+                    sub={[
+                      describePerson(visit.booking.elderlyProfile).name,
+                      humanize(visit.booking.serviceType),
+                      describePerson(visit.booking.elderlyProfile).area,
+                    ].filter(Boolean).join(" · ")}
+                    to={buildTasksPath(visit.booking, visit.occurrence)}
+                    action="Tasks"
+                  />
+                ))}
+              </TodoList>
+            )}
+          </section>
         )}
-
       </div>
     </>
   );
@@ -483,50 +558,72 @@ function statProps(status, value, note) {
 }
 
 /**
- * One visit: who, which service and when, with "Write report" and "Tasks".
- * The lead visit carries the page's primary action.
- * @param {{visit: ReturnType<typeof collectVisits>[number], now: Date, isLead: boolean, reportPath: string}} props - The visit, the current instant, whether it is the lead visit, and the report editor link for it.
- * @returns {import("react").ReactElement} List item for the visit.
+ * The visit the caregiver needs now: the one under way, else the next one today,
+ * else the last one that ended today, else the next visit. Its time is the
+ * biggest line on the page, then who and where (with the address and a maps
+ * link), then "Write report" (or "Continue report" when a draft exists) and
+ * "Tasks". A visit on a later day has no report button yet.
+ * @param {{visit: ReturnType<typeof collectVisits>[number], now: Date, draft: object|null, reportPath: string}} props - The visit, the current instant, its unsent report if any, and the report editor link.
+ * @returns {import("react").ReactElement} The panel's content.
  * @sideEffects None.
  */
-function VisitItem({ visit, now, isLead, reportPath }) {
+function LeadVisit({ visit, now, draft, reportPath }) {
   const { booking, occurrence } = visit;
-  const recipient = booking.elderlyProfile?.name || "Care recipient";
+  const person = describePerson(booking.elderlyProfile);
   const isNow = visit.start <= now && now < visit.end;
-  const tasksPath = buildTasksPath(booking);
-  const showReport = isLead || visit.isToday;
+  const isOver = visit.isToday && visit.end <= now;
+  const tasksPath = buildTasksPath(booking, occurrence);
+  let heading = "Next visit";
+
+  if (isNow) {
+    heading = "Visit now";
+  } else if (isOver) {
+    heading = "Today's visit, finished";
+  }
+
+  const when = visit.isToday
+    ? `Today, ${formatCareTimeRange(visit.start, visit.end)}`
+    : `${formatCareDate(visit.start)}, ${formatCareTimeRange(visit.start, visit.end)}`;
+  const where = person.address || person.area;
 
   return (
-    <li className={showReport ? "cg-visit" : "cg-visit cg-visit--later"}>
-      <div className="cg-visit__main">
-        <p className="cg-visit__when">
-          {visit.isToday ? "Today, " : ""}
-          <VisitTime
-            date={occurrence.date}
-            slot={occurrence.timeSlot}
-            part={visit.isToday ? "time" : "both"}
-            zoneLabel="none"
-          />
-          {isNow && <StatusTag tone="info" label="Now" className="cg-visit__tag" />}
-        </p>
-        <p className="cg-visit__who">
-          <span className="cg-visit__name">{recipient}</span>
-          {" · "}
-          {humanize(booking.serviceType)}
-          {showReport && <> · {CARE_ZONE_LABEL}</>}
-        </p>
+    <>
+      <div className="cg-now__head">
+        <h2 className="block__title" id="cg-now-title">{heading}</h2>
+        {isNow && <StatusTag tone="info" label="Now" />}
       </div>
-      <div className="cg-visit__actions">
-        {showReport && (
-          <Link className={isLead ? "button button--primary" : "button button--secondary"} to={reportPath}>
-            Write report
+      <p className="cg-now__when">{when}</p>
+      <p className="cg-now__who">
+        <span className="cg-now__name">{person.name}</span>
+        <span className="cg-now__service">{humanize(booking.serviceType)}</span>
+      </p>
+      {where && (
+        <p className="cg-now__where">
+          <MapPinIcon size={16} aria-hidden="true" className="cg-now__pin" />
+          <span>
+            {where}
+            {person.mapsUrl && (
+              <>
+                {" · "}
+                <a href={person.mapsUrl} target="_blank" rel="noopener noreferrer">
+                  Open in Maps<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </>
+            )}
+          </span>
+        </p>
+      )}
+      <div className="cg-now__actions">
+        {visit.isToday && (
+          <Link className="button button--primary" to={draft ? `/caregiver/wellness-reports/${draft._id}/edit` : reportPath}>
+            {draft ? "Continue report" : "Write report"}
           </Link>
         )}
-        <Link className="button button--secondary" to={tasksPath}>
+        <Link className={visit.isToday ? "button button--secondary" : "button button--primary"} to={tasksPath}>
           Tasks
         </Link>
       </div>
-    </li>
+    </>
   );
 }
 
@@ -538,28 +635,25 @@ function VisitItem({ visit, now, isLead, reportPath }) {
  * @sideEffects None.
  */
 function EscortRow({ appointment, now }) {
-  const person = appointment.elderlyId?.personalInformation;
-  const recipient = person?.preferredName || person?.fullName || "the care recipient";
+  const recipient = personName(appointment.elderlyId, "the care recipient");
   const when = toDate(appointment.appointmentDate);
   const isPast = Boolean(when) && when < now;
 
   return (
-    <Link className="cg-links-list__row" to="/caregiver/doctor-visits">
-      <span className="icon-tile cg-links-list__icon">
-        <StethoscopeIcon size={18} aria-hidden="true" />
-      </span>
-      <span className="cg-links-list__text">
-        <span className="cg-links-list__title">
-          Escort {recipient} to {appointment.doctorName}
-        </span>
-        <span className="cg-links-list__sub">
-          <VisitTime value={appointment.appointmentDate} />
-        </span>
-        <span className="cg-links-list__sub">{[appointment.specialty, appointment.clinicName].filter(Boolean).join(", ")}</span>
-        {isPast && <StatusTag tone="attention" label="Mark completed or decline" className="cg-links-list__tag" />}
-      </span>
-      <ChevronRightIcon size={18} aria-hidden="true" className="cg-links-list__chevron" />
-    </Link>
+    <TodoRow
+      icon={StethoscopeIcon}
+      title={`Go with ${recipient} to ${appointment.doctorName}`}
+      tag={isPast ? "Mark completed or decline" : ""}
+      tagTone="attention"
+      sub={(
+        <>
+          <VisitTime value={appointment.appointmentDate} zoneLabel="none" />
+          {appointment.clinicName ? ` · ${appointment.clinicName}` : ""}
+        </>
+      )}
+      to="/caregiver/doctor-visits"
+      action="Open"
+    />
   );
 }
 
@@ -567,20 +661,19 @@ function EscortRow({ appointment, now }) {
  * An essentials request whose next step is the caregiver's. Opens the
  * essentials page, where the step is carried out.
  * @param {{request: object}} props - The request.
- * @returns {import("react").ReactElement} Row link.
+ * @returns {import("react").ReactElement} Row.
  * @sideEffects None.
  */
 function EssentialsRow({ request }) {
   const step = describeEssentialsStep(request);
 
   return (
-    <Link className="cg-links-list__row" to="/caregiver/groceries">
-      <span className="icon-tile cg-links-list__icon">
-        <ShoppingBasketIcon size={18} aria-hidden="true" />
-      </span>
-      <span className="cg-links-list__text">
-        <span className="cg-links-list__title">{step.title}</span>
-        <span className="cg-links-list__sub">
+    <TodoRow
+      icon={ShoppingBasketIcon}
+      title={step.title}
+      tag={request.urgency === "urgent" ? "Urgent" : ""}
+      sub={(
+        <>
           {step.detail}
           {request.neededBy && request.status !== "purchased" && (
             <>
@@ -588,10 +681,10 @@ function EssentialsRow({ request }) {
               <VisitTime value={request.neededBy} part="date" />
             </>
           )}
-        </span>
-        {request.urgency === "urgent" && <StatusTag status="urgent" domain="urgency" className="cg-links-list__tag" />}
-      </span>
-      <ChevronRightIcon size={18} aria-hidden="true" className="cg-links-list__chevron" />
-    </Link>
+        </>
+      )}
+      to="/caregiver/groceries"
+      action="Open"
+    />
   );
 }

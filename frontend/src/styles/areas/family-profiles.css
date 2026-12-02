@@ -294,8 +294,10 @@
     min-width: 0;
   }
 
+  /* Under the "First to call" title (16 px bold): the same size, so the title still leads. */
   .profile-contact__name {
-    font-size: var(--text-18);
+    font-size: var(--text-16);
+    font-weight: var(--weight-strong);
     line-height: var(--leading-user);
   }
 

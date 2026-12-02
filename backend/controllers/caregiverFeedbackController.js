@@ -15,6 +15,7 @@ import {
   createNotificationsForUsers,
 } from "../services/notificationService.js";
 import { ApiError } from "../utils/ApiError.js";
+import { elderlyDisplayName } from "../utils/elderlyName.js";
 
 const DEFAULT_PAGE_SIZE = 3;
 const MAXIMUM_PAGE_SIZE = 20;
@@ -139,9 +140,7 @@ function formatAdminReview(review) {
     elderlyProfile: review.elderlyProfileId?._id
       ? {
           id: review.elderlyProfileId._id.toString(),
-          name: review.elderlyProfileId.personalInformation?.preferredName
-            || review.elderlyProfileId.personalInformation?.fullName
-            || "Care recipient",
+          name: elderlyDisplayName(review.elderlyProfileId),
         }
       : null,
     rating: review.rating,
@@ -179,9 +178,7 @@ function formatAdminComplaint(complaint) {
     elderlyProfile: complaint.elderlyProfileId?._id
       ? {
           id: complaint.elderlyProfileId._id.toString(),
-          name: complaint.elderlyProfileId.personalInformation?.preferredName
-            || complaint.elderlyProfileId.personalInformation?.fullName
-            || "Care recipient",
+          name: elderlyDisplayName(complaint.elderlyProfileId),
         }
       : null,
     category: complaint.category,

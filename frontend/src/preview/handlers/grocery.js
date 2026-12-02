@@ -334,7 +334,7 @@ function updateStatus({ db, user, params, body }) {
   const current = request.status;
   const delivered = ["purchased", "out-for-delivery"].includes(current) && nextStatus === "delivered";
 
-  let allowed = false;
+  let allowed;
   if (user.role === "caregiver") {
     allowed =
       (current === "submitted" && nextStatus === "cancelled") ||

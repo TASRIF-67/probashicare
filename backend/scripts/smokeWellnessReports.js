@@ -7,6 +7,7 @@ import { CareAssignment } from "../models/CareAssignment.js";
 import { CaregiverProfile } from "../models/CaregiverProfile.js";
 import { ElderlyFamilyLink } from "../models/ElderlyFamilyLink.js";
 import { ElderlyProfile } from "../models/ElderlyProfile.js";
+import { FamilySubscription } from "../models/FamilySubscription.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
 import { WellnessReport } from "../models/WellnessReport.js";
@@ -82,6 +83,18 @@ async function runSmokeTest() {
     createTestUser({ name: "Wellness Caregiver", role: "caregiver", suffix: "caregiver" }),
     createTestUser({ name: "Other Caregiver", role: "caregiver", suffix: "other-caregiver" }),
   ]);
+  // Readings over time are part of the Family plan, so the family is on its free trial.
+  const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await FamilySubscription.create({
+    family: family._id,
+    accessLevel: "premium",
+    status: "trialing",
+    trialUsed: true,
+    trialStartedAt: new Date(),
+    trialEndsAt,
+    currentPeriodStartedAt: new Date(),
+    currentPeriodEndsAt: trialEndsAt,
+  });
   await CaregiverProfile.create([
     { userId: caregiver._id, phone: "+880 1700 111111", applicationStatus: "approved" },
     { userId: unrelatedCaregiver._id, phone: "+880 1700 222222", applicationStatus: "approved" },
@@ -260,6 +273,7 @@ async function cleanup() {
       },
     });
     await CaregiverProfile.deleteMany({ userId: { $in: createdUserIds } });
+    await FamilySubscription.deleteMany({ family: { $in: createdUserIds } });
     await User.deleteMany({ _id: { $in: createdUserIds } });
   }
   await mongoose.disconnect();

@@ -8,7 +8,7 @@
  *   .shell[data-role][data-density][data-width][data-tabbar]
  *     .shell-skip                       skip link → #main
  *     .shell-sidebar                    ≥ 900 px: grey, 240 px, icon + label links
- *     .shell-topbar                     < 900 px: white, wordmark · switcher · bell
+ *     .shell-topbar                     < 900 px: white, wordmark · switcher · bell · theme
  *     .shell-subnav                     < 900 px, sub-tabs of the current bottom tab
  *     main.shell-main#main > .shell-page
  *     .shell-tabbar                     < 900 px, fixed, white, icon + label tabs
@@ -141,7 +141,7 @@
   .shell-brand {
     display: flex;
     flex: none;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-2);
     min-width: 0;
   }
@@ -192,9 +192,19 @@
     }
   }
 
+  /* Wordmark (and role) on the left, the theme switch at the right of the same row. */
   .sidebar-header {
+    display: flex;
     flex: none;
-    padding: 0 var(--space-6) var(--space-4);
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 var(--space-3) var(--space-4) var(--space-6);
+  }
+
+  /* Centred on the wordmark's 40 px line rather than on the two-line block. */
+  .sidebar-theme-toggle {
+    margin-block-start: calc((var(--target-compact) - var(--button-height)) / 2);
   }
 
   /* Wordmark on one line, the role under it. */
@@ -573,6 +583,18 @@
     height: var(--target-min);
   }
 
+  /* On a phone the family's parent switcher needs the room: the logo keeps its
+     symbol (the link still reads "ProbashiCare home") and the name shows in full. */
+  @media (max-width: 559px) {
+    .shell-topbar--switcher .logo__word {
+      display: none;
+    }
+
+    .shell-topbar--switcher .logo__mark {
+      height: 1.8em;
+    }
+  }
+
   .topbar-actions {
     display: flex;
     flex: 0 1 auto;
@@ -780,13 +802,6 @@
     min-width: 0;
   }
 
-  .shell-more-value {
-    flex: none;
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
-    font-weight: var(--weight-regular);
-  }
-
   .shell-more-identity {
     display: grid;
     margin: 0;
@@ -832,6 +847,33 @@
       0
       max(var(--page-gutter), env(safe-area-inset-left, 0px), calc((100% - var(--shell-bare-width)) / 2));
     border-bottom: var(--shell-hairline);
+  }
+
+  /* Theme switch, then Sign out, at the right of the header. */
+  .shell-bare-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Narrow phones: the logo, the theme switch and "Sign out" need the whole row,
+     so the role word gives way (each page names its purpose in its title). */
+  @media (max-width: 419px) {
+    .shell-bare-header {
+      gap: var(--space-2);
+    }
+
+    .shell-bare-header .shell-role {
+      display: none;
+    }
+  }
+
+  /* The smallest phones (320 px): the symbol alone; the link keeps its name. */
+  @media (max-width: 359px) {
+    .shell-bare-header .logo__word {
+      display: none;
+    }
   }
 
   /* Onboarding, the caregiver application and its status are single-column
@@ -903,14 +945,19 @@
     color: var(--color-text-muted);
   }
 
-  .shell-status-progress {
-    display: block;
-    width: var(--space-16);
-    height: var(--space-1);
-    margin-top: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--color-accent);
-    animation: pc-pulse 1.6s ease-in-out infinite;
+  /* While waiting: the loader leads, everything centred. */
+  .shell-status-panel--busy {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .shell-status-panel--busy .shell-status-body {
+    justify-items: center;
+    gap: var(--space-3);
+  }
+
+  .shell-status-spinner {
+    margin-block: var(--space-2) var(--space-1);
   }
 
   @media (min-width: 600px) {
@@ -944,10 +991,18 @@
     --skeleton-height: calc(var(--space-16) * 3);
   }
 
+  /* First load of a public or sign-in page: the loader in the middle of a white
+     screen, appearing only if the page takes more than 300 ms. */
   .shell-route-fallback {
+    display: grid;
+    place-items: center;
     min-height: 100vh;
     min-height: 100dvh;
     background: var(--color-canvas);
+  }
+
+  .shell-route-fallback > .loader {
+    animation: pc-loader-appear var(--duration-base) var(--ease-standard) 300ms both;
   }
 
   /* ── Width switch: from 900 px the sidebar replaces top bar and tabs ──── */

@@ -1,5 +1,4 @@
-﻿import { GoogleOAuthProvider } from "@react-oauth/google";
-import { StrictMode } from "react";
+﻿import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
@@ -68,23 +67,22 @@ import "./styles/foundation/utilities.css";
 function mountApplication(rootElement) {
   createRoot(rootElement).render(
     <StrictMode>
-      <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || "google-client-id-not-configured"}>
-        <BrowserRouter>
-          <ThemeProvider>
-            <ToastProvider>
-              <AuthProvider>
-                <SubscriptionProvider>
-                  <NotificationProvider>
-                    <RecipientProvider>
-                      <App />
-                    </RecipientProvider>
-                  </NotificationProvider>
-                </SubscriptionProvider>
-              </AuthProvider>
-            </ToastProvider>
-          </ThemeProvider>
-        </BrowserRouter>
-      </GoogleOAuthProvider>
+      {/* Google sign-in is provided by AuthLayout, around the authentication pages only. */}
+      <BrowserRouter>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <SubscriptionProvider>
+                <NotificationProvider>
+                  <RecipientProvider>
+                    <App />
+                  </RecipientProvider>
+                </NotificationProvider>
+              </SubscriptionProvider>
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </BrowserRouter>
     </StrictMode>,
   );
 }

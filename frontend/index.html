@@ -3,7 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="ProbashiCare helps families abroad look after a parent at home in Bangladesh: book a reviewed caregiver, read a report after every visit, approve essentials and follow health readings."
+    />
+    <meta property="og:title" content="ProbashiCare" />
+    <meta
+      property="og:description"
+      content="Care for a parent at home in Bangladesh, from abroad: caregivers, visit reports, essentials and readings in one place."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/brand/probashicare-logo.png" />
+    <meta name="theme-color" content="#0D9488" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Cascade order for the whole app, fixed before any stylesheet loads.
          Keep in step with src/styles/foundation/tokens.css. -->
     <style>
@@ -24,9 +37,26 @@
       })();
     </script>
     <title>ProbashiCare</title>
+    <!-- Startup loader: shown until the app's code has loaded (React replaces the
+         contents of #root). Self-contained, because the design tokens arrive with
+         the app; the colours repeat --color-canvas, --color-accent and
+         --color-action-soft from src/styles/foundation/tokens.css. -->
+    <style>
+      .boot { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; background: #ffffff; }
+      :root[data-theme="dark"] .boot { background: #121416; }
+      .boot svg { width: 56px; height: 56px; color: #0d9488; opacity: 0; animation: boot-in 200ms ease 300ms forwards, boot-rotate 1.4s linear infinite; }
+      .boot circle { fill: none; stroke-width: 4; }
+      .boot .boot-track { stroke: #e4f3f1; }
+      :root[data-theme="dark"] .boot .boot-track { stroke: #16332f; }
+      .boot .boot-arc { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 12 200; animation: boot-dash 1.4s ease-in-out infinite; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-rotate { to { transform: rotate(360deg); } }
+      @keyframes boot-dash { 0% { stroke-dasharray: 12 200; stroke-dashoffset: 0; } 50% { stroke-dasharray: 90 200; stroke-dashoffset: -35; } 100% { stroke-dasharray: 90 200; stroke-dashoffset: -124; } }
+      @media (prefers-reduced-motion: reduce) { .boot svg { animation: boot-in 200ms ease 300ms forwards, boot-rotate 2.4s linear infinite; } .boot .boot-arc { animation: none; stroke-dasharray: 60 200; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading ProbashiCare"><svg viewBox="0 0 50 50" aria-hidden="true" focusable="false"><circle class="boot-track" cx="25" cy="25" r="20" /><circle class="boot-arc" cx="25" cy="25" r="20" /></svg></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

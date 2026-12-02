@@ -119,6 +119,27 @@ export function buildSeedDatabase() {
     return WEEKDAYS[new Date(utcDay(offset)).getUTCDay()];
   }
 
+  // ─────────────────────── The demo week, relative to today ───────────────────────
+  // The story has to read the same on whatever day it is shown: Shahana is with Abdul Karim
+  // Rahman today, the family has a free day for a new booking, and a second family is later
+  // in the week. Weekly patterns are therefore written as day numbers k (0 = today, 1 =
+  // tomorrow … 6) and turned into weekday names here, and today's visit is placed around the
+  // current hour so it shows as happening now during a demo held in the daytime.
+  const TODAY_INDEX = new Date(utcDay(0)).getUTCDay();
+  const dayK = (...ks) => ks.map((k) => WEEKDAYS[(TODAY_INDEX + k) % 7]);
+  const kOf = (offset) => ((offset % 7) + 7) % 7;
+  const hh = (hour) => String(hour).padStart(2, "0") + ":00";
+  const visitStartHour = Math.min(Math.max(dhaka.getUTCHours() - 1, 7), 15);
+  const VISIT = { start: hh(visitStartHour), end: hh(visitStartHour + 4), hour: visitStartHour };
+  /** Abdul Karim Rahman's visits with Shahana: today, in two days and in five days. */
+  const ABBA_K = [0, 2, 5];
+  /** Rokeya Begum's visits in Sylhet, on the family's other days. */
+  const AMMA_K = [1, 3];
+  /** Days the family has nothing booked, where the demo booking can go. */
+  const FREE_K = [4, 6];
+  /** Shahana's second regular family (Shamsul Alam Chowdhury), afternoons later in the week. */
+  const SHAMSUL_K = [3, 6];
+
   const db = {
     meta: { version: PREVIEW_DATA_VERSION, seededAt: now.toISOString(), sequence: 0, scenario: "default" },
     users: [],
@@ -235,7 +256,6 @@ export function buildSeedDatabase() {
     return { user, profile: record };
   }
 
-  const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday"];
   const caregivers = {
     shahana: addCaregiver(101, "Shahana Akter", PERSONA_EMAILS.caregiver, 210, {
       applicationStatus: "approved",
@@ -247,7 +267,7 @@ export function buildSeedDatabase() {
       hourlyRate: 350,
       monthlyRate: 28000,
       serviceArea: "Dhanmondi, Lalmatia, Mohammadpur — Dhaka",
-      availability: [{ days: WEEK, start: "09:00", end: "13:00" }, { days: ["saturday"], start: "10:00", end: "14:00" }],
+      availability: [{ days: dayK(0, 1, 2, 4, 5), start: VISIT.start, end: VISIT.end }, { days: dayK(...SHAMSUL_K), start: "15:00", end: "18:00" }],
     }),
     farhana: addCaregiver(102, "Farhana Yasmin", "farhana.yasmin@example.com", 180, {
       applicationStatus: "approved",
@@ -285,7 +305,7 @@ export function buildSeedDatabase() {
       hourlyRate: 280,
       monthlyRate: 22000,
       serviceArea: "Zindabazar, Amberkhana, Subid Bazar — Sylhet",
-      availability: [{ days: ["monday", "wednesday", "saturday"], start: "10:00", end: "14:00" }, { days: ["tuesday", "thursday"], start: "15:00", end: "18:00" }],
+      availability: [{ days: dayK(...AMMA_K, 5), start: "10:00", end: "14:00" }, { days: dayK(0, 6), start: "15:00", end: "18:00" }],
     }),
     tahmina: addCaregiver(105, "Tahmina Sultana", "tahmina.sultana@example.com", 95, {
       applicationStatus: "approved",
@@ -499,7 +519,7 @@ export function buildSeedDatabase() {
 
   const abba = addProfile(family, 1, {
     fullName: "Abdul Karim Rahman",
-    preferredName: "আব্বা (Abba)",
+    preferredName: "Abba",
     dateOfBirth: "1948-03-12T00:00:00.000Z",
     gender: "male",
     bloodGroup: "B+",
@@ -536,7 +556,7 @@ export function buildSeedDatabase() {
   }, { createdDays: 92, updatedDays: 1 });
 
   const amma = addProfile(family, 2, {
-    fullName: "রোকেয়া বেগম (Rokeya Begum)",
+    fullName: "Rokeya Begum",
     preferredName: "Amma",
     dateOfBirth: "1953-09-27T00:00:00.000Z",
     gender: "female",
@@ -584,7 +604,7 @@ export function buildSeedDatabase() {
 
   const otherProfiles = [
     addProfile(otherFamilies[0], 4, { fullName: "Hasina Banu", preferredName: "Ma", dateOfBirth: "1950-07-02T00:00:00.000Z", gender: "female", bloodGroup: "A+", address: "Flat 4B, Tajmahal Road, Mohammadpur, Dhaka", district: "Dhaka", division: "Dhaka", familyRelationship: "Mother" }, { emergencyContacts: [{ name: "Tanvir Ahmed", relationship: "Son (London)", phone: "+44 20 7946 0155" }] }, { createdDays: 130 }),
-    addProfile(otherFamilies[1], 5, { fullName: "Abul Kashem Chowdhury", preferredName: "Baba", dateOfBirth: "1946-12-19T00:00:00.000Z", gender: "male", bloodGroup: "AB+", address: "House 8, Block C, Lalmatia, Dhaka", district: "Dhaka", division: "Dhaka", familyRelationship: "Father" }, { emergencyContacts: [{ name: "Sadia Chowdhury", relationship: "Daughter (Dubai)", phone: "+971 4 555 0164" }] }, { createdDays: 110 }),
+    addProfile(otherFamilies[1], 5, { fullName: "Shamsul Alam Chowdhury", dateOfBirth: "1946-12-19T00:00:00.000Z", gender: "male", bloodGroup: "AB+", address: "House 8, Block C, Lalmatia, Dhaka 1207", district: "Dhaka", division: "Dhaka", familyRelationship: "Father" }, { emergencyContacts: [{ name: "Sadia Chowdhury", relationship: "Daughter (Dubai)", phone: "+971 4 555 0164" }] }, { createdDays: 110 }),
     addProfile(otherFamilies[2], 6, { fullName: "Jahanara Khatun", dateOfBirth: "1952-04-08T00:00:00.000Z", gender: "female", address: "Road 3, Nasirabad Housing Society, Chattogram", district: "Chattogram", division: "Chattogram", familyRelationship: "Mother" }, { emergencyContacts: [{ name: "Mahmudul Hasan", relationship: "Son (New York)", phone: "+1 212-555-0171" }] }, { createdDays: 80 }),
     addProfile(otherFamilies[3], 7, { fullName: "Golam Kabir", dateOfBirth: "1944-10-22T00:00:00.000Z", gender: "male", address: "Sonadanga Residential Area, Khulna", district: "Khulna", division: "Khulna", familyRelationship: "Father" }, { emergencyContacts: [{ name: "Farzana Kabir", relationship: "Daughter (Sydney)", phone: "+61 2 5550 0133" }] }, { createdDays: 60 }),
     addProfile(otherFamilies[4], 8, { fullName: "Amena Khatun", dateOfBirth: "1949-02-14T00:00:00.000Z", gender: "female", address: "Uposhohor Block D, Sylhet", district: "Sylhet", division: "Sylhet", familyRelationship: "Mother" }, { emergencyContacts: [{ name: "Rezaul Karim", relationship: "Son (Riyadh)", phone: "+966 11 555 0120" }] }, { createdDays: 48 }),
@@ -599,12 +619,16 @@ export function buildSeedDatabase() {
       .map((slot) => ({ weekday: slot.day, startTime: slot.startTime, endTime: slot.endTime }));
   }
 
-  /** Finds the closest day offset, moving in `step` direction, on which the caregiver works. */
-  function availableOffset(caregiver, fromOffset, step = 1) {
+  /**
+   * Finds the closest day offset, moving in `step` direction, on which the caregiver works and,
+   * when `allowedK` is given, which falls on one of those days of the demo week (so a booking
+   * never lands on a date the same family or caregiver already has taken).
+   */
+  function availableOffset(caregiver, fromOffset, step = 1, allowedK = null) {
     const days = new Set(caregiver.profile.availability.map((slot) => slot.day));
     let offset = fromOffset;
-    for (let attempts = 0; attempts < 8; attempts += 1) {
-      if (days.has(weekdayOfOffset(offset))) return offset;
+    for (let attempts = 0; attempts < 21; attempts += 1) {
+      if (days.has(weekdayOfOffset(offset)) && (!allowedK || allowedK.includes(kOf(offset)))) return offset;
       offset += step;
     }
     return fromOffset;
@@ -617,7 +641,7 @@ export function buildSeedDatabase() {
     let weekdays = input.weekdays;
 
     if (bookingType === "one-time") {
-      startOffset = availableOffset(caregiver, startOffset, startOffset < 0 ? -1 : 1);
+      startOffset = availableOffset(caregiver, startOffset, startOffset < 0 ? -1 : 1, input.allowedK || null);
       endOffset = startOffset;
       weekdays = [weekdayOfOffset(startOffset)];
     }
@@ -677,7 +701,7 @@ export function buildSeedDatabase() {
     5: [
       "Arrived on time every visit and sent a clear update after each one. My mother looks forward to her days.",
       "Very respectful and patient. She noticed the swelling in his feet and told us the same evening.",
-      "Exactly the kind of calm, careful person we hoped for. আব্বা খুব খুশি।",
+      "Exactly the kind of calm, careful person we hoped for. খুব ভালো লেগেছে — we are very happy.",
       "Handled the clinic visit from start to finish and kept the prescriptions organised.",
     ],
     4: [
@@ -710,18 +734,21 @@ export function buildSeedDatabase() {
     return review;
   }
 
-  // The main family's bookings: one in every status.
-  const longTermDhaka = addBooking({ caregiver: caregivers.shahana, owner: family, profile: abba, bookingType: "long-term", serviceType: "personal-care", startOffset: -22, endOffset: 40, weekdays: ["sunday", "tuesday", "thursday"], status: "accepted", createdDaysAgo: 26 });
-  const scheduledSylhet = addBooking({ caregiver: caregivers.sumaiya, owner: family, profile: amma, bookingType: "scheduled", serviceType: "companionship", startOffset: -19, endOffset: 30, weekdays: ["monday", "wednesday"], status: "confirmed", createdDaysAgo: 23 });
-  addBooking({ caregiver: caregivers.farhana, owner: family, profile: abba, bookingType: "one-time", serviceType: "companionship", startOffset: 5, status: "pending", createdDaysAgo: 1 });
-  const completedRafiqul = addBooking({ caregiver: caregivers.rafiqul, owner: family, profile: abba, bookingType: "one-time", serviceType: "medical-support", startOffset: -9, status: "completed", createdDaysAgo: 14 });
-  const completedTahmina = addBooking({ caregiver: caregivers.tahmina, owner: family, profile: amma, bookingType: "one-time", serviceType: "companionship", startOffset: -25, status: "completed", createdDaysAgo: 30 });
-  addBooking({ caregiver: caregivers.nasrin, owner: family, profile: abba, bookingType: "scheduled", serviceType: "medical-support", startOffset: 8, endOffset: 29, weekdays: ["monday", "wednesday"], status: "cancelled", statusReason: "Abba's cardiologist moved the follow-up, so we no longer need afternoon cover.", createdDaysAgo: 6 });
-  addBooking({ caregiver: caregivers.jahangir, owner: family, profile: amma, bookingType: "one-time", serviceType: "personal-care", startOffset: 3, status: "declined", statusReason: "Sylhet is outside my travel area. I can only cover Chattogram city.", createdDaysAgo: 4 });
-  const completedShahanaEarly = addBooking({ caregiver: caregivers.shahana, owner: family, profile: abba, bookingType: "one-time", serviceType: "medical-support", startOffset: -31, status: "completed", createdDaysAgo: 36 });
+  // The main family's bookings: one in every status. The two regular schedules take the
+  // family's days ABBA_K and AMMA_K; one-off visits sit on FREE_K or before the schedules began,
+  // because the backend allows one booking per family per date.
+  const longTermDhaka = addBooking({ caregiver: caregivers.shahana, owner: family, profile: abba, bookingType: "long-term", serviceType: "personal-care", startOffset: -22, endOffset: 40, weekdays: dayK(...ABBA_K), status: "accepted", createdDaysAgo: 26 });
+  const scheduledSylhet = addBooking({ caregiver: caregivers.sumaiya, owner: family, profile: amma, bookingType: "scheduled", serviceType: "companionship", startOffset: -19, endOffset: 30, weekdays: dayK(...AMMA_K), status: "accepted", createdDaysAgo: 23 });
+  addBooking({ caregiver: caregivers.farhana, owner: family, profile: abba, bookingType: "one-time", serviceType: "companionship", startOffset: 11, allowedK: FREE_K, status: "pending", createdDaysAgo: 0 });
+  const completedRafiqul = addBooking({ caregiver: caregivers.rafiqul, owner: family, profile: abba, bookingType: "one-time", serviceType: "medical-support", startOffset: -8, allowedK: FREE_K, status: "completed", createdDaysAgo: 13 });
+  const completedTahmina = addBooking({ caregiver: caregivers.tahmina, owner: family, profile: amma, bookingType: "one-time", serviceType: "companionship", startOffset: -24, status: "completed", createdDaysAgo: 32 });
+  addBooking({ caregiver: caregivers.nasrin, owner: family, profile: abba, bookingType: "scheduled", serviceType: "medical-support", startOffset: 8, endOffset: 29, weekdays: ["monday", "wednesday"], status: "cancelled", statusReason: "His cardiologist moved the follow-up, so we no longer need afternoon cover.", createdDaysAgo: 6 });
+  addBooking({ caregiver: caregivers.jahangir, owner: family, profile: amma, bookingType: "one-time", serviceType: "personal-care", startOffset: -6, status: "declined", statusReason: "Sylhet is outside my travel area. I can only cover Chattogram city.", createdDaysAgo: 10 });
+  // Completed and not yet rated: the family can rate it from Visits or from "Needs you".
+  addBooking({ caregiver: caregivers.shahana, owner: family, profile: abba, bookingType: "one-time", serviceType: "medical-support", startOffset: -32, status: "completed", createdDaysAgo: 37 });
 
-  addReview(completedRafiqul.booking, 5, { feedback: "Rafiqul bhai handled Abba's physiotherapy session very carefully and explained every exercise to us on a video call." });
-  addReview(completedTahmina.booking, 2, { feedback: "Arrived almost an hour late and left before the agreed time. Amma was alone during lunch." });
+  addReview(completedRafiqul.booking, 5, { feedback: "Rafiqul bhai handled my father's physiotherapy session very carefully and explained every exercise to us on a video call." });
+  addReview(completedTahmina.booking, 2, { feedback: "Arrived almost an hour late and left before the agreed time. My mother-in-law was alone during lunch." });
   db.caregiverComplaints.push({
     _id: nextId("complaint"),
     bookingId: completedTahmina.booking._id,
@@ -738,16 +765,25 @@ export function buildSeedDatabase() {
     updatedAt: ago({ days: 21 }),
   });
 
-  // The caregiver persona's work for other families, covering every booking status.
-  const pendingForShahana = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "companionship", startOffset: 4, status: "pending", createdDaysAgo: 0 });
-  const readyToComplete = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[1], profile: otherProfiles[1], bookingType: "scheduled", serviceType: "personal-care", startOffset: -13, endOffset: -1, weekdays: ["monday", "wednesday", "saturday"], status: "accepted", createdDaysAgo: 17 });
-  addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[5], profile: otherProfiles[5], bookingType: "one-time", serviceType: "medical-support", startOffset: 7, status: "declined", statusReason: "Uttara is too far to reach by 9 AM from my morning visit in Dhanmondi.", createdDaysAgo: 5 });
-  addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "personal-care", startOffset: 2, status: "cancelled", statusReason: "A relative is visiting that day, so the visit is no longer needed.", createdDaysAgo: 3 });
-  const completedForTanvir = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "medical-support", startOffset: -6, status: "completed", createdDaysAgo: 10 });
-  addReview(completedForTanvir.booking, 5, { feedback: "Shahana apa checked Ma's pressure twice, sorted the weekly pill box, and sent photos of the readings. Excellent care." });
+  // The caregiver persona's work for other families, covering every booking status. Shahana
+  // sees three people besides Abdul Karim Rahman, all in Dhaka with distinct names and areas:
+  // Shamsul Alam Chowdhury (Lalmatia; a regular afternoon schedule later in the week, plus an
+  // earlier block she has not marked completed), Hasina Banu (Mohammadpur; a new request) and
+  // Nurul Haque (Uttara; a request she declined).
+  const pendingForShahana = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "companionship", startOffset: 8, allowedK: [1], status: "pending", createdDaysAgo: 0 });
+  // An earlier block of visits she has not marked completed yet ("Mark completed" on Bookings).
+  addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[1], profile: otherProfiles[1], bookingType: "scheduled", serviceType: "personal-care", startOffset: -27, endOffset: -15, weekdays: dayK(...SHAMSUL_K), status: "accepted", createdDaysAgo: 31 });
+  const shamsulOngoing = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[1], profile: otherProfiles[1], bookingType: "scheduled", serviceType: "personal-care", startOffset: -12, endOffset: 16, weekdays: dayK(...SHAMSUL_K), status: "accepted", createdDaysAgo: 14 });
+  addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[5], profile: otherProfiles[5], bookingType: "one-time", serviceType: "medical-support", startOffset: 7, status: "declined", statusReason: "Uttara is too far to reach in time from my morning visit in Dhanmondi.", createdDaysAgo: 5 });
+  addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "personal-care", startOffset: 11, allowedK: [4], status: "cancelled", statusReason: "A relative is visiting that day, so the visit is no longer needed.", createdDaysAgo: 3 });
+  const completedForTanvir = addBooking({ caregiver: caregivers.shahana, owner: otherFamilies[0], profile: otherProfiles[0], bookingType: "one-time", serviceType: "medical-support", startOffset: -6, allowedK: [1, 4], status: "completed", createdDaysAgo: 10 });
+  addReview(completedForTanvir.booking, 5, { feedback: "Shahana apa checked my mother's pressure twice, sorted the weekly pill box, and sent photos of the readings. Excellent care." });
 
   // Historical completed visits give every caregiver a believable rating and the admin lists real volume.
+  // Each caregiver's past families live in the caregiver's own city; Shahana's are the two Dhaka
+  // families she already knows, on days that never clash with her regular visits.
   const SERVICE_TYPES = ["companionship", "personal-care", "medical-support"];
+  const familiesByCity = { Dhaka: [0, 1, 5], Chattogram: [2], Khulna: [3], Sylhet: [4] };
   const history = [
     [caregivers.shahana, [5, 5, 4, 5, 4]],
     [caregivers.farhana, [5, 4, 4, 5]],
@@ -760,8 +796,11 @@ export function buildSeedDatabase() {
   ];
   let historyIndex = 0;
   for (const [caregiver, ratings] of history) {
-    for (const rating of ratings) {
-      const ownerIndex = historyIndex % otherFamilies.length;
+    const isShahana = caregiver === caregivers.shahana;
+    const city = caregiver.profile.serviceArea.split("— ").pop();
+    const pool = isShahana ? [0, 1] : familiesByCity[city] || [0];
+    ratings.forEach((rating, index) => {
+      const ownerIndex = pool[index % pool.length];
       const supported = caregiver.profile.supportedServiceTypes;
       const result = addBooking({
         caregiver,
@@ -770,25 +809,28 @@ export function buildSeedDatabase() {
         bookingType: "one-time",
         serviceType: supported[historyIndex % supported.length] || SERVICE_TYPES[0],
         startOffset: -(12 + ((historyIndex * 7) % 75)),
+        allowedK: isShahana ? [1, 4] : null,
         status: "completed",
       });
       addReview(result.booking, rating, { hidden: historyIndex === 11 });
       historyIndex += 1;
-    }
+    });
   }
   // A few open requests from other families so admin lists show every status.
   addBooking({ caregiver: caregivers.rafiqul, owner: otherFamilies[5], profile: otherProfiles[5], bookingType: "scheduled", serviceType: "medical-support", startOffset: 2, endOffset: 23, weekdays: ["sunday", "tuesday", "thursday"], status: "pending", createdDaysAgo: 0 });
   addBooking({ caregiver: caregivers.jahangir, owner: otherFamilies[2], profile: otherProfiles[2], bookingType: "long-term", serviceType: "personal-care", startOffset: -40, endOffset: 80, weekdays: ["saturday", "sunday", "monday"], status: "accepted", createdDaysAgo: 45 });
-  addBooking({ caregiver: caregivers.kamrul, owner: otherFamilies[3], profile: otherProfiles[3], bookingType: "scheduled", serviceType: "personal-care", startOffset: -5, endOffset: 20, weekdays: ["sunday", "wednesday"], status: "confirmed", createdDaysAgo: 8 });
+  addBooking({ caregiver: caregivers.kamrul, owner: otherFamilies[3], profile: otherProfiles[3], bookingType: "scheduled", serviceType: "personal-care", startOffset: -5, endOffset: 20, weekdays: ["sunday", "wednesday"], status: "accepted", createdDaysAgo: 8 });
   addBooking({ caregiver: caregivers.tahmina, owner: otherFamilies[4], profile: otherProfiles[4], bookingType: "one-time", serviceType: "companionship", startOffset: 6, status: "cancelled", statusReason: "Travel plans changed.", createdDaysAgo: 2 });
 
+  const kamrulVisit = db.bookings.find((entry) => entry.caregiverId === caregivers.kamrul.user._id && entry.status === "completed");
+  const nasrinVisit = db.bookings.find((entry) => entry.caregiverId === caregivers.nasrin.user._id && entry.status === "completed");
   db.caregiverComplaints.push(
     {
       _id: nextId("complaint"),
-      bookingId: db.bookings.find((entry) => entry.caregiverId === caregivers.kamrul.user._id && entry.status === "completed")._id,
+      bookingId: kamrulVisit._id,
       caregiverId: caregivers.kamrul.user._id,
-      familyMemberId: otherFamilies[1]._id,
-      elderlyProfileId: otherProfiles[1]._id,
+      familyMemberId: kamrulVisit.familyMemberId,
+      elderlyProfileId: kamrulVisit.elderlyProfileId,
       category: "communication",
       description: "We did not receive any update after the visit and could not reach the caregiver by phone until the next morning.",
       status: "open",
@@ -800,10 +842,10 @@ export function buildSeedDatabase() {
     },
     {
       _id: nextId("complaint"),
-      bookingId: db.bookings.find((entry) => entry.caregiverId === caregivers.nasrin.user._id && entry.status === "completed")._id,
+      bookingId: nasrinVisit._id,
       caregiverId: caregivers.nasrin.user._id,
-      familyMemberId: otherFamilies[3]._id,
-      elderlyProfileId: otherProfiles[3]._id,
+      familyMemberId: nasrinVisit.familyMemberId,
+      elderlyProfileId: nasrinVisit.elderlyProfileId,
       category: "payment",
       description: "The caregiver asked my father for an extra transport fee in cash that was not part of the agreed booking.",
       status: "resolved",
@@ -883,16 +925,7 @@ export function buildSeedDatabase() {
     }));
   });
 
-  // A draft the caregiver started during today's visit, when a visit falls on today.
-  const todayOccurrence = longTermDhaka.occurrences.find((occurrence) => occurrence.offset === 0);
-  if (todayOccurrence) {
-    addReport(longTermDhaka.assignment, longTermDhaka.booking, todayOccurrence, {
-      mood: "good",
-      mealStatus: "full",
-      vitals: { systolic: 138, diastolic: 86, bloodSugar: null, bloodSugarContext: "unknown", weightKg: null, measuredAt: null },
-      observations: "",
-    }, "draft");
-  }
+  // Today's visit has no report yet: writing it is part of the demo (docs/demo-script.md).
 
   const AMMA_VISITS = [
     { systolic: 124, diastolic: 78, weight: 58.2, mood: "good", meal: "full", medicine: "all-taken", walk: 15, note: "Watered the rooftop plants together. Knee pain mild; wore the brace during the walk." },
@@ -919,18 +952,18 @@ export function buildSeedDatabase() {
     }));
   });
 
-  // Reports the caregiver persona filed for another family; yesterday's is still a draft.
-  const otherFamilyVisits = readyToComplete.occurrences.slice(-3);
+  // Reports the caregiver persona filed for Shamsul Alam Chowdhury; yesterday's is still a draft.
+  const otherFamilyVisits = shamsulOngoing.occurrences.filter((occurrence) => occurrence.offset < 0).slice(-3);
   otherFamilyVisits.forEach((occurrence, index) => {
     const isDraft = index === otherFamilyVisits.length - 1;
-    addReport(readyToComplete.assignment, readyToComplete.booking, occurrence, {
+    addReport(shamsulOngoing.assignment, shamsulOngoing.booking, occurrence, {
       mood: "good",
       mealStatus: "full",
       mealNotes: "Ate well.",
       medicineIntakeStatus: isDraft ? null : "all-taken",
       vitals: { systolic: 128 + Math.floor(random() * 8), diastolic: 80 + Math.floor(random() * 5), bloodSugar: 112 + Math.floor(random() * 16), bloodSugarContext: "fasting", weightKg: 72.4, measuredAt: null },
       exerciseDurationMinutes: 20,
-      observations: isDraft ? "" : "Stable and comfortable. Assisted with bathing and a short corridor walk.",
+      observations: isDraft ? "" : "Stable and comfortable. Helped with his bath and a short walk along the corridor.",
     }, isDraft ? "draft" : "submitted", isDraft ? SAMPLE_IDS.draftReport : null);
   });
 
@@ -1000,7 +1033,7 @@ export function buildSeedDatabase() {
       detectedValues: { count: missedMedicine.length },
       triggeredRules: ["repeated-missed-medicine"],
       status: "resolved",
-      resolutionNote: "Spoke with Abba on a video call; Shahana now prepares a weekly pill organiser and we set a phone alarm for the night dose.",
+      resolutionNote: "Spoke with my father on a video call; Shahana now prepares a weekly pill organiser and we set a phone alarm for the night dose.",
       daysAgo: 11,
     });
   }
@@ -1013,6 +1046,7 @@ export function buildSeedDatabase() {
       message: "Recorded weight has moved steadily in one direction across recent visits.",
       detectedValues: { unit: "kg", oldest: { weightKg: abbaReports[0].vitals.weightKg }, latest: { weightKg: abbaReports.at(-1).vitals.weightKg }, changePercent: -1.7 },
       triggeredRules: ["weight-change"],
+      status: "acknowledged",
       daysAgo: 4,
     });
   }
@@ -1026,6 +1060,7 @@ export function buildSeedDatabase() {
       message: "More than one recent report recorded a low mood.",
       detectedValues: { count: lowMood.length },
       triggeredRules: ["repeated-low-mood"],
+      status: "acknowledged",
       daysAgo: 5,
     });
   }
@@ -1072,24 +1107,25 @@ export function buildSeedDatabase() {
   // ─────────────────────────── Care tasks ───────────────────────────
 
   function addTask(owner, profile, caregiver, bookingRecord, input) {
+    const hour = input.hour ?? VISIT.hour;
     const task = {
       _id: nextId("task"),
       elderlyProfileId: profile._id,
       familyUserId: owner._id,
       caregiverUserId: caregiver.user._id,
       bookingId: bookingRecord._id,
-      visitDate: at(input.offset, 9, 0),
+      visitDate: at(input.offset, hour, 0),
       title: input.title,
       instructions: input.instructions || "",
       priority: input.priority || "medium",
       status: input.status || "pending",
       skipReason: input.skipReason || "",
-      completedAt: input.status === "completed" ? at(input.offset, 11, 20) : null,
-      skippedAt: input.status === "skipped" ? at(input.offset, 11, 40) : null,
+      completedAt: input.status === "completed" ? at(input.offset, hour + 2, 20) : null,
+      skippedAt: input.status === "skipped" ? at(input.offset, hour + 2, 40) : null,
       lastUpdatedBy: input.status && input.status !== "pending" ? "caregiver" : "family",
       notes: input.notes || "",
       createdAt: ago({ days: Math.max(1, -input.offset + 2), hours: 6 }),
-      updatedAt: input.status && input.status !== "pending" ? at(input.offset, 11, 40) : ago({ days: Math.max(1, -input.offset + 2), hours: 6 }),
+      updatedAt: input.status && input.status !== "pending" ? at(input.offset, hour + 2, 40) : ago({ days: Math.max(1, -input.offset + 2), hours: 6 }),
     };
     db.careTasks.push(task);
     return task;
@@ -1098,7 +1134,7 @@ export function buildSeedDatabase() {
   const abbaNext = (longTermDhaka.occurrences.find((occurrence) => occurrence.offset >= 0) || { offset: 0 }).offset;
   const abbaLast = (abbaPast.at(-1) || { offset: -2 }).offset;
   const abbaEarlier = (abbaPast.at(-2) || { offset: -4 }).offset;
-  addTask(family, abba, caregivers.shahana, longTermDhaka.booking, { offset: abbaNext, title: "Check blood pressure before and after the morning walk", instructions: "Take two readings ten minutes apart. If the top number is above 150, call me on WhatsApp straight away.", priority: "high" });
+  addTask(family, abba, caregivers.shahana, longTermDhaka.booking, { offset: abbaNext, title: "Check blood pressure before and after his walk", instructions: "Take two readings ten minutes apart. If the top number is above 150, call me on WhatsApp straight away.", priority: "high" });
   addTask(family, abba, caregivers.shahana, longTermDhaka.booking, { offset: abbaNext, title: "Refill the weekly pill organiser", instructions: "Amlodipine (morning), Metformin (breakfast and dinner), Atorvastatin (night). Extra strips are in the bedside drawer.", priority: "high" });
   addTask(family, abba, caregivers.shahana, longTermDhaka.booking, { offset: abbaNext, title: "Prepare a low-salt lunch", instructions: "ভাত, পাতলা ডাল, সবজি এবং ছোট মাছ — no pickles and no extra salt at the table.", priority: "medium" });
   addTask(family, abba, caregivers.shahana, longTermDhaka.booking, { offset: abbaNext, title: "Read the newspaper together", instructions: "He enjoys the sports page and the editorial. Large-print glasses are on the study table.", priority: "low" });
@@ -1109,16 +1145,21 @@ export function buildSeedDatabase() {
 
   const ammaNext = (scheduledSylhet.occurrences.find((occurrence) => occurrence.offset >= 0) || { offset: 1 }).offset;
   const ammaLast = (ammaPast.at(-1) || { offset: -2 }).offset;
-  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { offset: ammaNext, title: "Seated knee exercises (15 minutes)", instructions: "Follow the physiotherapist's printed sheet on the fridge. Stop if pain goes above mild.", priority: "high" });
-  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { offset: ammaNext, title: "Water the rooftop plants together", instructions: "Use the lift, not the stairs. She likes to do the tulsi and chilli plants herself.", priority: "low" });
-  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { offset: ammaNext, title: "Remind about the calcium tablet after lunch", priority: "medium" });
-  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { offset: ammaLast, title: "Video call with the grandchildren at 12:30", instructions: "Tablet is charged and kept beside the sofa.", priority: "medium", status: "completed", notes: "Call lasted twenty minutes. She was very happy afterwards." });
-  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { offset: ammaLast, title: "Change the bed linen", priority: "low", status: "skipped", skipReason: "The housekeeper had already changed it this morning." });
+  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { hour: 10, offset: ammaNext, title: "Seated knee exercises (15 minutes)", instructions: "Follow the physiotherapist's printed sheet on the fridge. Stop if pain goes above mild.", priority: "high" });
+  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { hour: 10, offset: ammaNext, title: "Water the rooftop plants together", instructions: "Use the lift, not the stairs. She likes to do the tulsi and chilli plants herself.", priority: "low" });
+  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { hour: 10, offset: ammaNext, title: "Remind about the calcium tablet after lunch", priority: "medium" });
+  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { hour: 10, offset: ammaLast, title: "Video call with the grandchildren at 12:30", instructions: "Tablet is charged and kept beside the sofa.", priority: "medium", status: "completed", notes: "Call lasted twenty minutes. She was very happy afterwards." });
+  addTask(family, amma, caregivers.sumaiya, scheduledSylhet.booking, { hour: 10, offset: ammaLast, title: "Change the bed linen", priority: "low", status: "skipped", skipReason: "The housekeeper had already changed it this morning." });
 
-  // Tasks another family set for the caregiver persona.
-  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, readyToComplete.booking, { offset: -1, title: "Assist with bathing and dressing", priority: "high", status: "completed" });
-  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, readyToComplete.booking, { offset: -1, title: "Evening medicines at 5 PM", priority: "medium", status: "completed" });
-  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, readyToComplete.booking, { offset: -1, title: "Note his weight in the visit report", instructions: "The scale is under the bed in the guest room.", priority: "low" });
+  // Tasks Shamsul Alam Chowdhury's family set for the caregiver persona: yesterday's are done,
+  // the next visit (later this week) has two waiting.
+  const shamsulNext = (shamsulOngoing.occurrences.find((occurrence) => occurrence.offset >= 0) || { offset: 3 }).offset;
+  const shamsulLast = (shamsulOngoing.occurrences.filter((occurrence) => occurrence.offset < 0).at(-1) || { offset: -1 }).offset;
+  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, shamsulOngoing.booking, { hour: 15, offset: shamsulNext, title: "Help with his bath and a change of clothes", priority: "high" });
+  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, shamsulOngoing.booking, { hour: 15, offset: shamsulNext, title: "Give the 5 PM medicines", instructions: "The evening strip is in the top kitchen drawer.", priority: "medium" });
+  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, shamsulOngoing.booking, { hour: 15, offset: shamsulLast, title: "Help with his bath and a change of clothes", priority: "high", status: "completed" });
+  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, shamsulOngoing.booking, { hour: 15, offset: shamsulLast, title: "Give the 5 PM medicines", priority: "medium", status: "completed" });
+  addTask(otherFamilies[1], otherProfiles[1], caregivers.shahana, shamsulOngoing.booking, { hour: 15, offset: shamsulLast, title: "Note his weight in the visit report", instructions: "The scale is under the bed in the guest room.", priority: "low", status: "completed", notes: "72.4 kg, in the report." });
 
   // ───────────────────────── Visit handovers ─────────────────────────
 
@@ -1128,23 +1169,23 @@ export function buildSeedDatabase() {
       elderlyProfileId: profile._id,
       familyUserId: owner._id,
       caregiverUserId: caregiver.user._id,
-      visitDate: at(offset, 9, 0),
+      visitDate: at(offset, input.hour ?? VISIT.hour, 0),
       type: "final",
       mood: input.mood,
       mealsEaten: input.mealsEaten || "",
       incidents: input.incidents || "",
       summary: input.summary,
       carePlanNotes: input.carePlanNotes || "",
-      createdAt: at(offset, 13, 15),
-      updatedAt: at(offset, 13, 15),
+      createdAt: at(offset, (input.hour ?? VISIT.hour) + 4, 15),
+      updatedAt: at(offset, (input.hour ?? VISIT.hour) + 4, 15),
     });
   }
 
   addHandover(family, abba, caregivers.shahana, abbaLast, { mood: "good", mealsEaten: "Full breakfast; half of lunch before I left.", summary: "Pressure 142/89 after the walk, sugar 156 fasting. All morning medicines taken. Walked thirty minutes without resting and was cheerful after the video call.", carePlanNotes: "Lab report can be collected tomorrow after 5 PM — receipt is in the blue folder." });
   addHandover(family, abba, caregivers.shahana, abbaEarlier, { mood: "good", mealsEaten: "Ruti, vegetables, one boiled egg.", summary: "Comfortable visit. Feet checked — no swelling. Pill organiser filled for the week.", carePlanNotes: "Test strips will run out in about ten days." });
   addHandover(family, abba, caregivers.shahana, (abbaPast.at(-4) || { offset: -8 }).offset, { mood: "okay", mealsEaten: "Partial breakfast.", incidents: "Brief dizziness when standing up quickly from the prayer mat; settled after sitting for five minutes.", summary: "Pressure 152/94 on two readings. Advised rest and informed the family the same afternoon.", carePlanNotes: "Please remind him to stand up slowly. Cardiology follow-up recommended." });
-  addHandover(family, amma, caregivers.sumaiya, ammaLast, { mood: "good", mealsEaten: "Soft rice with fish curry; fruit in the afternoon.", summary: "Physiotherapy exercises done. Knee pain mild today. Happy after speaking with the grandchildren.", carePlanNotes: "Knee brace strap is wearing out — may need a replacement soon." });
-  addHandover(family, amma, caregivers.sumaiya, (ammaPast.at(-3) || { offset: -7 }).offset, { mood: "low", mealsEaten: "Soup and a little rice.", summary: "Quiet and tired on a rainy day. Seated exercises only. Calcium tablet taken late after a reminder.", carePlanNotes: "A phone call from family on rainy days would help her mood." });
+  addHandover(family, amma, caregivers.sumaiya, ammaLast, { hour: 10, mood: "good", mealsEaten: "Soft rice with fish curry; fruit in the afternoon.", summary: "Physiotherapy exercises done. Knee pain mild today. Happy after speaking with the grandchildren.", carePlanNotes: "Knee brace strap is wearing out — may need a replacement soon." });
+  addHandover(family, amma, caregivers.sumaiya, (ammaPast.at(-3) || { offset: -7 }).offset, { hour: 10, mood: "low", mealsEaten: "Soup and a little rice.", summary: "Quiet and tired on a rainy day. Seated exercises only. Calcium tablet taken late after a reminder.", carePlanNotes: "A phone call from family on rainy days would help her mood." });
 
   // ───────────────────────── Grocery requests ─────────────────────────
 
@@ -1171,7 +1212,8 @@ export function buildSeedDatabase() {
       sourceBookingId: input.assignment.sourceBookingId,
       items: input.items.map(([name, category, quantity, unit, notes = ""]) => ({ _id: nextId("sub"), name, category, quantity, unit, notes })),
       urgency: input.urgency || "normal",
-      neededBy: input.neededInDays === undefined ? null : at(input.neededInDays, 0, 0),
+      // A "needed by" day is stored like the API stores a date-only field: UTC midnight of that day.
+      neededBy: input.neededInDays === undefined ? null : utcDay(input.neededInDays),
       caregiverNote: input.caregiverNote || "",
       estimatedBudget: input.estimatedBudget ?? null,
       approvedBudget: input.approvedBudget ?? null,
@@ -1201,23 +1243,25 @@ export function buildSeedDatabase() {
   const dhakaStore = { source: "openstreetmap", externalId: "node/9000000101", name: "Dhanmondi Fresh Bazaar", category: "supermarket", address: "Road 8/A, Dhanmondi, Dhaka", phone: "", latitude: 23.7461, longitude: 90.3742 };
   const sylhetStore = { source: "manual", externalId: "", name: "Zindabazar Online Grocer", category: "grocery", address: "Zindabazar, Sylhet", phone: "+880 1555-010401", latitude: 24.8949, longitude: 91.8687 };
 
-  addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 0.2, urgency: "urgent", neededInDays: 1, estimatedBudget: 1850, caregiverNote: "Test strips will finish in two days and the low-salt biscuits are over. Pharmacy near the mosque has the strips in stock.", items: [["Glucometer test strips (box of 50)", "pharmacy", 1, "box", "Same brand as the current meter"], ["Amlodipine 5 mg", "pharmacy", 2, "strip"], ["Sugar-free digestive biscuits", "grocery", 2, "pack"], ["Green tea bags", "grocery", 1, "box"]] });
+  const urgentEssentials = addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 0.2, urgency: "urgent", neededInDays: 1, estimatedBudget: 1850, caregiverNote: "Test strips will finish in two days and the low-salt biscuits are over. Pharmacy near the mosque has the strips in stock.", items: [["Glucometer test strips (box of 50)", "pharmacy", 1, "box", "Same brand as the current meter"], ["Amlodipine 5 mg", "pharmacy", 2, "strip"], ["Sugar-free digestive biscuits", "grocery", 2, "pack"], ["Green tea bags", "grocery", 1, "box"]] });
   addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 1.5, neededInDays: 2, estimatedBudget: 2400, approvedBudget: 2500, fulfillmentMethod: "caregiver-purchase", familyDecisionNote: "Approved — please buy from the usual shop and keep the memo. I will bKash the amount tonight.", history: [{ status: "approved", by: "family", note: "Approved — please buy from the usual shop and keep the memo. I will bKash the amount tonight." }], caregiverNote: "Weekly kitchen items. Rice and dal are nearly finished.", items: [["Miniket rice", "grocery", 5, "kg"], ["Masoor dal (মসুর ডাল)", "grocery", 1, "kg"], ["Soybean oil", "grocery", 2, "litre"], ["Rui fish", "grocery", 1.5, "kg", "Medium pieces, cleaned"], ["Seasonal vegetables", "grocery", 3, "kg", "Lau, spinach, green papaya"]] });
-  addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 3, estimatedBudget: 900, approvedBudget: 1000, fulfillmentMethod: "caregiver-purchase", familyDecisionNote: "Fine, go ahead.", history: [{ status: "approved", by: "family", note: "Fine, go ahead." }, { status: "purchasing", by: "caregiver", note: "On my way to the shop after today's visit." }], caregiverNote: "Household supplies for the month.", items: [["Hand wash refill", "household", 2, "pack"], ["Dish-washing liquid", "household", 1, "bottle"], ["Tissue rolls", "household", 6, "roll"], ["Mosquito coil", "household", 2, "box"]] });
-  addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 6, estimatedBudget: 3200, approvedBudget: 3200, fulfillmentMethod: "caregiver-purchase", actualTotal: 3080, paymentArrangement: "caregiver-paid-reimbursement-pending", purchaseNote: "Bought everything except the brown bread, which was out of stock. Memo photo attached.", selectedStore: dhakaStore, receipt: "dhanmondi-fresh-bazaar-memo.jpg", history: [{ status: "approved", by: "family", note: "Approved." }, { status: "purchasing", by: "caregiver" }, { status: "purchased", by: "caregiver", note: "Bought everything except the brown bread, which was out of stock. Memo photo attached." }], caregiverNote: "Monthly dry goods and fruit.", items: [["Atta (whole-wheat flour)", "grocery", 2, "kg"], ["Eggs", "grocery", 24, "piece"], ["Low-fat milk", "grocery", 4, "litre"], ["Apples", "grocery", 1, "kg"], ["Papaya", "grocery", 1, "piece"], ["Oats", "grocery", 1, "pack"]] });
-  addGrocery({ profile: amma, caregiver: caregivers.sumaiya, assignment: scheduledSylhet.assignment, daysAgo: 2, estimatedBudget: 2100, approvedBudget: 2200, fulfillmentMethod: "family-remote-order", familyDecisionNote: "I will order this online from Toronto so it arrives tomorrow.", actualTotal: 2145, paymentArrangement: "family-paid-store-directly", externalOrderReference: "ZOG-PREVIEW-48213", purchaseNote: "Ordered online; delivery promised before noon.", selectedStore: sylhetStore, history: [{ status: "approved", by: "family", note: "I will order this online from Toronto so it arrives tomorrow." }, { status: "ordered", by: "family", note: "Ordered online; delivery promised before noon." }], caregiverNote: "Amma asked for hilsa this week and the calcium tablets are low.", items: [["Hilsa fish (ইলিশ)", "grocery", 1, "kg"], ["Calcium with Vitamin D tablets", "pharmacy", 2, "strip"], ["Soft bread", "grocery", 2, "pack"], ["Bananas", "grocery", 12, "piece"]] });
+  addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 9, stepDays: 0.5, estimatedBudget: 900, approvedBudget: 1000, fulfillmentMethod: "caregiver-purchase", familyDecisionNote: "Fine, go ahead.", actualTotal: 940, paymentArrangement: "family-transferred-beforehand", paymentSettled: true, purchaseNote: "Bought at the corner shop; memo kept in the blue folder.", selectedStore: dhakaStore, history: [{ status: "approved", by: "family", note: "Fine, go ahead." }, { status: "purchasing", by: "caregiver", note: "On my way to the shop after today's visit." }, { status: "purchased", by: "caregiver", note: "Bought at the corner shop; memo kept in the blue folder." }, { status: "delivered", by: "caregiver", note: "Put away in the store room." }], caregiverNote: "Household supplies for the month.", items: [["Hand wash refill", "household", 2, "pack"], ["Dish-washing liquid", "household", 1, "bottle"], ["Tissue rolls", "household", 6, "roll"], ["Mosquito coil", "household", 2, "box"]] });
+  const purchasedDryGoods = addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 6, estimatedBudget: 3200, approvedBudget: 3200, fulfillmentMethod: "caregiver-purchase", actualTotal: 3080, paymentArrangement: "caregiver-paid-reimbursement-pending", purchaseNote: "Bought everything except the brown bread, which was out of stock. Memo photo attached.", selectedStore: dhakaStore, receipt: "dhanmondi-fresh-bazaar-memo.jpg", history: [{ status: "approved", by: "family", note: "Approved." }, { status: "purchasing", by: "caregiver" }, { status: "purchased", by: "caregiver", note: "Bought everything except the brown bread, which was out of stock. Memo photo attached." }], caregiverNote: "Monthly dry goods and fruit.", items: [["Atta (whole-wheat flour)", "grocery", 2, "kg"], ["Eggs", "grocery", 24, "piece"], ["Low-fat milk", "grocery", 4, "litre"], ["Apples", "grocery", 1, "kg"], ["Papaya", "grocery", 1, "piece"], ["Oats", "grocery", 1, "pack"]] });
+  addGrocery({ profile: amma, caregiver: caregivers.sumaiya, assignment: scheduledSylhet.assignment, daysAgo: 2, estimatedBudget: 2100, approvedBudget: 2200, fulfillmentMethod: "family-remote-order", familyDecisionNote: "I will order this online from Toronto so it arrives tomorrow.", actualTotal: 2145, paymentArrangement: "family-paid-store-directly", externalOrderReference: "ZOG-PREVIEW-48213", purchaseNote: "Ordered online; delivery promised before noon.", selectedStore: sylhetStore, history: [{ status: "approved", by: "family", note: "I will order this online from Toronto so it arrives tomorrow." }, { status: "ordered", by: "family", note: "Ordered online; delivery promised before noon." }], caregiverNote: "She asked for hilsa this week and the calcium tablets are low.", items: [["Hilsa fish (ইলিশ)", "grocery", 1, "kg"], ["Calcium with Vitamin D tablets", "pharmacy", 2, "strip"], ["Soft bread", "grocery", 2, "pack"], ["Bananas", "grocery", 12, "piece"]] });
   addGrocery({ profile: amma, caregiver: caregivers.sumaiya, assignment: scheduledSylhet.assignment, daysAgo: 4, estimatedBudget: 1500, approvedBudget: 1500, fulfillmentMethod: "family-remote-order", actualTotal: 1460, paymentArrangement: "cash-on-delivery", externalOrderReference: "ZOG-PREVIEW-47990", purchaseNote: "Cash on delivery — money is in the kitchen drawer envelope.", selectedStore: sylhetStore, history: [{ status: "approved", by: "family" }, { status: "ordered", by: "family", note: "Cash on delivery — money is in the kitchen drawer envelope." }, { status: "out-for-delivery", by: "family", note: "Rider is on the way." }], caregiverNote: "Personal-care items.", items: [["Knee support brace (medium)", "personal-care", 1, "piece"], ["Moisturising lotion", "personal-care", 1, "bottle"], ["Herbal toothpaste", "personal-care", 2, "tube"]] });
   addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 12, stepDays: 0.6, estimatedBudget: 2800, approvedBudget: 2800, fulfillmentMethod: "caregiver-purchase", actualTotal: 2715, paymentArrangement: "family-transferred-beforehand", paymentSettled: true, purchaseNote: "All items bought. Change of 85 taka kept in the kitchen jar.", selectedStore: dhakaStore, receipt: "weekly-bazaar-memo.jpg", history: [{ status: "approved", by: "family", note: "Money sent to your bKash in advance." }, { status: "purchasing", by: "caregiver" }, { status: "purchased", by: "caregiver", note: "All items bought. Change of 85 taka kept in the kitchen jar." }, { status: "delivered", by: "caregiver", note: "Stored in the kitchen and fridge." }], caregiverNote: "Weekly bazaar.", items: [["Chicken (skinless)", "grocery", 2, "kg"], ["Miniket rice", "grocery", 5, "kg"], ["Onions", "grocery", 2, "kg"], ["Lemons", "grocery", 8, "piece"], ["Yoghurt (টক দই)", "grocery", 1, "kg"]] });
   addGrocery({ profile: amma, caregiver: caregivers.sumaiya, assignment: scheduledSylhet.assignment, daysAgo: 8, estimatedBudget: 4500, familyDecisionNote: "The room heater can wait until I visit next month — I would rather choose it myself.", history: [{ status: "rejected", by: "family", note: "The room heater can wait until I visit next month — I would rather choose it myself." }], caregiverNote: "Mornings are getting cold and she feels it in her knee.", items: [["Electric room heater", "household", 1, "piece", "Oil-filled type if possible"], ["Woollen shawl", "personal-care", 1, "piece"]] });
   addGrocery({ profile: abba, caregiver: caregivers.shahana, assignment: longTermDhaka.assignment, daysAgo: 15, estimatedBudget: 600, history: [{ status: "cancelled", by: "caregiver", note: "His nephew brought these items the same evening." }], caregiverNote: "Fruit for the week.", items: [["Oranges", "grocery", 1, "kg"], ["Guava", "grocery", 1, "kg"]] });
 
-  // Requests the caregiver persona raised for another family.
+  // A request the caregiver persona raised for Shamsul Alam Chowdhury: bought and delivered,
+  // so it sits in her history rather than in today's to-do list.
+  const shamsulFamily = otherFamilies[1];
   db.groceryRequests.push({
     _id: nextId("grocery"),
     elderlyProfileId: otherProfiles[1]._id,
     caregiverUserId: caregivers.shahana.user._id,
-    careAssignmentId: readyToComplete.assignment._id,
-    sourceBookingId: readyToComplete.booking._id,
+    careAssignmentId: shamsulOngoing.assignment._id,
+    sourceBookingId: shamsulOngoing.booking._id,
     items: [{ _id: nextId("sub"), name: "Adult diapers (large)", category: "personal-care", quantity: 2, unit: "pack", notes: "" }, { _id: nextId("sub"), name: "Antiseptic liquid", category: "pharmacy", quantity: 1, unit: "bottle", notes: "" }],
     urgency: "normal",
     neededBy: null,
@@ -1226,23 +1270,25 @@ export function buildSeedDatabase() {
     approvedBudget: 2000,
     fulfillmentMethod: "caregiver-purchase",
     familyDecisionNote: "Approved, thank you.",
-    actualTotal: null,
-    paymentArrangement: null,
+    actualTotal: 1860,
+    paymentArrangement: "caregiver-paid-reimbursement-pending",
     paymentSettled: false,
     externalOrderReference: "",
-    purchaseNote: "",
+    purchaseNote: "Bought at the pharmacy on Lalmatia Block D.",
     selectedStore: null,
     receipt: null,
-    status: "approved",
+    status: "delivered",
     statusHistory: [
-      { status: "submitted", changedBy: caregivers.shahana.user._id, changedByRole: "caregiver", note: "Request submitted for family review.", changedAt: ago({ days: 2, hours: 3 }) },
-      { status: "approved", changedBy: otherFamilies[1]._id, changedByRole: "family", note: "Approved, thank you.", changedAt: ago({ days: 1, hours: 20 }) },
+      { status: "submitted", changedBy: caregivers.shahana.user._id, changedByRole: "caregiver", note: "Request submitted for family review.", changedAt: ago({ days: 5, hours: 3 }) },
+      { status: "approved", changedBy: shamsulFamily._id, changedByRole: "family", note: "Approved, thank you.", changedAt: ago({ days: 4, hours: 20 }) },
+      { status: "purchased", changedBy: caregivers.shahana.user._id, changedByRole: "caregiver", note: "Bought at the pharmacy on Lalmatia Block D.", changedAt: ago({ days: 4, hours: 2 }) },
+      { status: "delivered", changedBy: caregivers.shahana.user._id, changedByRole: "caregiver", note: "Put in the bathroom cupboard.", changedAt: ago({ days: 4, hours: 1 }) },
     ],
-    reviewedAt: ago({ days: 1, hours: 20 }),
-    purchasedAt: null,
-    deliveredAt: null,
-    createdAt: ago({ days: 2, hours: 3 }),
-    updatedAt: ago({ days: 1, hours: 20 }),
+    reviewedAt: ago({ days: 4, hours: 20 }),
+    purchasedAt: ago({ days: 4, hours: 2 }),
+    deliveredAt: ago({ days: 4, hours: 1 }),
+    createdAt: ago({ days: 5, hours: 3 }),
+    updatedAt: ago({ days: 4, hours: 1 }),
   });
 
   // ──────────────────────── Doctor appointments ────────────────────────
@@ -1268,9 +1314,9 @@ export function buildSeedDatabase() {
     });
   }
 
-  addAppointment(abba, { caregiver: caregivers.shahana, doctorName: "Dr. Mahbub Alam", specialty: "Cardiology", clinicName: "Dhanmondi Heart Centre", clinicAddress: "Road 6, Dhanmondi, Dhaka 1205", contactPhone: "+880 1555-010501", offset: 3, hour: 17, minute: 30, notes: "Bring the blood-pressure log from the last three weeks and the previous ECG. পুরনো প্রেসক্রিপশন সাথে নিতে হবে।", synced: true, createdDaysAgo: 2 });
+  addAppointment(abba, { caregiver: caregivers.shahana, doctorName: "Dr. Mahbub Alam", specialty: "Cardiology", clinicName: "Dhanmondi Heart Centre", clinicAddress: "Road 6, Dhanmondi, Dhaka 1205", contactPhone: "+880 1555-010501", offset: 2, hour: VISIT.hour + 1, minute: 0, notes: "Bring the blood-pressure log from the last three weeks and the previous ECG. পুরনো প্রেসক্রিপশন সাথে নিতে হবে।", synced: true, createdDaysAgo: 2 });
   addAppointment(amma, { doctorName: "Dr. Shamima Nasrin", specialty: "Endocrinology", clinicName: "Sylhet Diabetic & Thyroid Clinic", clinicAddress: "Mirboxtula, Sylhet 3100", contactPhone: "+880 1555-010502", offset: 9, hour: 11, notes: "Fasting blood test at 8 AM before the appointment. Carry the last TSH report.", synced: true, createdDaysAgo: 5 });
-  addAppointment(abba, { caregiver: caregivers.shahana, doctorName: "Dr. Rumana Hoque", specialty: "Ophthalmology", clinicName: "Lalmatia Eye Clinic", clinicAddress: "Block D, Lalmatia, Dhaka 1207", contactPhone: "+880 1555-010503", offset: 16, hour: 10, minute: 30, notes: "Annual check after cataract surgery. Eyes will be dilated — he must not walk home alone.", createdDaysAgo: 1 });
+  addAppointment(abba, { caregiver: caregivers.shahana, doctorName: "Dr. Rumana Hoque", specialty: "Ophthalmology", clinicName: "Lalmatia Eye Clinic", clinicAddress: "Block D, Lalmatia, Dhaka 1207", contactPhone: "+880 1555-010503", offset: 16, hour: VISIT.hour + 1, minute: 30, notes: "Annual check after cataract surgery. Eyes will be dilated — he must not walk home alone.", createdDaysAgo: 1 });
   addAppointment(abba, { caregiver: caregivers.shahana, doctorName: "Dr. Nazneen Sultana", specialty: "Diabetology", clinicName: "Green Life Diabetes Care", clinicAddress: "Green Road, Dhaka 1205", contactPhone: "+880 1555-010504", offset: -18, hour: 18, notes: "Quarterly HbA1c review.", status: "completed", synced: true, createdDaysAgo: 30 });
   addAppointment(amma, { caregiver: caregivers.sumaiya, doctorName: "Dr. Farid Uddin", specialty: "Orthopaedics", clinicName: "Sylhet Orthopaedic Care", clinicAddress: "Chowhatta, Sylhet 3100", contactPhone: "+880 1555-010505", offset: -6, hour: 16, notes: "Knee review and physiotherapy plan.", status: "rejected", statusReason: "I have another family's visit until 5 PM that day and cannot reach Chowhatta in time. I am free any day after 5:30 PM.", createdDaysAgo: 12 });
   addAppointment(amma, { doctorName: "Dr. Tahsin Reza", specialty: "Dentistry", clinicName: "Smile Dental Point", clinicAddress: "Zindabazar, Sylhet 3100", contactPhone: "+880 1555-010506", offset: -12, hour: 12, notes: "Denture adjustment.", status: "cancelled", createdDaysAgo: 20 });
@@ -1279,7 +1325,7 @@ export function buildSeedDatabase() {
   // ─────────────────────────── Notifications ───────────────────────────
 
   function addNotification(recipient, input) {
-    const createdAt = ago(input.ago);
+    const createdAt = input.when || ago(input.ago);
     const id = nextId("notification");
     db.notifications.push({
       _id: id,
@@ -1307,13 +1353,13 @@ export function buildSeedDatabase() {
 
   const latestAbbaReport = abbaReports.at(-1);
   const latestAmmaReport = ammaReports.at(-1);
-  addNotification(family, { type: "grocery-request-submitted", title: "Urgent essentials request", message: "A caregiver submitted grocery or essential items for approval.", path: "/groceries", priority: "important", actor: caregivers.shahana.user, entityType: "grocery-request", ago: { hours: 4 } });
-  if (latestAbbaReport) addNotification(family, { type: "wellness-report-submitted", title: "New wellness report", message: "A caregiver submitted a new wellness update.", path: "/elderly-profiles/" + abba._id + "/wellness-reports/" + latestAbbaReport._id, priority: "important", actor: caregivers.shahana.user, entityType: "wellness-report", entityId: latestAbbaReport._id, ago: { hours: 20 } });
-  addNotification(family, { type: "grocery-purchase-updated", title: "Essentials purchased", message: "The caregiver recorded the completed local purchase.", path: "/groceries", actor: caregivers.shahana.user, entityType: "grocery-request", ago: { days: 1, hours: 6 } });
-  if (latestAmmaReport) addNotification(family, { type: "wellness-report-submitted", title: "New wellness report", message: "A caregiver submitted a new wellness update.", path: "/elderly-profiles/" + amma._id + "/wellness-reports/" + latestAmmaReport._id, priority: "important", actor: caregivers.sumaiya.user, entityType: "wellness-report", entityId: latestAmmaReport._id, ago: { days: 2, hours: 3 }, read: true });
-  addNotification(family, { type: "booking-declined", title: "Booking declined", message: "A caregiver declined your booking request.", path: "/bookings", priority: "important", actor: caregivers.jahangir.user, entityType: "booking", ago: { days: 3, hours: 8 } });
-  addNotification(family, { type: "booking-completed", title: "Care visit completed", message: "A caregiver marked your booking as completed.", path: "/bookings?review=" + completedRafiqul.booking._id, priority: "important", actor: caregivers.rafiqul.user, entityType: "booking", entityId: completedRafiqul.booking._id, ago: { days: 9 }, read: true });
-  addNotification(family, { type: "payment_completed", title: "Prototype payment completed", message: "Monthly Premium access is active. This was a development simulation.", path: "/subscription", ago: { days: 12 }, read: true });
+  addNotification(family, { type: "grocery-request-submitted", title: "Urgent essentials request", message: "A caregiver submitted grocery or essential items for approval.", path: "/groceries", priority: "important", actor: caregivers.shahana.user, entityType: "grocery-request", entityId: urgentEssentials._id, when: urgentEssentials.createdAt });
+  if (latestAbbaReport) addNotification(family, { type: "wellness-report-submitted", title: "New wellness report", message: "A caregiver submitted a new wellness update.", path: "/elderly-profiles/" + abba._id + "/wellness-reports/" + latestAbbaReport._id, priority: "important", actor: caregivers.shahana.user, entityType: "wellness-report", entityId: latestAbbaReport._id, when: latestAbbaReport.submittedAt });
+  addNotification(family, { type: "grocery-purchase-updated", title: "Essentials purchased", message: "The caregiver recorded the completed local purchase.", path: "/groceries", actor: caregivers.shahana.user, entityType: "grocery-request", entityId: purchasedDryGoods._id, when: purchasedDryGoods.purchasedAt, read: true });
+  if (latestAmmaReport) addNotification(family, { type: "wellness-report-submitted", title: "New wellness report", message: "A caregiver submitted a new wellness update.", path: "/elderly-profiles/" + amma._id + "/wellness-reports/" + latestAmmaReport._id, priority: "important", actor: caregivers.sumaiya.user, entityType: "wellness-report", entityId: latestAmmaReport._id, when: latestAmmaReport.submittedAt, read: true });
+  addNotification(family, { type: "booking-declined", title: "Booking declined", message: "A caregiver declined your booking request.", path: "/bookings", priority: "important", actor: caregivers.jahangir.user, entityType: "booking", ago: { days: 9, hours: 8 }, read: true });
+  addNotification(family, { type: "booking-completed", title: "Care visit completed", message: "A caregiver marked your booking as completed.", path: "/bookings?review=" + completedRafiqul.booking._id, priority: "important", actor: caregivers.rafiqul.user, entityType: "booking", entityId: completedRafiqul.booking._id, when: completedRafiqul.booking.completedAt, read: true });
+  addNotification(family, { type: "payment_completed", title: "Test payment completed", message: "Family plan · Monthly is on. This was a development simulation.", path: "/subscription", ago: { days: 12 }, read: true });
   addNotification(family, { type: "caregiver-complaint-updated", title: "Complaint status updated", message: "Your caregiver complaint is now under review.", path: "/bookings", priority: "important", actor: admin, entityType: "caregiver-complaint", ago: { days: 21 }, read: true });
   addNotification(family, { type: "booking-accepted", title: "Booking accepted", message: "A caregiver accepted your booking request.", path: "/bookings", priority: "important", actor: caregivers.sumaiya.user, entityType: "booking", entityId: scheduledSylhet.booking._id, ago: { days: 22 }, read: true });
   addNotification(family, { type: "booking-accepted", title: "Booking accepted", message: "A caregiver accepted your booking request.", path: "/bookings", priority: "important", actor: caregivers.shahana.user, entityType: "booking", entityId: longTermDhaka.booking._id, ago: { days: 25 }, read: true });
@@ -1333,12 +1379,13 @@ export function buildSeedDatabase() {
   // ─────────────────────────── Subscriptions ───────────────────────────
 
   const planDefinitions = [
-    { code: "day_pass", name: "Day Pass", description: "Twenty-four hours of Premium family access.", durationType: "hours", durationValue: 24, price: 199 },
-    { code: "monthly", name: "Monthly", description: "One calendar month of Premium family access.", durationType: "months", durationValue: 1, price: 1499 },
-    { code: "yearly", name: "Yearly", description: "One calendar year of Premium access at a prototype discounted price.", durationType: "years", durationValue: 1, price: 14999 },
+    // The Day Pass is no longer sold (owner, 2026-12-02); it stays so past payments still resolve.
+    { code: "day_pass", name: "Day Pass", description: "Twenty-four hours of the Family plan. No longer sold.", durationType: "hours", durationValue: 24, price: 199, isActive: false },
+    { code: "monthly", name: "Monthly", description: "One month of the Family plan.", durationType: "months", durationValue: 1, price: 1499 },
+    { code: "yearly", name: "Yearly", description: "One year of the Family plan: ৳1,250 a month, ৳2,989 less than paying monthly.", durationType: "years", durationValue: 1, price: 14999 },
   ];
   for (const definition of planDefinitions) {
-    db.subscriptionPlans.push({ _id: nextId("plan"), ...definition, accessLevel: "premium", currency: "BDT", features: [...PREMIUM_FEATURES], isActive: true, createdAt: ago({ days: 400 }), updatedAt: ago({ days: 90 }) });
+    db.subscriptionPlans.push({ _id: nextId("plan"), accessLevel: "premium", currency: "BDT", features: [...PREMIUM_FEATURES], isActive: true, ...definition, createdAt: ago({ days: 400 }), updatedAt: ago({ days: 90 }) });
   }
   const planByCode = Object.fromEntries(db.subscriptionPlans.map((plan) => [plan.code, plan]));
 

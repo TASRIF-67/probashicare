@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 import { CaregiverProfile } from "../models/CaregiverProfile.js";
-import { User } from "../models/User.js";
 import { createCaregiverDocumentUrl } from "../services/cloudinaryService.js";
 import { ApiError } from "../utils/ApiError.js";
 

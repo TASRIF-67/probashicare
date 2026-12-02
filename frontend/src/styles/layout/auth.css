@@ -8,7 +8,7 @@
  * in the split layout the story sits in a grey rounded panel beside the form.
  *
  *   .auth-frame[data-layout="split"|"single"][data-variant="family"|"caregiver"]
- *     .auth-frame-header        logo · Home
+ *     .auth-frame-header        logo · theme switch · Home
  *     main.auth-frame-main#main
  *       .auth-frame-story       .auth-frame-title (the h1) · .auth-frame-description · `story` slot
  *       .auth-frame-access      .auth-frame-accessory · .auth-frame-body (the form)
@@ -40,8 +40,15 @@
     min-height: var(--space-16);
   }
 
-  .auth-frame-home,
-  .auth-frame-theme {
+  /* Theme switch, then "Home". */
+  .auth-frame-header-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .auth-frame-home {
     display: inline-flex;
     align-items: center;
     min-height: var(--target-min);
@@ -53,8 +60,7 @@
     text-decoration: none;
   }
 
-  .auth-frame-home:hover,
-  .auth-frame-theme:hover {
+  .auth-frame-home:hover {
     color: var(--color-action);
     text-decoration: underline;
     text-underline-offset: 0.25em;
@@ -125,12 +131,6 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
     color: var(--color-text-muted);
     font-size: var(--text-14);
-  }
-
-  .auth-frame-theme {
-    color: var(--color-text-muted);
-    font-size: var(--text-14);
-    font-weight: var(--weight-regular);
   }
 
   @media (min-width: 900px) {

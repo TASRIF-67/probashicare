@@ -96,6 +96,26 @@ const STYLES = `
     white-space: nowrap;
   }
   .pill .warn { color: #ffb4ab; }
+  /* Collapsed: the label (opens the full control) and, on wider screens, one-click persona
+     buttons and Reset, so a live demo switches between family, caregiver and admin in one click. */
+  .bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px 3px 3px;
+    border-radius: 999px;
+    background: rgba(24, 27, 31, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  }
+  .bar .pill { background: transparent; border: 0; box-shadow: none; }
+  .bar .pill:hover { background: rgba(255, 255, 255, 0.1); }
+  .bar .group { border-radius: 999px; }
+  .bar .group button { padding: 4px 10px; }
+  .bar .ghost { border-radius: 999px; }
+  .pill-role { color: #b9b4a8; }
+  .bar-notice { flex-basis: auto; max-width: 360px; padding: 0 8px; font-weight: 500; }
   .row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .hint { flex-basis: 100%; color: #b9b4a8; font-weight: 400; }
   .hint code, .chip code { font: 500 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: #f4f1ea; }
@@ -127,7 +147,11 @@ const STYLES = `
     white-space: nowrap;
   }
   .corner .warn { color: #ffb4ab; }
+  @media (min-width: 721px) {
+    .pill-role { display: none; }
+  }
   @media (max-width: 720px) {
+    .quick { display: none; }
     .wrap { justify-content: flex-start; bottom: 8px; }
     .wrap.is-collapsed { opacity: 0.88; }
     .panel { padding: 8px; }
@@ -138,11 +162,19 @@ const STYLES = `
 `;
 
 const ROLES = [
-  ["guest", "Signed out"],
   ["family", "Family"],
   ["caregiver", "Caregiver"],
   ["admin", "Admin"],
+  ["guest", "Signed out"],
 ];
+
+/** Who each persona is, for the buttons' tooltips. */
+const ROLE_PEOPLE = {
+  family: "Nusrat Rahman, living abroad, caring for her father in Dhaka",
+  caregiver: "Shahana Akter, approved caregiver",
+  admin: "ProbashiCare administrator",
+  guest: "The public home page, signed out",
+};
 
 const CAREGIVER_STATUSES = [
   ["approved", "Approved caregiver"],
@@ -163,6 +195,30 @@ function readCollapsedPreference() {
   return deviceStorage.get(PREVIEW_STORAGE_KEYS.collapsed) !== "0";
 }
 
+/** Bars the app pins to the bottom of the screen: the phone tab bar, form action bars, sheet footers. */
+const BOTTOM_BARS = ".shell-tabbar, .shell-actionbar, .modal__footer";
+
+/**
+ * The highest top edge among the app's bars that sit at the bottom of the visible area, or
+ * null when there are none, so the control can sit just above them instead of covering their
+ * buttons (a phone's tab bar, a form's Send button, a bottom sheet's Request button).
+ */
+function bottomBarTop(visibleBottom) {
+  try {
+    let top = null;
+    for (const bar of document.querySelectorAll(BOTTOM_BARS)) {
+      const style = window.getComputedStyle(bar);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      const rect = bar.getBoundingClientRect();
+      if (rect.height <= 0 || rect.bottom < visibleBottom - 24 || rect.top >= visibleBottom) continue;
+      top = top === null ? rect.top : Math.min(top, rect.top);
+    }
+    return top;
+  } catch {
+    return null;
+  }
+}
+
 /** Anchors a fixed element to the visual viewport (see the comment where it is used). */
 function useVisualViewportAnchor(ref, dependency) {
   useEffect(() => {
@@ -172,11 +228,14 @@ function useVisualViewportAnchor(ref, dependency) {
 
     function place() {
       const margin = viewport.width <= 720 ? 8 : 10;
+      const visibleBottom = viewport.offsetTop + viewport.height;
+      const barTop = bottomBarTop(visibleBottom);
+      const bottom = barTop !== null && barTop < visibleBottom ? barTop : visibleBottom;
       node.style.left = viewport.offsetLeft + "px";
       node.style.right = "auto";
       node.style.width = viewport.width + "px";
       node.style.bottom = "auto";
-      node.style.top = Math.max(0, viewport.offsetTop + viewport.height - node.offsetHeight - margin) + "px";
+      node.style.top = Math.max(0, bottom - node.offsetHeight - margin) + "px";
     }
 
     place();
@@ -186,11 +245,15 @@ function useVisualViewportAnchor(ref, dependency) {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
     observer?.observe(node);
     observer?.observe(document.documentElement);
+    // Bottom bars come and go with in-app navigation and dialogs, which fire no event the
+    // control can hear; a light periodic check keeps the control above them.
+    const timer = window.setInterval(place, 800);
     return () => {
       viewport.removeEventListener("resize", place);
       viewport.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
       observer?.disconnect();
+      window.clearInterval(timer);
     };
   }, [ref, dependency]);
 }
@@ -285,11 +348,18 @@ export function PreviewControl({ mode = "full" }) {
     }
   }
 
+  /** After a switch or a reset the page restarts with the control folded away, out of the demo's way. */
+  function foldAfterRestart() {
+    deviceStorage.set(PREVIEW_STORAGE_KEYS.collapsed, "1");
+  }
+
   function switchPersona(next) {
+    foldAfterRestart();
     restart(setPersona(next));
   }
 
   function resetData() {
+    foldAfterRestart();
     resetDatabase();
     const current = getSession();
     restart(setPersona({ role: current.role, caregiverStatus: current.caregiverStatus, scenario: current.scenario }));
@@ -318,17 +388,43 @@ export function PreviewControl({ mode = "full" }) {
       <>
         <style>{STYLES}</style>
         <div ref={wrapRef} className="wrap is-collapsed" data-preview-control="collapsed">
-          <button
-            type="button"
-            className="pill"
-            onClick={toggleCollapsed}
-            aria-expanded="false"
-            title={"Preview mode · sample data. Click to switch persona." + (faultsOn ? " Failure settings on: " + faults.join("; ") : "")}
-          >
-            <span className={"dot" + (faultsOn ? " is-faulty" : "")} aria-hidden="true" />
-            Preview mode · sample data · {roleLabel}
-            {faultsOn && <span className="warn" data-preview-faults-flag>· failures on</span>}
-          </button>
+          <div className="bar" role="region" aria-label="Preview mode controls">
+            <button
+              type="button"
+              className="pill"
+              onClick={toggleCollapsed}
+              aria-expanded="false"
+              title={"Preview mode · sample data. Open for scenarios, failures and help." + (faultsOn ? " Failure settings on: " + faults.join("; ") : "")}
+            >
+              <span className={"dot" + (faultsOn ? " is-faulty" : "")} aria-hidden="true" />
+              Sample data<span className="pill-role"> · {roleLabel}</span>
+              {faultsOn && <span className="warn" data-preview-faults-flag>· failures on</span>}
+            </button>
+            <span className="group quick" role="group" aria-label="Switch persona">
+              {ROLES.map(([role, label]) => (
+                <button
+                  key={role}
+                  type="button"
+                  data-preview-quick-role={role}
+                  aria-pressed={session.role === role}
+                  title={ROLE_PEOPLE[role]}
+                  onClick={() => switchPersona({ role, caregiverStatus: "approved", scenario: "default" })}
+                >
+                  {label}
+                </button>
+              ))}
+            </span>
+            <button
+              type="button"
+              className="ghost quick"
+              data-preview-quick-action="reset"
+              onClick={resetData}
+              title="Discard every change made in this tab and start the sample data again"
+            >
+              Reset
+            </button>
+            {notice && <span className="alert bar-notice" role="status">{notice}</span>}
+          </div>
         </div>
       </>
     );
@@ -351,6 +447,7 @@ export function PreviewControl({ mode = "full" }) {
                 type="button"
                 data-preview-role={role}
                 aria-pressed={session.role === role}
+                title={ROLE_PEOPLE[role]}
                 onClick={() => switchPersona({ role, caregiverStatus: "approved", scenario: "default" })}
               >
                 {label}

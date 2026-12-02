@@ -2,10 +2,16 @@ import { useTheme } from "../context/ThemeContext.jsx";
 import { MoonIcon, SunIcon } from "./Icons.jsx";
 
 /**
- * Renders the persisted color-theme switch. It lives in the account / More
- * area, not the top bar. With `showLabel` it is a ghost button with an icon and
- * text ("Use dark theme" / "Use light theme"); without, an icon button with an
- * accessible name.
+ * The persisted light/dark switch. Its icon form sits at the top of every
+ * screen: the sidebar header, the phone top bar, the bare-layout header, the
+ * public header and the authentication header. The icon shows the theme it
+ * switches to (a moon on light, a sun on dark) and the accessible name says what
+ * pressing it will do. The name changes with the state, so `aria-pressed` is
+ * deliberately not used: a toggle that also announced "pressed" would contradict
+ * its own name.
+ *
+ * With `showLabel` it is a ghost button with an icon and text (kept for the
+ * component gallery).
  * @param {{showLabel?: boolean, className?: string}} props - Whether to show the text label, and an optional class.
  * @returns {import("react").ReactElement} Theme toggle button.
  * @sideEffects Changes and persists the active theme when clicked.
@@ -13,7 +19,7 @@ import { MoonIcon, SunIcon } from "./Icons.jsx";
 export function ThemeToggle({ showLabel = false, className = "" }) {
   const { theme, toggleTheme } = useTheme();
   const next = theme === "light" ? "dark" : "light";
-  const label = `Use ${next} theme`;
+  const label = `Switch to ${next} theme`;
   const Icon = theme === "light" ? MoonIcon : SunIcon;
 
   if (showLabel) {
@@ -36,8 +42,9 @@ export function ThemeToggle({ showLabel = false, className = "" }) {
       onClick={toggleTheme}
       aria-label={label}
       title={label}
+      data-theme-next={next}
     >
-      <Icon size={20} aria-hidden="true" />
+      <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
 }

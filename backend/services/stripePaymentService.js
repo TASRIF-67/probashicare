@@ -12,6 +12,7 @@ import {
   selectRenewalStart,
 } from "../utils/subscriptionPeriod.js";
 import { createPlanSnapshot } from "./prototypePaymentService.js";
+import { requirePurchasablePlan } from "./subscriptionPlanService.js";
 import { getOrCreateFamilySubscription } from "./subscriptionService.js";
 
 let stripeClient = null;
@@ -91,14 +92,8 @@ export async function createStripeCheckoutSession(
   planCode,
 ) {
   const stripe = getStripeClient();
-  const plan = await SubscriptionPlan.findOne({
-    code: planCode,
-    isActive: true,
-  });
-
-  if (!plan) {
-    throw new ApiError(404, "Subscription plan not found.");
-  }
+  // Looked up by code alone, so a retired plan gets a clear refusal, not "not found".
+  const plan = requirePurchasablePlan(await SubscriptionPlan.findOne({ code: planCode }));
 
   const subscription = await getOrCreateFamilySubscription(familyUserId);
   const planSnapshot = createPlanSnapshot(plan);
@@ -135,7 +130,7 @@ export async function createStripeCheckoutSession(
             currency: plan.currency.toLowerCase(),
             unit_amount: convertBdtToStripeMinorUnits(plan.price),
             product_data: {
-              name: "ProbashiCare " + plan.name + " Premium access",
+              name: "ProbashiCare " + plan.name,
               description: plan.description,
             },
           },
@@ -316,7 +311,7 @@ export async function completeStripeCheckoutPayment(
             title: "Stripe test payment completed",
             message:
               snapshot.name
-              + " Premium access is active after a verified Stripe sandbox payment.",
+              + " is active after a verified Stripe test payment.",
             actionUrl: "/subscription",
             metadata: {
               paymentId: payment._id,
@@ -393,7 +388,7 @@ async function finishStripeCheckout(
           type: "payment_failed",
           title: "Stripe test payment failed",
           message:
-            "Stripe could not complete the test payment. Premium access was not changed.",
+            "Stripe could not complete the test payment. Your plan was not changed.",
           actionUrl: "/subscription",
           metadata: { paymentId: payment._id },
         },

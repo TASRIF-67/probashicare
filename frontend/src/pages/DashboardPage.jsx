@@ -1,31 +1,26 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CaregiverFeedbackModal } from "../components/booking/CaregiverFeedbackModal.jsx";
-import { DashboardWeekStrip } from "../components/dashboard/DashboardWeekStrip.jsx";
 import {
-  BlockError,
-  CareTeamPanel,
+  ComingUpPanel,
   LatestReportPanel,
   NeedsYouPanel,
   ProfileGapsPanel,
-  RecentReportsPanel,
   TodayStat,
 } from "../components/dashboard/TodayBlocks.jsx";
 import { composeStatus } from "../components/dashboard/statusSentence.js";
 import {
   bookingsForProfile,
-  buildCareTeam,
   buildNeedsYou,
   dayLabel,
   listUpcomingVisits,
-  serviceWords,
   shortName,
   summariseNeeds,
   summariseReadings,
 } from "../components/dashboard/todayModel.js";
 import { getMissingDetails } from "../components/elderly/profileOptions.js";
 import { BloodIcon, CalendarIcon, ClipboardListIcon, HeartPulseIcon } from "../components/Icons.jsx";
-import { LoadState, SkeletonRows, SkeletonText } from "../components/ui/LoadState.jsx";
+import { LoadState, SkeletonText } from "../components/ui/LoadState.jsx";
 import { PageHeader } from "../components/ui/PageHeader.jsx";
 import { getRecipientName, useRecipient } from "../context/RecipientContext.jsx";
 import { useSubscription } from "../context/SubscriptionContext.jsx";
@@ -37,7 +32,6 @@ import {
   formatCareTime,
   formatCareTimeRange,
   formatLocalTime,
-  formatLocalTimeRange,
   isViewerInCareZone,
 } from "../lib/careTime.js";
 import { normalizeApiError } from "../services/api.js";
@@ -49,9 +43,7 @@ import { wellnessAlertService } from "../services/wellnessAlertService.js";
 import { wellnessReportService } from "../services/wellnessReportService.js";
 
 const REPORTS_LOADED = 10;
-const RECENT_REPORT_ROWS = 5;
 const NEVER_EMPTY = { isEmpty: () => false };
-const AGREED_STATUSES = ["accepted", "confirmed", "completed"];
 
 /**
  * Maps a `useAsync` status onto the three states a Today block draws.
@@ -66,8 +58,9 @@ function blockStatus(status) {
 
 /**
  * The family's Today page: number cards for the selected parent (next visit,
- * blood pressure, blood sugar, what needs you), then what the newest visit
- * report says and what is waiting for this family member.
+ * blood pressure, blood sugar, what needs you), then three panels only: what
+ * needs this family member, what the newest visit report says, and the visits
+ * coming up. Everything else is one tap away (each card and row is a link).
  *
  * Everything is about the parent chosen in the shell (`useRecipient().current`)
  * except "Needs you", which spans every parent and names the parent on each row.
@@ -195,8 +188,10 @@ export function DashboardPage() {
   const reportsStatus = blockStatus(reports.status);
   const bookingsStatus = blockStatus(bookings.status);
   const parentBookings = bookings.data ? bookingsForProfile(bookings.data, currentId) : [];
-  const nextVisit = listUpcomingVisits(parentBookings, now)[0] || null;
-  const pendingRequest = parentBookings.find((booking) => booking.status === "pending") || null;
+  const upcomingVisits = listUpcomingVisits(parentBookings, now);
+  const nextVisit = upcomingVisits[0] || null;
+  const parentRequests = parentBookings.filter((booking) => booking.status === "pending");
+  const pendingRequest = parentRequests[0] || null;
   const care = reportsStatus === "ready" ? composeStatus(newestReport, now) : null;
   const readings = summariseReadings(reportList);
   const pressure = readings.find((reading) => reading.key === "bloodPressure") || null;
@@ -220,7 +215,7 @@ export function DashboardPage() {
     requests.status === "error" && { key: "requests", what: "Essentials requests", error: requests.error, onRetry: requests.reload },
     bookings.status === "error" && { key: "bookings", what: "Booking updates", error: bookings.error, onRetry: bookings.reload },
     appointments.status === "error" && { key: "appointments", what: "Doctor visits", error: appointments.error, onRetry: appointments.reload },
-    alertsStatus === "error" && { key: "alerts", what: "Wellness alerts", error: alerts.error, onRetry: alerts.reload },
+    alertsStatus === "error" && { key: "alerts", what: "Health alerts", error: alerts.error, onRetry: alerts.reload },
     subscription.status === "error" && { key: "plan", what: "Your plan", error: null, onRetry: subscription.refreshSubscription },
   ].filter(Boolean);
 
@@ -310,60 +305,14 @@ export function DashboardPage() {
     />
   );
 
-  // The strip marks visits that are agreed (or done); a request a caregiver has not answered is not a visit yet.
-  let weekPanel = (
-    <DashboardWeekStrip
-      bookings={parentBookings.filter((booking) => AGREED_STATUSES.includes(booking.status))}
-      schedulePath="/bookings"
-      title="See all visits"
-    >
-      {nextVisit && (
-        <p className="today-next">
-          <strong>Next visit:</strong> {dayLabel(nextVisit.occurrence.date, now, { inSentence: true })},{" "}
-          {formatCareTimeRange(nextVisit.start, nextVisit.end)} {CARE_ZONE_LABEL}
-          {!isViewerInCareZone(nextVisit.start) && (
-            <>
-              {" "}({formatLocalTimeRange(nextVisit.start, nextVisit.end)}
-              {formatLocalTime(nextVisit.start).split(" ").slice(2).map((word) => ` ${word}`).join("")} for you)
-            </>
-          )}
-          , with {nextVisit.booking.caregiver?.name || "the caregiver"}
-          {nextVisit.booking.serviceType ? ` for ${serviceWords(nextVisit.booking.serviceType)}` : ""}.
-        </p>
-      )}
-    </DashboardWeekStrip>
-  );
-
-  if (bookingsStatus !== "ready") {
-    weekPanel = (
-      <section className="panel today-panel" aria-labelledby="today-week-title" aria-busy={bookingsStatus === "loading" || undefined}>
-        <h2 className="block__title today-panel__title" id="today-week-title">This week</h2>
-        {bookingsStatus === "error"
-          ? <BlockError what="This week's visits" error={bookings.error} onRetry={bookings.reload} />
-          : <SkeletonRows count={1} />}
-      </section>
-    );
-  }
-
-  const teamPanel = (
-    <CareTeamPanel
+  const comingPanel = (
+    <ComingUpPanel
       status={bookingsStatus}
       error={bookings.error}
       onRetry={bookings.reload}
-      team={buildCareTeam(parentBookings, now)}
+      visits={upcomingVisits}
+      requests={parentRequests}
       parentName={parentName}
-      now={now}
-    />
-  );
-
-  // With no report at all the Latest report panel already says so; the list is left out.
-  const recentPanel = reportsStatus === "ready" && reportList.length === 0 ? null : (
-    <RecentReportsPanel
-      status={reportsStatus}
-      error={reports.error}
-      onRetry={reports.reload}
-      reports={reportList.slice(0, RECENT_REPORT_ROWS)}
-      profileId={currentId}
       now={now}
     />
   );
@@ -388,16 +337,14 @@ export function DashboardPage() {
       {stats}
 
       {isWide ? (
-        // Two independent columns: the parent's care on the left; what needs you and who is caring on the right.
+        // Two independent columns: the parent's care on the left; what needs you on the right.
         <div className="today-columns">
           <div className="today-column">
             {reportPanel}
-            {weekPanel}
-            {recentPanel}
+            {comingPanel}
           </div>
           <div className="today-column">
             {needsPanel}
-            {teamPanel}
             {gapsPanel}
           </div>
         </div>
@@ -406,9 +353,7 @@ export function DashboardPage() {
         <>
           {needsPanel}
           {reportPanel}
-          {weekPanel}
-          {teamPanel}
-          {recentPanel}
+          {comingPanel}
           {gapsPanel}
         </>
       )}

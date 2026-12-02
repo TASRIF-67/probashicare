@@ -49,7 +49,7 @@ export function AdminBusinessAnalytics({ children }) {
                 />
                 <StatCard
                   icon={BadgeCheckIcon}
-                  label="Families on Premium"
+                  label="Families on the Family plan"
                   value={formatCount(analytics.activePremiumFamilies || 0)}
                   note="Paid plan still running"
                 />

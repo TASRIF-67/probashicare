@@ -349,8 +349,8 @@ export function ProfileForm({
         <Input
           id={`${idPrefix}-preferredName`}
           name="preferredName"
-          label="Known as"
-          hint="Optional. The name shown across ProbashiCare, for example Abba or Amma."
+          label="Known at home as"
+          hint="Optional. Shown only here on the profile; everywhere else uses the full name."
           autoComplete="off"
           maxLength={100}
           value={personal.preferredName}

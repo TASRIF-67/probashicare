@@ -34,8 +34,9 @@ function normalise(option) {
  * or one extra entry in the array (multiple); a value that matches no option is
  * shown as that typed text. Never pre-select an answer the person has not given.
  *
- * `variant="segmented"` is a pill track for two- or three-way switches (single
- * only); add `block` to make it span the full width.
+ * `variant="segmented"` (two- or three-way switches, single only) looks exactly
+ * like the chips: one selected look everywhere, with a check before the chosen
+ * label. Add `block` to make the options share the full width.
  *
  * @param {{legend: import("react").ReactNode, name?: string, options: Array<string|{value: string, label?: import("react").ReactNode, disabled?: boolean}>, value: string|string[]|null|undefined, onChange: (value: any) => void, multiple?: boolean, allowOther?: boolean, variant?: "chips"|"segmented", hint?: import("react").ReactNode, error?: string, required?: boolean, disabled?: boolean, hideLegend?: boolean, block?: boolean, otherLabel?: string, otherInputLabel?: string, otherPlaceholder?: string, className?: string}} props - Legend, options, current value and change handler, plus the modes above.
  * @returns {import("react").ReactElement} Fieldset of chips.

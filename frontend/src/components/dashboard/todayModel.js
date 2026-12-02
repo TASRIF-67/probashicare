@@ -8,6 +8,7 @@ import {
   toDate,
 } from "../../lib/careTime.js";
 import { formatViewerDate } from "../../lib/format.js";
+import { personName } from "../../lib/personName.js";
 
 /*
  * Pure helpers behind the family Today page: they turn the records the page
@@ -118,49 +119,6 @@ export function listUpcomingVisits(bookings, now) {
 }
 
 /**
- * Lists the people caring for one parent: caregivers with an accepted booking
- * (with their next visit) and caregivers who have not answered a request yet.
- * @param {object[]} bookings - The parent's bookings.
- * @param {Date} now - The moment the page was loaded.
- * @returns {{id: string, name: string, service: string, awaitingReply: boolean, next: {start: Date, occurrence: object}|null}[]} Care team.
- * @sideEffects None.
- */
-export function buildCareTeam(bookings, now) {
-  const upcoming = listUpcomingVisits(bookings, now);
-  const team = new Map();
-
-  for (const booking of bookings || []) {
-    const isAssigned = ASSIGNED_STATUSES.includes(booking.status);
-
-    if (!isAssigned && booking.status !== "pending") {
-      continue;
-    }
-
-    const id = String(booking.caregiver?.id || booking.caregiverId || "");
-
-    if (!id) {
-      continue;
-    }
-
-    const existing = team.get(id);
-
-    if (existing && (!existing.awaitingReply || !isAssigned)) {
-      continue;
-    }
-
-    team.set(id, {
-      id,
-      name: booking.caregiver?.name || "Caregiver",
-      service: serviceWords(booking.serviceType),
-      awaitingReply: !isAssigned,
-      next: isAssigned ? upcoming.find((visit) => String(visit.booking.caregiver?.id || visit.booking.caregiverId) === id) || null : null,
-    });
-  }
-
-  return [...team.values()].sort((left, right) => Number(left.awaitingReply) - Number(right.awaitingReply));
-}
-
-/**
  * Formats a number the way the caregiver recorded it (no padding, no rounding beyond one decimal).
  * @param {number} value - Reading.
  * @returns {string} Text.
@@ -264,20 +222,19 @@ function summariseItems(items) {
   }
 
   if (names.length <= 2) {
-    return `${names.join(" and ")}.`;
+    return names.join(" and ");
   }
 
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more.`;
+  return `${names[0]} and ${names.length - 1} more`;
 }
 
 /**
  * @param {object|null} profile - Elderly profile.
- * @returns {string} Preferred name, else full name.
+ * @returns {string} Full name (never the family nickname).
  * @sideEffects None.
  */
 function nameOfProfile(profile) {
-  const information = profile?.personalInformation || {};
-  return information.preferredName || information.fullName || "your parent";
+  return personName(profile, "your parent");
 }
 
 /**
@@ -288,9 +245,9 @@ function nameOfProfile(profile) {
  * A source passed as `null` has not loaded (or failed); its rows are simply
  * absent and the block reports that source separately.
  *
- * Order: urgent essentials → high-severity wellness alerts → Premium ended →
+ * Order: urgent essentials → high-severity wellness alerts → plan ended →
  * an escort declined for a doctor visit still ahead → a declined booking for a
- * date still ahead → other essentials → other alerts → Premium ending →
+ * date still ahead → other essentials → other alerts → plan ending →
  * requests a caregiver has not answered → finished bookings to rate.
  *
  * @param {{
@@ -317,15 +274,15 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
     }
 
     const isUrgent = request.urgency === "urgent";
-    const neededBy = request.neededBy ? ` Needed by ${formatCareDate(request.neededBy)}.` : "";
-    const from = request.caregiver?.name ? ` Asked for by ${request.caregiver.name}.` : "";
+    const neededBy = request.neededBy ? `needed by ${formatCalendarDate(request.neededBy)}` : "";
+    const from = request.caregiver?.name ? `from ${request.caregiver.name}` : "";
 
     items.push({
       id: `essentials-${request._id}`,
       rank: isUrgent ? 10 : 60,
       order: toDate(request.neededBy)?.getTime() ?? toDate(request.createdAt)?.getTime() ?? 0,
-      title: `Essentials for ${request.elderly?.name || "your parent"}`,
-      sub: `${summariseItems(request.items)}${neededBy}${from}`.trim(),
+      title: `Approve essentials for ${personName(request.elderly, "your parent")}`,
+      sub: [summariseItems(request.items), neededBy, from].filter(Boolean).join(" · "),
       tag: isUrgent ? "Urgent" : "",
       kind: "approval",
       action: { kind: "link", to: "/groceries?view=review", label: "Review" },
@@ -342,8 +299,8 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
         id: `alert-${alert._id}`,
         rank: alert.severity === "high" ? 20 : 70,
         order: -(toDate(alert.createdAt)?.getTime() ?? 0),
-        title: alert.title || "Wellness alert",
-        sub: `${nameOfProfile(entry.profile)}. Raised ${formatCareDate(alert.createdAt)} from the visit reports.`,
+        title: alert.title || "Health alert",
+        sub: `${nameOfProfile(entry.profile)} · seen in visit reports, ${formatCareDate(alert.createdAt)}`,
         tag: "",
         kind: "alert",
         action: { kind: "link", to: `/wellness/${entry.profile._id}`, label: "View" },
@@ -357,10 +314,12 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
   if (reminder && !reminderHidden) {
     const endsAt = plan.subscription?.currentPeriodEndsAt || plan.access?.expiresAt || reminder.metadata?.periodEndsAt;
     const hasEnded = plan.access?.isPremium === false || (endsAt && new Date(endsAt).getTime() <= nowTime);
-    const isTrial = plan.subscription?.status === "trialing";
-    const planName = isTrial ? "The free trial" : "Premium";
+    const isTrial = plan.subscription?.status === "trialing"
+      || (Boolean(endsAt) && plan.subscription?.trialEndsAt === plan.subscription?.currentPeriodEndsAt);
+    const planName = isTrial ? "Free trial" : "Family plan";
     const date = endsAt ? formatViewerDate(endsAt) : "";
 
+    // Wording: plan copy deck §7.
     items.push({
       id: `plan-${reminder._id}`,
       rank: hasEnded ? 30 : 80,
@@ -369,11 +328,11 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
         ? `${planName} ended${date ? ` on ${date}` : ""}`
         : `${planName} ends${date ? ` on ${date}` : " soon"}`,
       sub: hasEnded
-        ? "Booked visits, reports and care history stay available. New bookings, trends and alerts need Premium."
-        : "After that, booked visits and care history stay available, but new bookings, trends and alerts need Premium.",
+        ? "Visits already booked and their reports carry on. New bookings, charts and alerts need the plan."
+        : "After that, visits already booked and their reports carry on; new bookings, charts and alerts pause.",
       tag: "",
-      kind: "plan",
-      action: { kind: "plan", to: "/subscription", label: hasEnded ? "Renew" : "See plans", reminderId: reminder._id },
+      kind: "plan reminder",
+      action: { kind: "plan", to: "/subscription", label: "See plans", reminderId: reminder._id },
     });
   }
 
@@ -392,7 +351,7 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
       rank: 40,
       order: when.getTime(),
       title: `${caregiver} cannot go with ${parent} to ${appointment.doctorName}`,
-      sub: `${formatCareDateTime(when)} Bangladesh time. The visit has no escort.`,
+      sub: `${formatCareDateTime(when)} Bangladesh time · no one is going with them yet`,
       tag: "",
       kind: "doctor visit",
       action: { kind: "link", to: "/doctor-appointments?view=history", label: "View" },
@@ -400,7 +359,7 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
   }
 
   for (const booking of bookings || []) {
-    const parent = booking.elderlyProfile?.name || "your parent";
+    const parent = personName(booking.elderlyProfile, "your parent");
     const caregiver = booking.caregiver?.name || "The caregiver";
     const startKey = calendarDateKey(booking.startDate);
     const startTime = toDate(booking.startDate)?.getTime() ?? 0;

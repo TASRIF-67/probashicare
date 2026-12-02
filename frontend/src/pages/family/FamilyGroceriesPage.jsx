@@ -22,7 +22,7 @@ import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { useDeferredAction } from "../../hooks/useDeferredAction.js";
-import { formatMoney, getErrorMessage } from "../../lib/format.js";
+import { getErrorMessage } from "../../lib/format.js";
 import { groceryRequestService } from "../../services/groceryRequestService.js";
 
 const PAGE_SIZE = 10;
@@ -31,7 +31,7 @@ const FETCH_LIMIT = 100;
 const MAX_FETCH_PAGES = 5;
 
 const TABS = [
-  { id: "review", label: "Needs your decision", short: "To decide" },
+  { id: "review", label: "To approve" },
   { id: "progress", label: "In progress" },
   { id: "history", label: "History" },
 ];
@@ -91,7 +91,6 @@ export function FamilyGroceriesPage() {
   const [confirmation, setConfirmation] = useState(null);
   const [modalError, setModalError] = useState("");
   const pendingRef = useRef(null);
-  const dismissUndoToastRef = useRef(null);
   const listRef = useRef(null);
 
   const allRequests = requests.data || [];
@@ -158,13 +157,6 @@ export function FamilyGroceriesPage() {
 
   const approval = useDeferredAction(
     (requestId, payload) => {
-      // From here the approval is on its way and can no longer be undone, so
-      // the Undo offer goes (it may still be showing when the tab was hidden).
-      if (pendingRef.current?.id === requestId) {
-        dismissUndoToastRef.current?.();
-        dismissUndoToastRef.current = null;
-      }
-
       setSendingApprovals((current) => ({ ...current, [requestId]: payload }));
       return groceryRequestService.reviewRequest(requestId, payload);
     },
@@ -200,9 +192,6 @@ export function FamilyGroceriesPage() {
       return;
     }
 
-    dismissUndoToastRef.current?.();
-    dismissUndoToastRef.current = null;
-
     if (approval.undo()) {
       pendingRef.current = null;
       setPendingApproval(null);
@@ -215,27 +204,16 @@ export function FamilyGroceriesPage() {
    * @param {object} request - The submitted request.
    * @param {object} payload - Review contract: decision, note, fulfilment method and budget.
    * @returns {void}
-   * @sideEffects Schedules the review call and shows the Undo toast.
+   * @sideEffects Schedules the review call. The card itself shows "Approving … · Undo approval"
+   *   where the button was, so no toast repeats it (on a phone a toast covered that Undo).
    */
   function approveRequest(request, payload) {
-    // A second approval sends the first at once; its Undo must go with it.
-    dismissUndoToastRef.current?.();
     clearCardError(request._id);
 
     const pending = { id: request._id, payload };
     pendingRef.current = pending;
     setPendingApproval(pending);
     approval.run(request._id, payload);
-
-    const who = payload.fulfillmentMethod === "family-remote-order" ? "you order" : "caregiver buys";
-    dismissUndoToastRef.current = showToast(
-      `Approved ${formatMoney(payload.approvedBudget)} · ${who}`,
-      "success",
-      {
-        durationMs: UNDO_WINDOW_MS,
-        action: { label: "Undo", onClick: () => undoApproval(request._id) },
-      },
-    );
   }
 
   /**

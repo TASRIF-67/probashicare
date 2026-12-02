@@ -150,7 +150,7 @@ export function WellnessAlertsPanel({ profileId, alerts, gated = false }) {
       </h2>
 
       {gated ? (
-        <PremiumBlockGate>Alerts for repeated high readings, missed medicine or low mood are part of Premium.</PremiumBlockGate>
+        <PremiumBlockGate>Alerts for repeated high readings, missed medicine or low mood are part of the Family plan.</PremiumBlockGate>
       ) : (
         <LoadState
           status={alerts.status === "empty" ? "ready" : alerts.status}

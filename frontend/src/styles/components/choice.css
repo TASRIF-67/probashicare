@@ -5,9 +5,11 @@
  *     div.choice__options
  *       label.choice__option > input + span.choice__face
  * Pill chips. Unselected: white with a 1 px control outline. Selected: teal
- * tint, teal border, deep-teal label at 600. Selected state comes from the
- * native :checked. Segmented: a grey pill track with a white selected segment;
- * .choice--block makes it full width.
+ * tint, teal border, deep-teal label at 600, and a check before the label (a
+ * cue that is not colour alone). Selected state comes from the native :checked.
+ * One selected look everywhere: `variant="segmented"` renders exactly like the
+ * chips (owner decision, 2026-12-02); .choice--block makes the options share
+ * the full width equally.
  * Hook: --choice-height
  */
 @layer components {
@@ -91,9 +93,15 @@
     font-weight: var(--weight-strong);
   }
 
-  /* The single-select check is not shown in this style. */
+  /* Single-select: a check appears before the label of the chosen option. */
   .choice__check {
     display: none;
+    flex: none;
+    margin-inline-start: calc(var(--space-1) * -1);
+  }
+
+  .choice__option > input:checked + .choice__face .choice__check {
+    display: block;
   }
 
   @media (hover: hover) {
@@ -144,57 +152,20 @@
     color: var(--color-text-on-action);
   }
 
-  /* Segmented control: a grey pill track; the selected segment is white. */
-  .choice--segmented .choice__options {
-    display: inline-grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 2px;
-    justify-self: start;
-    max-width: 100%;
-    padding: 3px;
-    border-radius: var(--radius-full);
-    background: var(--color-neutral-soft);
-  }
-
+  /* "Segmented" is the same chips; with .choice--block they share the width equally. */
   .choice--block .choice__options {
     display: grid;
-    justify-self: stretch;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     width: 100%;
   }
 
-  .choice--segmented .choice__option {
+  .choice--block .choice__option {
     display: flex;
   }
 
-  .choice--segmented .choice__face {
+  .choice--block .choice__face {
     flex: 1;
-    min-height: calc(var(--choice-height, calc(var(--control-height) - var(--space-1))) - 6px);
-  }
-
-  @media (pointer: coarse) {
-    .choice--segmented .choice__face {
-      min-height: 44px;
-    }
-    padding: var(--space-1) var(--space-4);
-    border-color: transparent;
-    background: transparent;
-    color: var(--color-text-muted);
-    font-weight: var(--weight-strong);
-  }
-
-  @media (hover: hover) {
-    .choice--segmented .choice__option:hover > input:not(:disabled):not(:checked) + .choice__face {
-      border-color: transparent;
-      color: var(--color-text);
-    }
-  }
-
-  .choice--segmented .choice__option > input:checked + .choice__face {
-    border-color: var(--color-border);
-    box-shadow: none;
-    background: var(--color-surface);
-    color: var(--color-text);
   }
 
   .choice__other {

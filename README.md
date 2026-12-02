@@ -22,6 +22,21 @@ and supporting services.
 > This project handles educational/demo health information. Wellness insights
 > and alerts support care coordination and are not medical diagnoses.
 
+## Try it in one minute (no setup)
+
+The whole app runs in the browser with invented sample data: no database, no
+accounts, no `.env` file. You need Node.js 20.19 or newer.
+
+```bash
+npm install --prefix frontend
+npm run dev:preview
+```
+
+Open the address Vite prints (usually `http://localhost:5173`) and sign in with
+**any password** as `family@preview.example`, `caregiver@preview.example` or
+`admin@preview.example`. The [preview section](#local-preview-without-a-backend-or-login)
+below lists every option.
+
 ## Why ProbashiCare
 
 Families abroad often coordinate elderly care across phone calls, messages,
@@ -115,12 +130,17 @@ a team academic project.
 | **Caregiver** | Register and verify an application, maintain professional availability, accept or decline bookings, check in/out, complete visits, submit step-based wellness reports, handle care tasks and grocery requests, and review anonymous feedback. |
 | **Administrator** | Verify caregivers, manage users, inspect booking history, moderate feedback/complaints, review subscription payments, and monitor platform/business analytics. |
 
-### Premium boundary
+### Free account and Family plan
 
-Core access preserves family records and ongoing-care actions. Premium access
-unlocks new caregiver bookings and advanced wellness tools such as generated
-summaries, early alerts, and thirty-day vital trends. Entitlements are enforced
-by the backend; hiding a frontend button is never treated as authorization.
+A **Free account** keeps every family record and everything about care already
+booked: parents' profiles, visit reports, care tasks, essentials approvals,
+doctor visits, notifications, ratings and cancellations. The **Family plan**
+(sold monthly or yearly, with a one-time 7-day free trial) adds booking
+caregivers, readings over time, early alerts and the automated report summary,
+for every parent on the account. When a plan ends nothing is deleted and booked
+visits carry on. Entitlements are enforced by the backend (the code still calls
+the paid level `premium`); hiding a frontend button is never treated as
+authorization.
 
 ## System architecture
 
@@ -317,9 +337,10 @@ dashboard responses.
 
 ## Local setup
 
-Requires Node.js 20+ and a MongoDB Atlas database.
+Requires Node.js 20.19+ and a MongoDB Atlas database. (To look around without
+either, use the [one-minute preview](#try-it-in-one-minute-no-setup).)
 
-1. Install the root helper dependency:
+1. Install the root tools (the `dev` runner and the linter):
 
    ```bash
    npm install
@@ -413,15 +434,22 @@ sign-in, Stripe, Cloudinary, Gemini and Google Calendar are simulated.
 
 ## Family Subscription and Stripe Sandbox Payments
 
-One Family subscription covers all elderly profiles linked to that account.
-Core access preserves stored care information and ongoing-care actions.
-Premium unlocks new caregiver bookings and reusable wellness entitlements.
+One Family plan covers all elderly profiles linked to that account. A Free
+account keeps stored care information and ongoing-care actions; the Family plan
+adds new caregiver bookings and the wellness tools (see
+[Free account and Family plan](#free-account-and-family-plan)).
 
-The explicit free trial lasts seven days. Plans are Day Pass, Monthly, and
-Yearly, with manual renewal only.
+The explicit free trial lasts seven days, once per family account. The plan is
+sold as **Family plan · Monthly** (৳1,499) and **Family plan · Yearly**
+(৳14,999). Each payment covers a fixed period; nothing renews by itself. The
+earlier Day Pass is no longer sold: it stays in `backend/config/subscriptionPlans.js`
+as an inactive plan so past payments keep their name, and buying it is refused.
+Plan definitions live in that file and are applied to the database when the API
+starts (`npm run db:sync-subscription-plans --prefix backend` does the same by
+hand).
 
 Stripe-hosted Checkout is available in sandbox mode. Test transactions do not
-move money, and Premium is activated only after a signed Stripe webhook. The
+move money, and the plan is activated only after a signed Stripe webhook. The
 older prototype simulator remains an optional local fallback. Never enter real
 card information while using test keys. Configure the Stripe test keys and
 webhook secret using `.env.example`.
@@ -441,6 +469,18 @@ npm run test:subscriptions:integration --prefix backend
 
 ## Verification commands
 
+One command runs the fast checks (no database or network needed): ESLint, every
+unit test (backend rules and the frontend's pure models: status sentence, "Needs
+you", essentials, booking dates, names, Bangladesh time) and the production build.
+
+```bash
+npm install            # once, at the repository root (installs ESLint)
+npm run check          # lint + tests + build
+```
+
+Or one at a time: `npm run lint`, `npm test` (both packages),
+`npm test --prefix backend`, `npm test --prefix frontend`, `npm run build`.
+
 Run the checks relevant to the feature you changed. Integration/smoke scripts
 may create temporary development records and require the API plus a test-safe
 MongoDB database.
@@ -450,10 +490,10 @@ MongoDB database.
 npm run build --prefix frontend
 
 # Every pure backend test at once (no database needed)
-cd backend && node --test test/ && cd ..
+npm test --prefix backend
 
-# Bangladesh-time helpers used by the frontend
-node --test frontend/src/lib/careTime.test.js
+# Frontend unit tests (pure models and Bangladesh-time helpers)
+npm test --prefix frontend
 
 # Pure backend test suites
 npm run test:bookings --prefix backend
@@ -512,14 +552,29 @@ stored in MongoDB Atlas.
 
 Important hosted configuration:
 
-- `CLIENT_URL` must exactly match the Vercel origin so credentialed CORS works.
-- `VITE_API_URL` must use the public Render URL ending in `/api`.
+- **`VITE_API_URL=/api` on Vercel.** `frontend/vercel.json` forwards `/api/*` to
+  the Render service, so the browser talks to its own origin and the session
+  cookie is first-party. Do not point the deployed frontend straight at the
+  Render URL: Safari and other browsers that block third-party cookies would then
+  drop the session and sign-in would silently fail. (A direct Render URL is only
+  for a local frontend talking to a hosted API.) The Render host in
+  `vercel.json` must match the service name in `render.yaml`.
+- `CLIENT_URL` must exactly match the Vercel origin (CORS for direct calls, and
+  the links in verification and password-reset emails).
 - Google OAuth must list the deployed Vercel URL as an authorized JavaScript origin.
 - Stripe must send selected sandbox events to the public
   `/api/subscriptions/stripe/webhook` endpoint and Render must store that
   endpoint's signing secret.
-- Render's free service can sleep while inactive, so the frontend request timeout
-  may be increased through `VITE_API_TIMEOUT_MS` for demonstration use.
+- **Cold starts.** Render's free service sleeps after about 15 minutes without
+  traffic and takes 30–60 seconds to wake. Production builds therefore wait up to
+  60 seconds for an answer (12 seconds in local development); sign-in and the
+  session screen say "Waking the server…" after 5 seconds. `VITE_API_TIMEOUT_MS`
+  overrides the timeout. For a live demonstration, keep the API awake with a free
+  uptime monitor that requests `/api/health` every 10 minutes.
+- **Plan changes** in `backend/config/subscriptionPlans.js` are written to the
+  database when the API starts (one log line reports how many changed). To apply
+  them without a restart, run `npm run db:sync-subscription-plans --prefix backend`
+  with the production `MONGODB_URI`.
 - All provider keys belong in deployment environment settings, never in Git.
 
 The public `/api/health` route confirms that the API process is available without

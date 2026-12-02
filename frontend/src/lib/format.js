@@ -4,6 +4,7 @@
  * error messages. Care-event times belong to lib/careTime.js.
  */
 import { toDate } from "./careTime.js";
+import { GENERIC_SERVER_MESSAGES } from "./serverMessages.js";
 
 const TAKA = "৳";
 const MINUS = "−";
@@ -227,6 +228,12 @@ export function getErrorMessage(error, fallback = "That did not go through. Plea
   }
 
   const data = error.response?.data;
+
+  // A 5xx answer with only the generic "unexpected error" text: the caller's own
+  // words ("The approval was not sent. Please try again.") say more.
+  if (error.response?.status >= 500 && GENERIC_SERVER_MESSAGES.has(data?.error?.message || "")) {
+    return fallback;
+  }
 
   if (data) {
     const envelope = data.error;

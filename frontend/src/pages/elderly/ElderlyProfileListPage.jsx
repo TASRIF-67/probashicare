@@ -19,17 +19,13 @@ const PROFILES_PER_PAGE = 20;
 /**
  * Builds the one-line description under a parent's name.
  * @param {object} profile - Authorized profile response.
- * @returns {string} Full name (when it differs from the display name), age and district.
+ * @returns {string} Age and district (the full name is the row title).
  * @sideEffects None.
  */
 function describeProfile(profile) {
   const information = profile.personalInformation || {};
   const parts = [];
   const age = calculateAge(information.dateOfBirth);
-
-  if (information.fullName && information.fullName !== getDisplayName(profile)) {
-    parts.push(information.fullName);
-  }
 
   if (age !== null) {
     parts.push(`${age} years old`);

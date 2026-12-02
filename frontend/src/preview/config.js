@@ -132,7 +132,7 @@ export const PREVIEW_ALLOWED_HOSTS = [];
 export const PREVIEW_LATENCY_MS = { minimum: 150, maximum: 350 };
 
 /** Bump when the seed shape changes so stale tab snapshots are discarded. */
-export const PREVIEW_DATA_VERSION = 2;
+export const PREVIEW_DATA_VERSION = 5;
 
 /** A tab snapshot older than this is reseeded so relative dates stay fresh. */
 export const PREVIEW_SNAPSHOT_MAX_AGE_MS = 12 * 60 * 60 * 1000;

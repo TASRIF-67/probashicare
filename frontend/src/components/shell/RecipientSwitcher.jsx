@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getRecipientName, useRecipient } from "../../context/RecipientContext.jsx";
+import { shortPersonName } from "../../lib/personName.js";
 import { CheckIcon } from "../Icons.jsx";
 import { PopoverMenu } from "./PopoverMenu.jsx";
 
@@ -22,17 +23,22 @@ function getRelationship(profile) {
  * The name opens that parent's profile; a separate chevron button opens the switch
  * menu, so the two actions never share one target. With one parent only the name is
  * shown; with none (or outside a family session) nothing is rendered.
+ * Parents are named by their full name. In the phone top bar (`compact`) the
+ * visible text is a short form derived from it ("Abdul Karim Rahman" → "Abdul
+ * Karim"); the full name stays in the tooltip and the accessible name. The menu
+ * always lists full names.
  * Reads RecipientContext `{ profiles, current, setCurrent, status, reload }`.
- * @param {{placement?: "below-start"|"below-end"|"above-end"}} props - Menu placement for the surface it sits in.
+ * @param {{placement?: "below-start"|"below-end"|"above-end", compact?: boolean}} props - Menu placement for the surface it sits in, and whether to show the short form.
  * @returns {import("react").ReactElement|null} Parent name link and optional switch menu.
  * @sideEffects Switching updates the remembered parent and may navigate (see RecipientContext).
  */
-export function RecipientSwitcher({ placement = "below-start" }) {
+export function RecipientSwitcher({ placement = "below-start", compact = false }) {
   const { profiles, current, setCurrent } = useRecipient();
 
   if (!current) return null;
 
   const name = getRecipientName(current);
+  const shownName = compact ? shortPersonName(current, name) : name;
 
   return (
     <div className="shell-recipient">
@@ -40,9 +46,10 @@ export function RecipientSwitcher({ placement = "below-start" }) {
         className="shell-recipient-name"
         to={`/elderly-profiles/${current._id}`}
         aria-label={`${name} — open profile`}
+        title={shownName !== name ? name : undefined}
       >
         <span className="shell-recipient-caption">Caring for</span>
-        <span className="shell-recipient-text">{name}</span>
+        <span className="shell-recipient-text">{shownName}</span>
       </Link>
       {profiles.length > 1 && (
         <PopoverMenu

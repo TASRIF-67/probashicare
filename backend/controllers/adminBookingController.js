@@ -1,5 +1,6 @@
 import { Booking, BOOKING_STATUSES } from "../models/Booking.js";
 import { ApiError } from "../utils/ApiError.js";
+import { elderlyDisplayName } from "../utils/elderlyName.js";
 
 const DEFAULT_PAGE_SIZE = 3;
 const MAXIMUM_PAGE_SIZE = 20;
@@ -41,8 +42,7 @@ function formatAdminBooking(booking) {
   let elderlyName = "Legacy care recipient";
 
   if (elderlyProfile) {
-    elderlyName = elderlyProfile.personalInformation.preferredName
-      || elderlyProfile.personalInformation.fullName;
+    elderlyName = elderlyDisplayName(elderlyProfile, elderlyName);
   }
 
   return {

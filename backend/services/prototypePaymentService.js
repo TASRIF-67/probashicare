@@ -10,6 +10,7 @@ import {
   calculateSubscriptionPeriodEnd,
   selectRenewalStart,
 } from "../utils/subscriptionPeriod.js";
+import { requirePurchasablePlan } from "./subscriptionPlanService.js";
 import { getOrCreateFamilySubscription } from "./subscriptionService.js";
 
 /**
@@ -84,14 +85,8 @@ export async function createPrototypePayment(
   paymentMethod,
 ) {
   requirePrototypePaymentsEnabled();
-  const plan = await SubscriptionPlan.findOne({
-    code: planCode,
-    isActive: true,
-  });
-
-  if (!plan) {
-    throw new ApiError(404, "Subscription plan not found.");
-  }
+  // Looked up by code alone, so a retired plan gets a clear refusal, not "not found".
+  const plan = requirePurchasablePlan(await SubscriptionPlan.findOne({ code: planCode }));
 
   const subscription = await getOrCreateFamilySubscription(familyUserId);
   const snapshot = createPlanSnapshot(plan);
@@ -205,7 +200,7 @@ export async function completePrototypePayment(
             title: "Prototype payment completed",
             message:
               snapshot.name +
-              " Premium access is active. This was a development simulation.",
+              " is active. This was a development simulation.",
             actionUrl: "/subscription",
             metadata: { paymentId: payment._id },
           },

@@ -5,6 +5,7 @@ import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { ReportLetter } from "../../components/wellness/ReportLetter.jsx";
 import { getElderlyName } from "../../components/wellness/reportLabels.js";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { formatCalendarDate } from "../../lib/careTime.js";
 import { useAsync } from "../../hooks/useAsync.js";
 import { wellnessReportService } from "../../services/wellnessReportService.js";
 
@@ -31,11 +32,11 @@ export function WellnessReportDetailPage() {
     <>
       <PageHeader
         className="shell-reading report-detail-header"
-        title={loaded ? getElderlyName(loaded.elderly) : "Visit report"}
+        title={loaded?.visitDate ? `Visit report, ${formatCalendarDate(loaded.visitDate)}` : "Visit report"}
         meta={
           loaded && (
             <>
-              Visit report
+              {getElderlyName(loaded.elderly)}
               {isCaregiver && (
                 <>
                   {" "}

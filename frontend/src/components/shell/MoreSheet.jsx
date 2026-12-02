@@ -1,21 +1,18 @@
-import { useTheme } from "../../context/ThemeContext.jsx";
-import { LogOutIcon, MoonIcon } from "../Icons.jsx";
+import { LogOutIcon } from "../Icons.jsx";
 import { Modal } from "../Modal.jsx";
 import { ShellLink } from "./ShellLink.jsx";
 
 /**
  * The phone "More" sheet: the destinations that do not have a tab (icon + label,
- * like the sidebar), then the theme switch and sign-out, then who is signed in.
+ * like the sidebar), then sign-out, then who is signed in. The theme switch is in
+ * the top bar.
  * The current destination carries the same teal tint as the sidebar's current link. Rendered through the shared Modal as a bottom sheet,
  * which traps focus and closes on Escape or a backdrop tap.
  * @param {{isOpen: boolean, onClose: () => void, items: Array<{to: string, label: string, icon?: import("react").ComponentType<object>, match?: Array}>, user: {name?: string, email?: string}|null, accountLabel?: string, onSignOut: () => void}} props - Sheet state, links, signed-in user, the "Family account"-style line and the sign-out action.
  * @returns {import("react").ReactElement} Bottom sheet.
- * @sideEffects Toggles the theme or ends the session.
+ * @sideEffects Ends the session from Sign out.
  */
 export function MoreSheet({ isOpen, onClose, items, user, accountLabel = "", onSignOut }) {
-  const { theme, toggleTheme } = useTheme();
-  const isDark = theme === "dark";
-
   return (
     <Modal isOpen={isOpen} title="More" variant="sheet" onClose={onClose}>
       <div className="shell-more">
@@ -38,18 +35,6 @@ export function MoreSheet({ isOpen, onClose, items, user, accountLabel = "", onS
           </ul>
         </nav>
         <ul className="shell-more-list">
-          <li>
-            <button
-              className="shell-more-item"
-              type="button"
-              aria-pressed={isDark}
-              onClick={toggleTheme}
-            >
-              <MoonIcon className="shell-more-icon" size={20} aria-hidden="true" />
-              <span className="shell-more-label">Dark theme</span>
-              <span className="shell-more-value" aria-hidden="true">{isDark ? "On" : "Off"}</span>
-            </button>
-          </li>
           <li>
             <button
               className="shell-more-item"

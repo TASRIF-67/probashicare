@@ -11,6 +11,7 @@ import { StatusTag } from "../../components/ui/StatusTag.jsx";
 import { VisitTime } from "../../components/ui/VisitTime.jsx";
 import { apiMessage } from "../../components/booking/apiMessage.js";
 import { BookingSchedule } from "../../components/booking/BookingSchedule.jsx";
+import { describePerson, visitTasksPath } from "../../components/caregiver/visitTasksModel.js";
 import {
   bookingTypeLabel,
   serviceLabel,
@@ -21,6 +22,7 @@ import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { plural } from "../../lib/format.js";
 import { formatCalendarDate } from "../../lib/careTime.js";
+import { personName } from "../../lib/personName.js";
 
 const RECORDS_PER_PAGE = 10;
 const ASSIGNED_STATUSES = ["accepted", "confirmed"];
@@ -91,7 +93,7 @@ function filterBookings(bookings, view, search) {
     }
 
     if (normalizedSearch) {
-      const recipientName = booking.elderlyProfile?.name || "";
+      const recipientName = personName(booking.elderlyProfile, "");
       const familyName = booking.familyMember?.name || "";
       const searchableText = (
         recipientName
@@ -275,7 +277,7 @@ export function CaregiverBookingsPage() {
         status,
         status === "declined" ? (reasons[booking._id] || "").trim() : "",
       );
-      const recipientName = booking.elderlyProfile?.name || "the recipient";
+      const recipientName = personName(booking.elderlyProfile, "the recipient");
 
       if (status === "accepted") {
         showToast("Accepted. The care for " + recipientName + " is now under Assigned care.", "success", {
@@ -362,7 +364,7 @@ export function CaregiverBookingsPage() {
   const otherRows = visibleBookings.filter((booking) => booking.status !== "pending");
   const confirmBooking = confirmation?.booking || null;
   const confirmVisits = confirmBooking?.occurrences?.length || 0;
-  const confirmRecipient = confirmBooking?.elderlyProfile?.name || "the recipient";
+  const confirmRecipient = personName(confirmBooking?.elderlyProfile, "the recipient");
   const confirmRange = confirmBooking
     ? (confirmVisits === 1
       ? "on " + formatCalendarDate(confirmBooking.occurrences[0].date)
@@ -376,7 +378,7 @@ export function CaregiverBookingsPage() {
    * @sideEffects None beyond the handlers it wires.
    */
   function renderRequest(booking) {
-    const recipientName = booking.elderlyProfile?.name || "Care recipient";
+    const recipientName = personName(booking.elderlyProfile, "Care recipient");
     const declineReason = reasons[booking._id] || "";
     const isDeclining = decliningId === booking._id;
     const isBusy = busyId === booking._id;
@@ -387,6 +389,7 @@ export function CaregiverBookingsPage() {
         <div className="booking-row__main">
           <h3 className="booking-row__name">{recipientName}</h3>
           <p className="booking-row__what">
+            {describePerson(booking.elderlyProfile).area && <>{describePerson(booking.elderlyProfile).area} · </>}
             Requested by {booking.familyMember?.name || "a family member"}
             {" · "}
             {serviceLabel(booking.serviceType)}
@@ -470,7 +473,7 @@ export function CaregiverBookingsPage() {
    * @sideEffects None beyond the handlers it wires.
    */
   function renderLine(booking) {
-    const recipientName = booking.elderlyProfile?.name || "Care recipient";
+    const recipientName = personName(booking.elderlyProfile, "Care recipient");
     const isAssigned = ASSIGNED_STATUSES.includes(booking.status);
     const visits = splitVisits(booking);
     const canComplete = isAssigned && Boolean(visits.lastEndsAt) && visits.lastEndsAt <= new Date();
@@ -485,7 +488,9 @@ export function CaregiverBookingsPage() {
             <span className="booking-who">
               <span className="booking-who__name">{recipientName}</span>
               <span className="booking-who__sub">
-                Requested by {booking.familyMember?.name || "a family member"}
+                {[describePerson(booking.elderlyProfile).area, `Requested by ${booking.familyMember?.name || "a family member"}`]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </span>
           </th>
@@ -522,10 +527,18 @@ export function CaregiverBookingsPage() {
             <span className="booking-line__buttons">
               {isAssigned && (
                 <>
-                  <Link className="button button--secondary" to="/caregiver/wellness-reports/new">
+                  <Link
+                    className="button button--secondary"
+                    to={`/caregiver/wellness-reports/new?profile=${encodeURIComponent(booking.elderlyProfileId || booking.elderlyProfile?.id || "")}`}
+                  >
                     Write report
                   </Link>
-                  <Link className="button button--secondary" to="/caregiver/tasks">
+                  <Link
+                    className="button button--secondary"
+                    to={visits.upcoming[0]
+                      ? visitTasksPath(String(booking.elderlyProfileId || booking.elderlyProfile?.id || ""), visits.upcoming[0].date)
+                      : `/caregiver/tasks?recipient=${encodeURIComponent(booking.elderlyProfileId || "")}`}
+                  >
                     Tasks
                   </Link>
                 </>

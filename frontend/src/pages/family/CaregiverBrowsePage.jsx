@@ -133,7 +133,8 @@ function CaregiverRow({ caregiver, onBook }) {
   const [isVerifiedOpen, setIsVerifiedOpen] = useState(false);
   const aboutId = useId();
   const verifiedId = useId();
-  const availability = caregiver.availability || [];
+  // Memoised on the caregiver's own array: a `|| []` fallback here would be a new array every render.
+  const availability = useMemo(() => caregiver.availability || [], [caregiver.availability]);
   const services = caregiver.supportedServiceTypes || [];
   const nextSlots = useMemo(() => nextAvailableSlots(availability, { count: 2 }), [availability]);
   const weeklyHours = useMemo(() => availabilityPattern(availability), [availability]);
@@ -154,11 +155,11 @@ function CaregiverRow({ caregiver, onBook }) {
               className="tag tag--success browse-verified"
               aria-expanded={isVerifiedOpen}
               aria-controls={verifiedId}
-              title="An administrator reviewed and approved this caregiver's application."
+              title="Application and identity document read by a ProbashiCare administrator."
               onClick={() => setIsVerifiedOpen((current) => !current)}
             >
               <BadgeCheckIcon size={14} aria-hidden="true" />
-              Verified
+              Reviewed
             </button>
           </div>
           <p className="browse-card__rating">
@@ -190,8 +191,9 @@ function CaregiverRow({ caregiver, onBook }) {
 
       {isVerifiedOpen && (
         <p className="browse-card__note" id={verifiedId}>
-          Verified means an administrator reviewed and approved this caregiver&apos;s application before
-          it was listed here.
+          Reviewed means a ProbashiCare administrator read this caregiver&apos;s application and identity
+          document and approved them before they were listed here. It is not a police check or a check of
+          medical qualifications.
         </p>
       )}
 
@@ -288,10 +290,20 @@ function CaregiverRow({ caregiver, onBook }) {
                 <dd>{caregiver.skills.join(", ")}</dd>
               </div>
             )}
-            {typeof caregiver.monthlyRate === "number" && (
+            {(hasRate || typeof caregiver.monthlyRate === "number") && (
               <div>
-                <dt>Monthly rate</dt>
-                <dd><Money amount={caregiver.monthlyRate} /></dd>
+                <dt>Fee</dt>
+                <dd>
+                  {hasRate && (
+                    <span className="browse-about__line"><Money amount={caregiver.hourlyRate} /> an hour</span>
+                  )}
+                  {typeof caregiver.monthlyRate === "number" && (
+                    <span className="browse-about__line"><Money amount={caregiver.monthlyRate} /> a month</span>
+                  )}
+                  <span className="browse-about__line browse-about__line--quiet">
+                    Paid to the caregiver directly. ProbashiCare does not collect it.
+                  </span>
+                </dd>
               </div>
             )}
           </dl>
@@ -422,14 +434,18 @@ export function CaregiverBrowsePage() {
     <>
       <PageHeader
         title="Find a caregiver"
-        meta="Everyone listed here has had their application reviewed and approved by an administrator."
+        meta="Everyone listed has had their application reviewed and approved by an administrator."
       />
 
       {subscription.isPremium === false && (
-        <PremiumRequiredNotice className="browse-premium" returnTo="/caregivers">
-          <strong className="alert__title">Browsing is free. Booking needs Premium.</strong>
-          Start the free trial or choose a plan before you send a booking request. Existing bookings and
-          care history remain available.
+        <PremiumRequiredNotice
+          className="browse-premium"
+          returnTo="/caregivers"
+          actionLabel={subscription.data?.subscription?.trialUsed === false ? "Start free trial" : "See plans"}
+        >
+          <strong className="alert__title">Browsing is free. Booking needs the Family plan.</strong>
+          Start the free 7-day trial, or choose Monthly (৳1,499) or Yearly (৳1,250 a month). Visits you
+          have already booked carry on.
         </PremiumRequiredNotice>
       )}
 
@@ -451,8 +467,7 @@ export function CaregiverBrowsePage() {
         <div className="browse-filters__scroll">
           <div className="browse-filters__track">
             <ChoiceChips
-              legend="Care service"
-              hideLegend
+              legend="Service"
               name="browse-service"
               value={filters.serviceType}
               onChange={(value) => changeFilter("serviceType", value)}
@@ -463,8 +478,7 @@ export function CaregiverBrowsePage() {
         <div className="browse-filters__scroll">
           <div className="browse-filters__track">
             <ChoiceChips
-              legend="Day the caregiver works"
-              hideLegend
+              legend="Works on"
               name="browse-day"
               value={filters.day}
               onChange={(value) => changeFilter("day", value)}

@@ -1,8 +1,7 @@
 import { Ellipsis } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useTheme } from "../../context/ThemeContext.jsx";
-import { CheckIcon } from "../Icons.jsx";
+import { ThemeToggle } from "../ThemeToggle.jsx";
 import { PopoverMenu } from "./PopoverMenu.jsx";
 import { ShellBrand } from "./ShellBrand.jsx";
 import { ShellLink } from "./ShellLink.jsx";
@@ -10,13 +9,13 @@ import { matchesPath } from "./navigation.js";
 
 /**
  * The desktop (≥ 900 px) navigation column, light grey with a hairline on the
- * right: the one-line wordmark and role, the parent switcher, every destination as
- * an icon + label link in sentence-case groups (the current one on the teal tint),
- * then notifications and the account block. Theme and sign-out live in the account
- * menu.
+ * right: the one-line wordmark and role with the theme switch on the same row, the
+ * parent switcher, every destination as an icon + label link in sentence-case
+ * groups (the current one on the teal tint), then notifications and the account
+ * block. Sign-out lives in the account menu.
  * @param {{roleLabel: string, homeTo: string, groups: Array<{label: string, items: object[]}>, switcher?: import("react").ReactNode, notifications?: import("react").ReactNode, user: {name?: string, email?: string}|null, account?: {to: string, label: string, match?: Array}|null, onSignOut: () => void}} props - Role label, destinations, optional slots, signed-in user and sign-out action.
  * @returns {import("react").ReactElement} Sidebar navigation.
- * @sideEffects Toggles the theme or ends the session from the account menu; scrolls the current destination into view inside the list.
+ * @sideEffects Toggles the theme from the header; ends the session from the account menu; scrolls the current destination into view inside the list.
  */
 export function Sidebar({
   roleLabel,
@@ -28,7 +27,6 @@ export function Sidebar({
   account = null,
   onSignOut,
 }) {
-  const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navRef = useRef(null);
   const name = user?.name || roleLabel;
@@ -71,6 +69,7 @@ export function Sidebar({
     <aside className="shell-sidebar" aria-label={`${roleLabel} workspace`}>
       <div className="sidebar-header">
         <ShellBrand to={homeTo} roleLabel={roleLabel} />
+        <ThemeToggle className="sidebar-theme-toggle" />
       </div>
 
       {switcher && <div className="sidebar-switcher">{switcher}</div>}
@@ -144,16 +143,6 @@ export function Sidebar({
                     {account.label}
                   </Link>
                 )}
-                <button
-                  className="shell-menu-item"
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={theme === "dark"}
-                  onClick={toggleTheme}
-                >
-                  <span className="shell-menu-item-text">Dark theme</span>
-                  {theme === "dark" && <CheckIcon size={18} aria-hidden="true" />}
-                </button>
                 <button
                   className="shell-menu-item"
                   type="button"

@@ -11,6 +11,7 @@ import {
   getReportFacts,
 } from "../../components/wellness/reportLabels.js";
 import { useToast } from "../../context/ToastContext.jsx";
+import { calendarDateKey, careDateKey } from "../../lib/careTime.js";
 import { normalizeApiError } from "../../services/api.js";
 import { wellnessReportService } from "../../services/wellnessReportService.js";
 
@@ -34,6 +35,9 @@ export function WellnessReportEditorPage() {
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const assignmentParam = searchParams.get("assignment") || "";
+  // Bookings link by person (`?profile=`): the visit's assignment is found here.
+  const profileParam = searchParams.get("profile") || "";
 
   useEffect(() => {
     let isCurrent = true;
@@ -52,6 +56,34 @@ export function WellnessReportEditorPage() {
 
         if (reportId) {
           reportData = await wellnessReportService.getReport(reportId);
+        }
+
+        // "Write report" for a visit that already has a draft today carries on with
+        // that draft instead of starting a second one. A failed check just starts a new report.
+        const wantedAssignment = !reportId ? assignmentParam : "";
+        const wantedProfile = !reportId ? profileParam : "";
+
+        if (wantedAssignment || wantedProfile) {
+          const draftData = await wellnessReportService
+            .listMyReports({ status: "draft", page: 1, limit: 20 })
+            .catch(() => null);
+          const todayKey = careDateKey();
+          const draft = (draftData?.reports || []).find((entry) => (
+            (wantedAssignment
+              ? String(entry.careAssignmentId) === String(wantedAssignment)
+              : String(entry.elderlyProfileId) === String(wantedProfile))
+            && (!entry.visitDate || calendarDateKey(entry.visitDate) === todayKey)
+          ));
+
+          if (!isCurrent) {
+            return;
+          }
+
+          if (draft) {
+            showToast("You had already started this report. Carry on from your draft.", "info");
+            navigate(`${REPORTS_PATH}/${draft._id}/edit`, { replace: true });
+            return;
+          }
         }
 
         if (!isCurrent) {
@@ -89,7 +121,7 @@ export function WellnessReportEditorPage() {
     return () => {
       isCurrent = false;
     };
-  }, [navigate, reportId, loadAttempt]);
+  }, [navigate, reportId, loadAttempt, assignmentParam, profileParam, showToast]);
 
   // Unsaved work: the browser asks before the tab is closed or reloaded.
   useEffect(() => {
@@ -271,7 +303,7 @@ export function WellnessReportEditorPage() {
         error={state.error}
         onRetry={retryLoad}
         loadingLabel="Loading the report"
-        errorTitle="The report did not load"
+        errorTitle={reportId ? "The report did not load" : "The people you can report on did not load"}
         skeleton={<SkeletonText lines={6} />}
         className="shell-reading"
         empty={{
@@ -286,7 +318,12 @@ export function WellnessReportEditorPage() {
             assignments={state.assignments}
             errors={errors}
             isBusy={isBusy}
-            initialAssignmentId={searchParams.get("assignment") || ""}
+            initialAssignmentId={assignmentParam
+              || (profileParam
+                ? String(state.assignments.find((item) => String(item.elderlyProfileId) === profileParam && item.status !== "completed")?.id
+                  || state.assignments.find((item) => String(item.elderlyProfileId) === profileParam)?.id
+                  || "")
+                : "")}
             onSaveDraft={handleSaveDraft}
             onRequestSubmit={handleRequestSubmit}
             onEdit={() => setIsDirty(true)}

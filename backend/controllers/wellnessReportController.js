@@ -165,8 +165,8 @@ async function notifyFamilyAboutSubmittedReport(report) {
     actorUserId: report.caregiverUserId,
     type: "wellness-report-submitted",
     priority: "important",
-    title: "New wellness report",
-    message: "A caregiver submitted a new wellness update.",
+    title: "New visit report",
+    message: "A caregiver sent a new visit report.",
     actionPath:
       "/elderly-profiles/" +
       profileId +

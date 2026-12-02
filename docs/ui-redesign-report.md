@@ -252,3 +252,31 @@ See the [README](../README.md#local-preview-without-a-backend-or-login):
   the visit-report form keeps mood, meals and medicine in separate panels.
 - Dark mode was checked only on a few pages.
 - There is no Bangla interface; Bangla appears only in user data.
+
+## 10. Reliability pass (2 December)
+
+- **Checks in one command.** `npm run check` at the repository root runs ESLint
+  (JavaScript's recommended rules plus the React hook rules), every unit test
+  and the production build. Frontend unit tests (`frontend/test/`, Node's
+  built-in runner) now cover the pure logic of the main journey: the status
+  sentence on Today, "Needs you", whose turn an essentials request is and what
+  the one-tap approval starts with, booking dates and slots, status labels,
+  error messages and names.
+- **Against a real database.** The API's seven smoke scripts (profiles, admin
+  users, caregiver applications, bookings, subscriptions, wellness reports,
+  essentials) were run against a local MongoDB replica set and pass.
+- **Cold starts.** The hosted API sleeps when idle and takes 30–60 s to wake.
+  Production builds wait up to 60 s for an answer, and the sign-in pages say
+  "Waking the server…" after 5 s.
+- **Session cookie.** The deployed frontend must call `/api` on its own origin
+  (forwarded to Render by `vercel.json`) so the session cookie is first-party;
+  the README's deployment notes were corrected.
+- **Errors.** An unexpected server error no longer shows the bare "An unexpected
+  server error occurred."; the screen says what did not happen ("The approval
+  was not sent. Please try again.").
+- **Dependencies.** In-range security updates (axios, react-router, mongoose,
+  multer, body-parser, qs, proxy-addr). nodemailer and googleapis still have
+  advisories that need major upgrades, left for a separate change.
+- **Smaller items.** Google's sign-in script loads only on the sign-in and
+  sign-up pages; the theme switch is an icon at the top of every screen; people
+  are named by their full name; plan definitions are applied when the API starts.

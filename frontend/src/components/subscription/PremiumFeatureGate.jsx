@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
 import { Modal } from "../Modal.jsx";
 
-const KEPT_SENTENCE = "Existing bookings and care history remain available.";
+// Owner ruling: the paid level is the "Family plan"; the word "Premium" is never shown.
+// Wording: plan copy deck §5.
 
 /**
  * Builds the link to the plans page, carrying the page to come back to.
- * @param {string|undefined} returnTo - Path of the page that needed Premium.
+ * @param {string|undefined} returnTo - Path of the page that needed the Family plan.
  * @returns {{to: string, state: object|undefined}} Link props.
  */
 function plansLink(returnTo) {
@@ -37,8 +38,9 @@ export function PremiumRequiredNotice({
       <div className="premium-notice__text">
         {children || (
           <>
-            <strong className="alert__title">{featureName} needs Premium</strong>
-            Start the free trial or choose a plan to continue. {KEPT_SENTENCE}
+            <strong className="alert__title">{featureName} needs the Family plan</strong>
+            Start the free 7-day trial or choose a plan, from ৳1,250 a month. Visits you have already
+            booked, reports and care history stay open.
           </>
         )}
       </div>
@@ -62,9 +64,10 @@ export function PremiumFeatureGate({
   returnTo,
 }) {
   return (
-    <Modal isOpen={isOpen} title="Premium is needed for this" onClose={onClose}>
+    <Modal isOpen={isOpen} title="This needs the Family plan" onClose={onClose}>
       <p>
-        {featureName} needs an active free trial or a paid Premium plan. {KEPT_SENTENCE}
+        {featureName} needs the Family plan: the free 7-day trial, or a paid month or year. Visits
+        already booked, reports and care history stay open.
       </p>
       <div className="modal-actions">
         <button className="button button--secondary" type="button" onClick={onClose}>

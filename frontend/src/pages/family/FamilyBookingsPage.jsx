@@ -25,6 +25,7 @@ import { useToast } from "../../context/ToastContext.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { plural } from "../../lib/format.js";
 import { getStatusLabel } from "../../lib/statusMap.js";
+import { personName } from "../../lib/personName.js";
 
 const RECORDS_PER_PAGE = 10;
 const CURRENT_STATUSES = ["pending", "accepted", "confirmed"];
@@ -451,7 +452,7 @@ export function FamilyBookingsPage() {
                   {visibleBookings.map((booking) => {
                     const caregiverName = booking.caregiver?.name || "Caregiver";
                     const firstName = firstNameOf(booking.caregiver?.name);
-                    const recipientName = booking.elderlyProfile?.name || "your parent";
+                    const recipientName = personName(booking.elderlyProfile, "your parent");
                     const isCurrent = CURRENT_STATUSES.includes(booking.status);
                     const canCancel = isCurrent && hasVisitFromToday(booking);
                     const profileId = booking.elderlyProfileId || booking.elderlyProfile?.id;

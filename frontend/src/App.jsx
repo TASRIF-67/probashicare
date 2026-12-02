@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from "react";
+import { Spinner } from "./components/ui/Spinner.jsx";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { CaregiverApplicationRoute } from "./components/CaregiverApplicationRoute.jsx";
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
@@ -97,11 +98,11 @@ const PAGE_TITLES = [
   { path: "/caregiver/application-status", title: "Application status" },
   { path: "/caregiver/application", title: "Caregiver application" },
   { path: "/caregiver/groceries/new", title: "New essentials request" },
-  { path: "/caregiver/wellness-reports/new", title: "New wellness report" },
+  { path: "/caregiver/wellness-reports/new", title: "New visit report" },
   { path: "/caregiver/doctor-visits", title: "Doctor visits" },
   { path: "/caregiver/groceries", title: "Essentials" },
   { path: "/caregiver/notifications", title: "Notifications" },
-  { path: "/caregiver/wellness-reports", title: "Wellness reports" },
+  { path: "/caregiver/wellness-reports", title: "Reports" },
   { path: "/caregiver/tasks", title: "Care tasks" },
   { path: "/caregiver/reviews", title: "Reviews" },
   { path: "/caregiver/profile", title: "Caregiver profile" },
@@ -109,7 +110,7 @@ const PAGE_TITLES = [
   { path: "/caregiver/dashboard", title: "Today" },
   { path: "/caregiver/signup", title: "Become a caregiver" },
   { path: "/doctor-appointments", title: "Doctor visits" },
-  { path: "/wellness", title: "Wellness" },
+  { path: "/wellness", title: "Health" },
   { path: "/care-tasks", title: "Care tasks" },
   { path: "/elderly-profiles/new", title: "Add a parent" },
   { path: "/elderly-profiles", title: "Parents" },
@@ -184,6 +185,7 @@ function RouteExperience() {
 function RouteFallback() {
   return (
     <div className="shell-route-fallback" role="status" aria-busy="true">
+      <Spinner size="lg" />
       <span className="sr-only">Loading</span>
     </div>
   );

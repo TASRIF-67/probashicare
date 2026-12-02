@@ -62,7 +62,7 @@ export function WellnessInsightsPanel({ profileId, gated = false }) {
     return (
       <section className="panel" aria-labelledby="health-summary-heading">
         <h2 className="block__title" id="health-summary-heading">Automated summary</h2>
-        <PremiumBlockGate>A short automated summary of recent reports is part of Premium.</PremiumBlockGate>
+        <PremiumBlockGate>A short automated summary of recent reports is part of the Family plan.</PremiumBlockGate>
       </section>
     );
   }
