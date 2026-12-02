@@ -305,24 +305,28 @@ export function CaregiverDoctorVisits() {
                       )}
                     </div>
 
+                    {/* Completed is offered once the visit's time has passed; before that, only "I cannot attend". */}
                     {isScheduled && (
                       <div className="doctor-visit__actions">
-                        <Button
-                          variant={isOverdue ? "primary" : "secondary"}
-                          disabled={isBusy}
-                          onClick={() => setCompletingAppointmentId(appointment._id)}
-                        >
-                          Mark completed
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          disabled={isBusy}
-                          onClick={() =>
-                            beginDecline(appointment._id)
-                          }
-                        >
-                          I cannot attend
-                        </Button>
+                        {isOverdue && (
+                          <Button
+                            disabled={isBusy}
+                            onClick={() => setCompletingAppointmentId(appointment._id)}
+                          >
+                            Mark completed
+                          </Button>
+                        )}
+                        {!isOverdue && (
+                          <Button
+                            variant="ghost"
+                            disabled={isBusy}
+                            onClick={() =>
+                              beginDecline(appointment._id)
+                            }
+                          >
+                            I cannot attend
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>

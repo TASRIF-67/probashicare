@@ -16,6 +16,7 @@
     "test:caregiver-applications": "node scripts/smokeCaregiverApplications.js",
     "test:bookings": "node --test test/bookingSchedule.test.js",
     "test:bookings:integration": "node scripts/smokeBookings.js",
+    "test:doctor-visits:integration": "node scripts/smokeDoctorAppointments.js",
     "test:caregiver-feedback": "node scripts/smokeBookings.js",
     "test:subscriptions": "node --test test/subscriptionPeriod.test.js test/subscriptionAccess.test.js test/subscriptionPaymentHelpers.test.js",
     "test:stripe": "node --test test/stripePaymentHelpers.test.js",

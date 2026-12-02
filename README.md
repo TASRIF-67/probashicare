@@ -64,7 +64,7 @@ platform without exposing one family's private information to another.
 - One-time, scheduled recurring, and long-term caregiver bookings
 - Family booking history/cancellation and caregiver accept/decline/complete workflow
 - One-tap "I've arrived" / "I've left" on the day of a visit, shown to the family on Today and as notifications
-- Doctor appointment planning with caregiver escorts and optional Google Calendar sync
+- Doctor appointment planning with caregiver escorts and optional Google Calendar sync: the escort is one of the parent's own caregivers; a visit's time, escort or notes can be changed; when an escort declines, the family picks someone else or goes without; each side is notified; a visit is closed as completed only after its time
 - Caregiver daily wellness reports with mood, meals, medicine, observations, and vitals
 - Thirty-day vital trends, rule-based early alerts, and optional Gemini summaries
 - Deduplicated in-app notifications for booking and wellness events

@@ -3,6 +3,7 @@ import {
   createDoctorAppointment,
   deleteDoctorAppointment,
   listDoctorAppointments,
+  updateDoctorAppointment,
   updateDoctorAppointmentStatus,
 } from "../controllers/doctorAppointmentController.js";
 import { allowRoles, requireAuth } from "../middleware/auth.js";
@@ -28,6 +29,12 @@ router.patch(
   "/:id/status",
   allowRoles("family", "caregiver"),
   asyncHandler(updateDoctorAppointmentStatus),
+);
+
+router.patch(
+  "/:id",
+  allowRoles("family"),
+  asyncHandler(updateDoctorAppointment),
 );
 
 router.delete(

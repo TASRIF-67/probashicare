@@ -51,6 +51,19 @@ async function updateStatus(id, status, reason = "") {
  * @returns {Promise<{deletedAppointmentId: string, calendarSync: object|null}>} Deletion result.
  * @sideEffects Sends an authenticated DELETE request.
  */
+/**
+ * Changes a visit that is still ahead: its time, its escort (null for none) or
+ * its notes. After an escort declined, choosing again puts it back on.
+ * @param {string} id - Appointment id.
+ * @param {{appointmentDate?: string, caregiverUserId?: string|null, notes?: string}} changes - What changes.
+ * @returns {Promise<{appointment: object, calendarSync: object|null}>} The updated visit.
+ * @sideEffects Calls PATCH `/doctor-appointments/:id`; the escorts concerned are notified.
+ */
+async function updateAppointment(id, changes) {
+  const response = await api.patch(`/doctor-appointments/${id}`, changes);
+  return response.data.data;
+}
+
 async function removeAppointment(id) {
   const response = await api.delete(`/doctor-appointments/${id}`);
   return response.data.data;
@@ -61,4 +74,5 @@ export const doctorAppointmentService = {
   listAppointments,
   updateStatus,
   removeAppointment,
+  updateAppointment,
 };

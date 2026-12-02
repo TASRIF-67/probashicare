@@ -22,10 +22,11 @@ import {
   formatCareDateTime,
   formatLocalTime,
   isViewerInCareZone,
+  toCareInputValue,
   toCareInstant,
 } from "../../lib/careTime.js";
 import { getErrorMessage } from "../../lib/format.js";
-import { caregiverService } from "../../services/caregiverService.js";
+import { bookingService } from "../../services/bookingService.js";
 import { doctorAppointmentService } from "../../services/doctorAppointmentService.js";
 import { VisitMenu } from "./VisitMenu.jsx";
 
@@ -60,6 +61,9 @@ const DOCTOR_SPECIALTIES = [
 ];
 
 const OTHER_SPECIALTY = "__other__";
+const NO_ESCORT = "none";
+/* Bookings that make a caregiver part of a parent's care (mirrors the backend's escort rule). */
+const CARING_BOOKING_STATUSES = ["accepted", "confirmed", "completed"];
 const NEW_DOCTOR = "__new__";
 const MAX_PREVIOUS_DOCTORS = 6;
 const DOCTOR_FIELDS = ["doctorName", "specialty", "clinicName", "clinicAddress", "contactPhone"];
@@ -98,6 +102,28 @@ function isAhead(appointment) {
  */
 function isUpcoming(appointment) {
   return isAhead(appointment) && (appointment.status === "scheduled" || appointment.status === "rejected");
+}
+
+/**
+ * A visit whose time has passed while it is still open (scheduled, or its
+ * escort declined): it waits for "did it happen?".
+ * @param {object} appointment - Appointment record.
+ * @returns {boolean} True when the family still has to close it.
+ * @sideEffects Reads the current system time.
+ */
+function isOpenPast(appointment) {
+  return (appointment.status === "scheduled" || appointment.status === "rejected") && !isAhead(appointment);
+}
+
+/**
+ * The escort the change sheet starts with: the current one, or nobody when the
+ * caregiver declined (they cannot be asked again for this visit).
+ * @param {object} appointment - Appointment record.
+ * @returns {string} Caregiver user id, or "".
+ * @sideEffects None.
+ */
+function initialEscortOf(appointment) {
+  return appointment.status === "rejected" ? "" : String(appointment.caregiverUserId?._id || appointment.caregiverUserId || "");
 }
 
 /**
@@ -159,28 +185,94 @@ function toTelHref(phone) {
 }
 
 /**
- * Renders one family doctor-visit record.
- * @param {{appointment: object, isBusy: boolean, onComplete: Function, onCancel: Function, onRemove: Function, onScheduleAgain: Function}} props - Appointment data and actions.
+ * The caregivers who look after a parent (an accepted, confirmed or completed
+ * booking): the only people who can be asked to go with them to a doctor.
+ * @param {object[]} bookings - The family's bookings.
+ * @param {string} profileId - The parent.
+ * @returns {Array<{id: string, name: string}>} Possible escorts, once each.
+ * @sideEffects None.
+ */
+function listCaringCaregivers(bookings, profileId) {
+  const byId = new Map();
+
+  for (const booking of bookings || []) {
+    const bookingProfileId = String(booking.elderlyProfileId || booking.elderlyProfile?.id || "");
+    const caregiverId = String(booking.caregiverId || booking.caregiver?.id || "");
+
+    if (bookingProfileId === profileId && caregiverId && CARING_BOOKING_STATUSES.includes(booking.status)) {
+      byId.set(caregiverId, { id: caregiverId, name: booking.caregiver?.name || "Caregiver" });
+    }
+  }
+
+  return [...byId.values()];
+}
+
+/**
+ * One doctor visit. What it offers depends on where it stands:
+ * - ahead, scheduled: Change (time, escort, notes) and Cancel visit;
+ * - ahead, escort declined: the caregiver's reason, then Choose another escort
+ *   or Go without an escort (and Cancel visit);
+ * - its time has passed but nobody closed it: "Did this visit happen?" Yes / No;
+ * - completed or cancelled: Book a follow-up, and Delete from history.
+ * @param {{appointment: object, isBusy: boolean, onChange: Function, onNoEscort: Function, onComplete: Function, onCancel: Function, onRemove: Function, onFollowUp: Function}} props - The visit and its actions.
  * @returns {import("react").ReactElement} Doctor visit row.
  * @sideEffects Calls supplied actions after button clicks.
  */
-function AppointmentRow({
-  appointment,
-  isBusy,
-  onComplete,
-  onCancel,
-  onRemove,
-  onScheduleAgain,
-}) {
+function AppointmentRow({ appointment, isBusy, onChange, onNoEscort, onComplete, onCancel, onRemove, onFollowUp }) {
   const escortName = appointment.caregiverUserId?.name || "";
-  const isScheduled = appointment.status === "scheduled";
+  const isOpen = appointment.status === "scheduled" || appointment.status === "rejected";
   const isDeclined = appointment.status === "rejected";
-  const isOverdue = isScheduled && !isAhead(appointment);
-  const menuItems = [
-    { id: "again", label: "Schedule again", onSelect: () => onScheduleAgain(appointment) },
-    ...(isScheduled ? [{ id: "cancel", label: "Cancel visit", onSelect: () => onCancel(appointment) }] : []),
-    { id: "remove", label: "Remove", tone: "danger", onSelect: () => onRemove(appointment) },
-  ];
+  const isPast = !isAhead(appointment);
+  const needsAnswer = isOpen && isPast;
+  const doctor = appointment.doctorName;
+
+  let tag = <StatusTag status={appointment.status} domain="doctor" />;
+  let actions;
+
+  if (needsAnswer) {
+    tag = <StatusTag tone="attention" icon="clock" label="Did it happen?" />;
+    actions = (
+      <>
+        <Button disabled={isBusy} onClick={() => onComplete(appointment)}>Yes, it happened</Button>
+        <Button variant="secondary" disabled={isBusy} onClick={() => onCancel(appointment)}>No, it did not</Button>
+      </>
+    );
+  } else if (isDeclined) {
+    tag = <StatusTag tone="attention" icon="alert" label="Needs an escort" />;
+    actions = (
+      <>
+        <Button disabled={isBusy} onClick={() => onChange(appointment)}>Choose another escort</Button>
+        <Button variant="secondary" disabled={isBusy} onClick={() => onNoEscort(appointment)}>Go without an escort</Button>
+        <VisitMenu
+          label={`More actions for the visit to ${doctor}`}
+          disabled={isBusy}
+          items={[{ id: "cancel", label: "Cancel visit", tone: "danger", onSelect: () => onCancel(appointment) }]}
+        />
+      </>
+    );
+  } else if (isOpen) {
+    actions = (
+      <>
+        <Button variant="secondary" disabled={isBusy} onClick={() => onChange(appointment)}>Change</Button>
+        <VisitMenu
+          label={`More actions for the visit to ${doctor}`}
+          disabled={isBusy}
+          items={[{ id: "cancel", label: "Cancel visit", tone: "danger", onSelect: () => onCancel(appointment) }]}
+        />
+      </>
+    );
+  } else {
+    actions = (
+      <>
+        <Button variant="secondary" disabled={isBusy} onClick={() => onFollowUp(appointment)}>Book a follow-up</Button>
+        <VisitMenu
+          label={`More actions for the visit to ${doctor}`}
+          disabled={isBusy}
+          items={[{ id: "remove", label: "Delete from history", tone: "danger", onSelect: () => onRemove(appointment) }]}
+        />
+      </>
+    );
+  }
 
   return (
     <li className="panel doctor-visit">
@@ -203,40 +295,27 @@ function AppointmentRow({
         </div>
 
         <p className="doctor-visit__doctor">
-          {appointment.doctorName}
+          {doctor}
           {appointment.specialty && <span className="doctor-visit__specialty">{appointment.specialty}</span>}
         </p>
 
-        <div>
-          {isOverdue ? (
-            <StatusTag tone="attention" icon="clock" label="Not marked completed" />
-          ) : isDeclined ? (
-            <StatusTag tone="attention" icon="alert" label="Escort declined" />
-          ) : (
-            <StatusTag status={appointment.status} domain="doctor" />
-          )}
-        </div>
+        <div>{tag}</div>
 
-        <div className="doctor-visit__actions">
-          {isScheduled && (
-            <Button variant="secondary" disabled={isBusy} onClick={() => onComplete(appointment)}>
-              Mark completed
-            </Button>
-          )}
-          {isDeclined && (
-            <Button disabled={isBusy} onClick={() => onScheduleAgain(appointment)}>
-              Schedule again
-            </Button>
-          )}
-          <VisitMenu
-            label={`More actions for the visit to ${appointment.doctorName}`}
-            disabled={isBusy}
-            items={isDeclined ? menuItems.filter((item) => item.id !== "again") : menuItems}
-          />
-        </div>
+        {needsAnswer && <p className="doctor-visit__ask">Did this visit happen? Close it so it moves to History.</p>}
+
+        <div className="doctor-visit__actions">{actions}</div>
       </div>
 
       <div className="doctor-visit__col">
+        {isDeclined && !isPast && (
+          <div className="doctor-visit__declined">
+            <CareNote text={appointment.statusReason} author={`${escortName || "The caregiver"} cannot go`} />
+            <p className="doctor-visit__ask">
+              The visit still stands. Ask another caregiver to go, or go without one.
+            </p>
+          </div>
+        )}
+
         <dl className="doctor-facts">
           <div className="doctor-facts__row">
             <dt>Clinic</dt>
@@ -257,17 +336,13 @@ function AppointmentRow({
           <div className="doctor-facts__row">
             <dt>Escort</dt>
             <dd className="doctor-facts__escort">
-              {escortName ? (
+              {escortName && !isDeclined ? (
                 <>
                   {escortName}
-                  {isDeclined ? (
-                    <StatusTag tone="attention" label="Declined" />
-                  ) : isScheduled ? (
-                    <StatusTag tone="info" label="Assigned" />
-                  ) : null}
+                  {appointment.status === "scheduled" && !isPast && <StatusTag tone="info" label="Going" />}
                 </>
               ) : (
-                <span className="doctor-muted">No caregiver assigned</span>
+                <span className="doctor-muted">{isDeclined ? "None yet" : "No escort"}</span>
               )}
             </dd>
           </div>
@@ -277,22 +352,13 @@ function AppointmentRow({
               <dd>{appointment.notes}</dd>
             </div>
           )}
-          {appointment.googleCalendarEventId && isScheduled && (
+          {appointment.googleCalendarEventId && appointment.status === "scheduled" && (
             <div className="doctor-facts__row">
               <dt>Calendar</dt>
               <dd>In the shared Google Calendar</dd>
             </div>
           )}
         </dl>
-
-        {isDeclined && (
-          <>
-            <CareNote text={appointment.statusReason} author={escortName || "The caregiver"} />
-            <p className="doctor-visit__ask">
-              This visit has no escort now. Schedule it again with another caregiver, or without one.
-            </p>
-          </>
-        )}
       </div>
     </li>
   );
@@ -322,6 +388,8 @@ export function DoctorAppointmentPlanner() {
   const [isOtherSpecialty, setIsOtherSpecialty] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  // The visit being changed (time, escort, notes); null while scheduling a new one.
+  const [editing, setEditing] = useState(null);
 
   // One request for the family's visits: the list is the chosen parent's, and
   // "Previous doctors" can draw on every visit the family has recorded.
@@ -332,13 +400,13 @@ export function DoctorAppointmentPlanner() {
   );
   const reloadVisits = visits.reload;
 
-  // Escort choices. A failure here must not block scheduling: the escort is optional.
-  const caregiverOptions = useAsync(
-    async () => (await caregiverService.listCaregivers()).caregivers || [],
+  // Escort choices come from the family's own bookings: only a caregiver who looks
+  // after the parent can be asked. A failure here must not block scheduling.
+  const bookings = useAsync(
+    async () => (await bookingService.listMyBookings()).bookings || [],
     [],
-    { isEmpty: () => false, enabled: isModalOpen },
+    { isEmpty: () => false, enabled: recipient.status === "ready" },
   );
-  const caregivers = caregiverOptions.data || [];
 
   const allAppointments = visits.data || [];
   const appointments = allAppointments.filter(
@@ -355,15 +423,19 @@ export function DoctorAppointmentPlanner() {
     }
   }
 
-  // History reads newest first; upcoming stays soonest first (the API's order).
+  // History reads newest first, except visits still waiting for "did it happen?",
+  // which come first; upcoming stays soonest first (the API's order).
   appointmentHistory.reverse();
+  appointmentHistory.sort((left, right) => Number(isOpenPast(right)) - Number(isOpenPast(left)));
 
   const visibleAppointments =
     selectedTab === "upcoming"
       ? upcomingAppointments
       : appointmentHistory;
 
-  const formProfileId = form.elderlyId || selectedProfileId;
+  const formProfileId = editing ? getAppointmentProfileId(editing) : form.elderlyId || selectedProfileId;
+  const caringCaregivers = listCaringCaregivers(bookings.data, formProfileId);
+  const declinedEscortId = editing?.status === "rejected" ? String(editing.caregiverUserId?._id || "") : "";
   const previousDoctors = buildPreviousDoctors(allAppointments, formProfileId);
   const chosenDoctor = previousDoctors.find((doctor) => doctor.key === doctorChoice) || null;
   const hasDoctorErrors = DOCTOR_FIELDS.some((field) => formErrors[field]);
@@ -374,19 +446,23 @@ export function DoctorAppointmentPlanner() {
     : [form.specialty, ...DOCTOR_SPECIALTIES];
   const selectedProfileName = recipient.current ? getRecipientName(recipient.current) : "";
   const formProfile = profiles.find((profile) => profile._id === formProfileId) || recipient.current;
-  const isDirty =
-    form.appointmentDate !== ""
-    || form.notes !== ""
-    || form.caregiverUserId !== ""
-    || doctorChoice !== ""
-    || DOCTOR_FIELDS.some((field) => form[field] !== "");
+  const formParentName = formProfile ? getRecipientName(formProfile) : "your parent";
+  const isDirty = editing
+    ? form.appointmentDate !== toCareInputValue(editing.appointmentDate)
+      || form.notes !== (editing.notes || "")
+      || form.caregiverUserId !== initialEscortOf(editing)
+    : form.appointmentDate !== ""
+      || form.notes !== ""
+      || form.caregiverUserId !== ""
+      || doctorChoice !== ""
+      || DOCTOR_FIELDS.some((field) => form[field] !== "");
 
-  // The disclosure opens by itself when it holds a value (a reopened sheet shows what was entered).
+  // The notes disclosure opens by itself when it holds a value (a reopened sheet shows what was entered).
   useEffect(() => {
-    if (form.notes || form.caregiverUserId) {
+    if (form.notes) {
       setShowMore(true);
     }
-  }, [form.notes, form.caregiverUserId]);
+  }, [form.notes]);
 
   /**
    * Updates a form value and clears its field error.
@@ -490,6 +566,28 @@ export function DoctorAppointmentPlanner() {
     setIsOtherSpecialty(false);
     setShowMore(false);
     setFormErrors({});
+    setEditing(null);
+    setIsModalOpen(true);
+  }
+
+  /**
+   * Opens the sheet to change a visit that is still ahead: its time, who goes
+   * with the parent, and the notes. The doctor and clinic stay as they are.
+   * @param {object} appointment - The visit.
+   * @returns {void}
+   * @sideEffects Updates modal and form state.
+   */
+  function openEdit(appointment) {
+    setEditing(appointment);
+    setForm({
+      ...EMPTY_FORM,
+      elderlyId: getAppointmentProfileId(appointment),
+      appointmentDate: toCareInputValue(appointment.appointmentDate),
+      caregiverUserId: initialEscortOf(appointment),
+      notes: appointment.notes || "",
+    });
+    setShowMore(Boolean(appointment.notes));
+    setFormErrors({});
     setIsModalOpen(true);
   }
 
@@ -505,6 +603,7 @@ export function DoctorAppointmentPlanner() {
 
     setIsModalOpen(false);
     setFormErrors({});
+    setEditing(null);
   }
 
   /**
@@ -515,6 +614,12 @@ export function DoctorAppointmentPlanner() {
    */
   async function handleSubmit(event) {
     event.preventDefault();
+
+    if (editing) {
+      await saveChanges();
+      return;
+    }
+
     const errors = {};
 
     if (!form.elderlyId) {
@@ -584,6 +689,78 @@ export function DoctorAppointmentPlanner() {
   }
 
   /**
+   * Saves the change sheet: only what changed is sent. After a decline, saving
+   * with someone else (or nobody) puts the visit back on.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the update API, shows a toast and reloads the visits.
+   */
+  async function saveChanges() {
+    if (!form.appointmentDate) {
+      setFormErrors({ appointmentDate: "Choose the date and time." });
+      return;
+    }
+
+    const changes = {};
+    const newTime = toCareInstant(form.appointmentDate);
+
+    if (form.appointmentDate !== toCareInputValue(editing.appointmentDate)) changes.appointmentDate = newTime;
+    if (form.notes !== (editing.notes || "")) changes.notes = form.notes;
+    if (form.caregiverUserId !== initialEscortOf(editing) || editing.status === "rejected") {
+      changes.caregiverUserId = form.caregiverUserId || null;
+    }
+
+    if (Object.keys(changes).length === 0) {
+      setIsModalOpen(false);
+      setEditing(null);
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    let result;
+
+    try {
+      result = await doctorAppointmentService.updateAppointment(editing._id, changes);
+    } catch (error) {
+      setFormErrors({ form: getErrorMessage(error, "The change was not saved. Please try again.") });
+      setIsSubmitting(false);
+      return;
+    }
+
+    const escort = result.appointment?.caregiverUserId?.name || "";
+    setIsSubmitting(false);
+    setIsModalOpen(false);
+    setEditing(null);
+    showToast(
+      escort
+        ? `Visit changed. ${escort} has been told.`
+        : "Visit changed. It goes ahead without an escort.",
+      "success",
+    );
+    reloadVisits({ silent: true });
+  }
+
+  /**
+   * After an escort declined: keep the visit, with nobody from ProbashiCare going.
+   * @param {object} appointment - The visit.
+   * @returns {Promise<void>}
+   * @sideEffects Calls the update API, shows a toast and reloads the visits.
+   */
+  async function keepWithoutEscort(appointment) {
+    setBusyAppointmentId(appointment._id);
+
+    try {
+      await doctorAppointmentService.updateAppointment(appointment._id, { caregiverUserId: null });
+      showToast(`The visit to ${appointment.doctorName} stays on, without an escort.`, "success");
+      reloadVisits({ silent: true });
+    } catch (error) {
+      showToast(getErrorMessage(error, "That did not save. Please try again."), "error");
+    } finally {
+      setBusyAppointmentId("");
+    }
+  }
+
+  /**
    * Changes an appointment status.
    * @param {string} appointmentId - Appointment identifier.
    * @param {"completed"|"cancelled"} nextStatus - New status.
@@ -609,7 +786,9 @@ export function DoctorAppointmentPlanner() {
     setBusyAppointmentId("");
     setPendingAction(null);
     showToast(
-      nextStatus === "completed" ? "Visit marked completed." : "Visit cancelled.",
+      nextStatus === "completed"
+        ? "Visit marked as happened. It is in History."
+        : `Visit cancelled.${pendingAction?.appointment?.caregiverUserId?.name && pendingAction.appointment.status === "scheduled" ? ` ${pendingAction.appointment.caregiverUserId.name} has been told.` : ""}`,
       "success",
     );
     reloadVisits({ silent: true });
@@ -635,7 +814,7 @@ export function DoctorAppointmentPlanner() {
 
     setBusyAppointmentId("");
     setPendingAction(null);
-    showToast("Visit removed.", "success");
+    showToast("Deleted from history.", "success");
     reloadVisits({ silent: true });
   }
 
@@ -654,29 +833,25 @@ export function DoctorAppointmentPlanner() {
   const pendingWhen = pending ? `${formatCareDateTime(pending.appointmentDate)} ${CARE_ZONE_LABEL}` : "";
   const confirmCopy = {
     complete: {
-      title: `Mark the visit to ${pending?.doctorName} as completed?`,
-      body: `${pendingWhen}. It moves to History and cannot be reopened.`,
-      confirmLabel: "Mark completed",
-      cancelLabel: "Not yet",
+      title: `Did the visit to ${pending?.doctorName} happen?`,
+      body: `${pendingWhen}. It moves to History as completed.`,
+      confirmLabel: "Yes, it happened",
+      cancelLabel: "Go back",
       tone: "default",
     },
     cancel: {
-      title: `Cancel the visit to ${pending?.doctorName}?`,
-      body: `${pendingWhen}. It moves to History as cancelled and cannot be reopened.${
-        pendingEscort ? ` ${pendingEscort} is not told automatically, so let them know.` : ""
+      title: pending && !isAhead(pending) ? `Close the visit to ${pending?.doctorName} as not happened?` : `Cancel the visit to ${pending?.doctorName}?`,
+      body: `${pendingWhen}. It moves to History as cancelled.${
+        pendingEscort && pending?.status === "scheduled" && isAhead(pending) ? ` ${pendingEscort} is told straight away.` : ""
       }`,
-      confirmLabel: "Cancel visit",
+      confirmLabel: pending && !isAhead(pending) ? "It did not happen" : "Cancel visit",
       cancelLabel: "Keep visit",
       tone: "danger",
     },
     remove: {
-      title: `Remove the visit to ${pending?.doctorName}?`,
-      body: `${pendingWhen}. This deletes the record for good.${
-        pendingEscort && pending?.status === "scheduled"
-          ? ` ${pendingEscort} is not told automatically, so let them know.`
-          : ""
-      }`,
-      confirmLabel: "Remove visit",
+      title: `Delete the visit to ${pending?.doctorName} from history?`,
+      body: `${pendingWhen}. The record is deleted for good.`,
+      confirmLabel: "Delete",
       cancelLabel: "Keep it",
       tone: "danger",
     },
@@ -776,10 +951,12 @@ export function DoctorAppointmentPlanner() {
                 isBusy={
                   busyAppointmentId === appointment._id
                 }
+                onChange={openEdit}
+                onNoEscort={keepWithoutEscort}
                 onComplete={(target) => setPendingAction({ type: "complete", appointment: target })}
                 onCancel={(target) => setPendingAction({ type: "cancel", appointment: target })}
                 onRemove={(target) => setPendingAction({ type: "remove", appointment: target })}
-                onScheduleAgain={openModal}
+                onFollowUp={openModal}
               />
             ))}
           </ul>
@@ -801,7 +978,7 @@ export function DoctorAppointmentPlanner() {
       <Modal
         isOpen={isModalOpen}
         variant="sheet"
-        title="Schedule a doctor visit"
+        title={editing ? `Change the visit to ${editing.doctorName}` : "Schedule a doctor visit"}
         dirty={isDirty}
         onClose={closeModal}
         className="doctor-sheet"
@@ -816,13 +993,17 @@ export function DoctorAppointmentPlanner() {
               {isDirty ? "Discard" : "Cancel"}
             </Button>
             <Button type="submit" form="doctor-visit-form" isLoading={isSubmitting}>
-              {scheduleLabel}
+              {editing ? "Save changes" : scheduleLabel}
             </Button>
           </>
         }
       >
         <form className="doctor-form" id="doctor-visit-form" noValidate onSubmit={handleSubmit}>
-          {profiles.length > 1 ? (
+          {editing ? (
+            <p className="doctor-form__for">
+              For {formParentName} · {editing.doctorName}, {editing.clinicName}
+            </p>
+          ) : profiles.length > 1 ? (
             <ChoiceChips
               legend="Who is the visit for?"
               name="elderlyId"
@@ -830,7 +1011,8 @@ export function DoctorAppointmentPlanner() {
               error={formErrors.elderlyId}
               onChange={(value) => {
                 if (!value) return;
-                setForm((currentForm) => ({ ...currentForm, elderlyId: value }));
+                // The escorts differ per parent, so the choice starts again.
+                setForm((currentForm) => ({ ...currentForm, elderlyId: value, caregiverUserId: "" }));
                 setFormErrors((currentErrors) => ({ ...currentErrors, elderlyId: "", form: "" }));
               }}
               options={profiles.map((profile) => ({ value: profile._id, label: getRecipientName(profile) }))}
@@ -839,7 +1021,7 @@ export function DoctorAppointmentPlanner() {
             formProfile && <p className="doctor-form__for">For {getRecipientName(formProfile)}</p>
           )}
 
-          {previousDoctors.length > 0 && (
+          {!editing && previousDoctors.length > 0 && (
             <ChoiceChips
               legend="Previous doctors"
               name="previous-doctor"
@@ -860,7 +1042,7 @@ export function DoctorAppointmentPlanner() {
             />
           )}
 
-          {chosenDoctor && !doctorFieldsVisible && (
+          {!editing && chosenDoctor && !doctorFieldsVisible && (
             <div className="panel doctor-form__summary">
               <dl className="doctor-facts">
                 <div className="doctor-facts__row">
@@ -886,7 +1068,7 @@ export function DoctorAppointmentPlanner() {
             </div>
           )}
 
-          {doctorFieldsVisible && (
+          {!editing && doctorFieldsVisible && (
             <div className="form-grid form-grid--two">
               <Input
                 name="doctorName"
@@ -979,43 +1161,53 @@ export function DoctorAppointmentPlanner() {
             )}
           </div>
 
+          {/* Who goes with the parent: only the caregivers who look after them. */}
+          {bookings.status === "loading" ? (
+            <p className="doctor-form__escort-note">Finding the caregivers who look after {formParentName}…</p>
+          ) : bookings.status === "error" ? (
+            <div className="doctor-form__escort-note">
+              <p>The caregivers did not load. You can save now; the visit will have no escort.</p>
+              <Button type="button" variant="secondary" onClick={() => bookings.reload()}>
+                Try again
+              </Button>
+            </div>
+          ) : caringCaregivers.length === 0 ? (
+            <p className="doctor-form__escort-note">
+              No caregiver looks after {formParentName} yet, so nobody from ProbashiCare can go along. Book a
+              caregiver first if you want one to go with them.
+            </p>
+          ) : (
+            <ChoiceChips
+              legend={`Who goes with ${formParentName}?`}
+              name="caregiverUserId"
+              value={form.caregiverUserId || NO_ESCORT}
+              error={formErrors.caregiverUserId}
+              hint={
+                declinedEscortId
+                  ? `${editing.caregiverUserId?.name || "The caregiver"} said they cannot go. Ask someone else, or go without an escort.`
+                  : "Only caregivers who look after them. They are told straight away and can say no."
+              }
+              onChange={(value) => {
+                setForm((currentForm) => ({ ...currentForm, caregiverUserId: value === NO_ESCORT ? "" : value }));
+                setFormErrors((currentErrors) => ({ ...currentErrors, caregiverUserId: "", form: "" }));
+              }}
+              options={[
+                ...caringCaregivers.map((caregiver) => ({
+                  value: caregiver.id,
+                  label: caregiver.id === declinedEscortId ? `${caregiver.name} (cannot go)` : caregiver.name,
+                  disabled: caregiver.id === declinedEscortId,
+                })),
+                { value: NO_ESCORT, label: "No escort" },
+              ]}
+            />
+          )}
+
           <details
             open={showMore}
             onToggle={(event) => setShowMore(event.currentTarget.open)}
           >
-            <summary>Add an escort or preparation notes</summary>
+            <summary>{form.notes ? "Preparation notes" : "Add preparation notes"}</summary>
             <div className="form-grid doctor-form__more-body">
-              <Select
-                name="caregiverUserId"
-                label="Caregiver to go with them"
-                hint={
-                  caregiverOptions.status === "error"
-                    ? "The caregiver list did not load. You can schedule now and the visit will have no escort."
-                    : "Optional. The caregiver is told straight away and can decline."
-                }
-                value={form.caregiverUserId}
-                onChange={handleChange}
-                disabled={caregiverOptions.status !== "ready"}
-              >
-                <option value="">
-                  {caregiverOptions.status === "loading" ? "Loading caregivers…" : "No escort"}
-                </option>
-                {caregivers.map((caregiver) => (
-                  <option
-                    key={caregiver._id}
-                    value={caregiver._id}
-                  >
-                    {caregiver.name}
-                  </option>
-                ))}
-              </Select>
-              {caregiverOptions.status === "error" && (
-                <div>
-                  <Button type="button" variant="secondary" onClick={() => caregiverOptions.reload()}>
-                    Load caregivers again
-                  </Button>
-                </div>
-              )}
               <Textarea
                 name="notes"
                 label="Preparation notes"

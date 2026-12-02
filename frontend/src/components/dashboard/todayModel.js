@@ -354,7 +354,7 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
       sub: `${formatCareDateTime(when)} Bangladesh time · no one is going with them yet`,
       tag: "",
       kind: "doctor visit",
-      action: { kind: "link", to: "/doctor-appointments?view=history", label: "View" },
+      action: { kind: "link", to: "/doctor-appointments", label: "Choose another" },
     });
   }
 
