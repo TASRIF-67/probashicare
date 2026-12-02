@@ -244,7 +244,7 @@ export default function App() {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/caregivers" element={<CaregiverBrowsePage />} />
                 <Route path="/bookings" element={<FamilyBookingsPage />} />
-                <Route path="/groceries" element={<FamilyGroceriesPage />} />
+                <Route path="/groceries/:requestId?" element={<FamilyGroceriesPage />} />
                 <Route path="/doctor-appointments" element={<DoctorAppointmentPlanner />} />
                 <Route path="/subscription" element={<FamilySubscriptionPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
@@ -293,7 +293,7 @@ export default function App() {
                 <Route path="/caregiver/profile" element={<CaregiverProfilePage />} />
                 <Route path="/caregiver/bookings" element={<CaregiverBookingsPage />} />
                 <Route path="/caregiver/reviews" element={<CaregiverReviewsPage />} />
-                <Route path="/caregiver/groceries" element={<CaregiverGroceriesPage />} />
+                <Route path="/caregiver/groceries/:requestId?" element={<CaregiverGroceriesPage />} />
                 <Route path="/caregiver/groceries/new" element={<CreateGroceryRequestPage />} />
                 <Route path="/caregiver/doctor-visits" element={<CaregiverDoctorVisits />} />
                 <Route path="/caregiver/notifications" element={<NotificationsPage />} />

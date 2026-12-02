@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
 import { EssentialsDecision } from "../../components/grocery/EssentialsDecision.jsx";
 import { GroceryPurchaseModal } from "../../components/grocery/GroceryPurchaseModal.jsx";
 import { EssentialsReceiptButton, GroceryRequestCard } from "../../components/grocery/GroceryRequestCard.jsx";
+import { EssentialsRow } from "../../components/grocery/EssentialsRow.jsx";
 import { GroceryReviewModal } from "../../components/grocery/GroceryReviewModal.jsx";
 import {
   RECEIPT_STATUSES,
@@ -80,6 +81,7 @@ async function loadFamilyRequests() {
 export function FamilyGroceriesPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { requestId = "" } = useParams();
   const requests = useAsync(loadFamilyRequests, [], { isEmpty: (list) => list.length === 0 });
   const [fallbackView, setFallbackView] = useState(null);
   const [pendingApproval, setPendingApproval] = useState(null);
@@ -112,6 +114,8 @@ export function FamilyGroceriesPage() {
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1), pages);
   const pageItems = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const selected = requestId ? allRequests.find((entry) => entry._id === requestId) || null : null;
+  const selectedView = selected ? TABS.find((tab) => buckets[tab.id].includes(selected))?.id || "review" : view;
 
   /**
    * Replaces one request with the server's copy. The list response carries the
@@ -493,6 +497,53 @@ export function FamilyGroceriesPage() {
     return buttons.length > 0 ? buttons : null;
   }
 
+  /**
+   * One request in full, on its own page: the decision form when it is this
+   * person's to approve, otherwise the buttons its status allows.
+   * @param {object} request - The request.
+   * @returns {import("react").ReactElement} Request card.
+   */
+  function renderRequest(request) {
+    const cardError = cardErrors[request._id];
+    const notice = cardError ? <div className="alert alert--error" role="alert">{cardError}</div> : null;
+
+    // Only a decision that is this person's to make gets the decision form.
+    if (request.status !== "submitted" || !canFamilyAct(request)) {
+      return (
+        <GroceryRequestCard
+          request={request}
+          role="family"
+          layout="panel"
+          detail="full"
+          notice={notice}
+          actions={renderActions(request)}
+        />
+      );
+    }
+
+    const sendingPayload = sendingApprovals[request._id];
+    const waitingPayload = pendingApproval?.id === request._id ? pendingApproval.payload : null;
+
+    return (
+      <GroceryRequestCard request={request} role="family" layout="panel" detail="full">
+        <EssentialsDecision
+          request={request}
+          defaults={getApprovalDefaults(request, allRequests)}
+          pending={sendingPayload || waitingPayload}
+          sending={Boolean(sendingPayload)}
+          error={cardError}
+          disabled={working?.id === request._id}
+          onApprove={(payload) => approveRequest(request, payload)}
+          onUndo={() => undoApproval(request._id)}
+          onDecline={() => {
+            setModalError("");
+            setDeclineTarget(request);
+          }}
+        />
+      </GroceryRequestCard>
+    );
+  }
+
   const listStatus = requests.status === "ready" && visible.length === 0 ? "empty" : requests.status;
   const emptyCopy =
     requests.status === "empty"
@@ -514,103 +565,8 @@ export function FamilyGroceriesPage() {
   // Composed from the loaded counts only; a failed or unfinished load states nothing.
   const statement = isLoaded ? composeFamilyStatement(buckets) : "";
 
-  return (
+  const dialogs = (
     <>
-      <PageHeader title="Essentials" meta={statement || "Groceries, medicine and supplies the caregivers ask for."}>
-        <nav className="tabs" aria-label="Essentials requests">
-          {TABS.map((tab) => (
-            <Link
-              key={tab.id}
-              className="tabs__tab"
-              to={`?view=${tab.id}`}
-              replace
-              aria-current={isLoaded || hasExplicitView ? (view === tab.id ? "page" : undefined) : undefined}
-            >
-              {tab.short ? (
-                <>
-                  <span className="essentials-tab-long">{tab.label}</span>
-                  <span className="essentials-tab-short">{tab.short}</span>
-                </>
-              ) : (
-                tab.label
-              )}
-              {isLoaded && (
-                <span
-                  className={
-                    tab.id === "review" && buckets.review.some(canFamilyAct) ? "count" : "tabular"
-                  }
-                >
-                  {buckets[tab.id].length}
-                </span>
-              )}
-            </Link>
-          ))}
-        </nav>
-      </PageHeader>
-
-      <div ref={listRef} className="essentials-anchor">
-        <LoadState status={listStatus} error={requests.error} onRetry={requests.reload} empty={emptyCopy}>
-          {() => (
-            <>
-              <h2 className="sr-only">{TABS.find((tab) => tab.id === view).label}</h2>
-              <ul
-                className={view === "review" ? "essentials-list" : "panel essentials-panel essentials-list"}
-                data-kind={view === "review" ? "panels" : "rows"}
-              >
-                {pageItems.map((request) => {
-                  const cardError = cardErrors[request._id];
-                  const notice = cardError ? (
-                    <div className="alert alert--error" role="alert">{cardError}</div>
-                  ) : null;
-                  const canEdit = canFamilyAct(request);
-
-                  // Only a decision that is this person's to make gets the decision form.
-                  if (request.status !== "submitted" || !canEdit) {
-                    return (
-                      <li className="essentials-list__item" key={request._id}>
-                        <GroceryRequestCard
-                          request={request}
-                          role="family"
-                          layout={request.status === "submitted" ? "panel" : "row"}
-                          detail={request.status === "submitted" ? "full" : "summary"}
-                          notice={notice}
-                          actions={renderActions(request)}
-                        />
-                      </li>
-                    );
-                  }
-
-                  const sendingPayload = sendingApprovals[request._id];
-                  const waitingPayload = pendingApproval?.id === request._id ? pendingApproval.payload : null;
-
-                  return (
-                    <li className="essentials-list__item" key={request._id}>
-                      <GroceryRequestCard request={request} role="family" layout="panel" detail="full">
-                        <EssentialsDecision
-                          request={request}
-                          defaults={getApprovalDefaults(request, allRequests)}
-                          pending={sendingPayload || waitingPayload}
-                          sending={Boolean(sendingPayload)}
-                          error={cardError}
-                          disabled={working?.id === request._id}
-                          onApprove={(payload) => approveRequest(request, payload)}
-                          onUndo={() => undoApproval(request._id)}
-                          onDecline={() => {
-                            setModalError("");
-                            setDeclineTarget(request);
-                          }}
-                        />
-                      </GroceryRequestCard>
-                    </li>
-                  );
-                })}
-              </ul>
-              <Pagination page={page} pages={pages} total={visible.length} label="requests" onPageChange={openPage} />
-            </>
-          )}
-        </LoadState>
-      </div>
-
       <GroceryReviewModal
         request={declineTarget}
         isSubmitting={Boolean(declineTarget) && working?.id === declineTarget._id}
@@ -655,6 +611,84 @@ export function FamilyGroceriesPage() {
         onConfirm={runConfirmation}
         onCancel={() => setConfirmation(null)}
       />
+    </>
+  );
+
+  if (requestId) {
+    const isSettled = requests.status === "ready" || requests.status === "empty";
+    const detailStatus = isSettled ? (selected ? "ready" : "empty") : requests.status;
+
+    return (
+      <>
+        <PageHeader title="Essentials request" back={{ to: `/groceries?view=${selectedView}`, label: "Essentials" }} />
+        <LoadState
+          status={detailStatus}
+          error={requests.error}
+          onRetry={requests.reload}
+          empty={{
+            title: "This request was not found",
+            body: "It may have been removed, or it is for a parent you no longer follow.",
+            action: <Link className="button button--secondary" to="/groceries">See all requests</Link>,
+          }}
+        >
+          {() => renderRequest(selected)}
+        </LoadState>
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title="Essentials" meta={statement || "Groceries, medicine and supplies the caregivers ask for."}>
+        <nav className="tabs" aria-label="Essentials requests">
+          {TABS.map((tab) => (
+            <Link
+              key={tab.id}
+              className="tabs__tab"
+              to={`?view=${tab.id}`}
+              replace
+              aria-current={isLoaded || hasExplicitView ? (view === tab.id ? "page" : undefined) : undefined}
+            >
+              {tab.short ? (
+                <>
+                  <span className="essentials-tab-long">{tab.label}</span>
+                  <span className="essentials-tab-short">{tab.short}</span>
+                </>
+              ) : (
+                tab.label
+              )}
+              {isLoaded && (
+                <span
+                  className={
+                    tab.id === "review" && buckets.review.some(canFamilyAct) ? "count" : "tabular"
+                  }
+                >
+                  {buckets[tab.id].length}
+                </span>
+              )}
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
+
+      <div ref={listRef} className="essentials-anchor">
+        <LoadState status={listStatus} error={requests.error} onRetry={requests.reload} empty={emptyCopy}>
+          {() => (
+            <>
+              <h2 className="sr-only">{TABS.find((tab) => tab.id === view).label}</h2>
+              <ul className="panel essentials-panel essentials-rows">
+                {pageItems.map((request) => (
+                  <EssentialsRow key={request._id} request={request} role="family" to={`/groceries/${request._id}`} />
+                ))}
+              </ul>
+              <Pagination page={page} pages={pages} total={visible.length} label="requests" onPageChange={openPage} />
+            </>
+          )}
+        </LoadState>
+      </div>
+
+      {dialogs}
     </>
   );
 }

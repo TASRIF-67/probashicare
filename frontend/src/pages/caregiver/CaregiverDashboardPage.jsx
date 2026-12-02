@@ -846,7 +846,7 @@ function EssentialsRow({ request }) {
           )}
         </>
       )}
-      to="/caregiver/groceries"
+      to={`/caregiver/groceries/${request._id}`}
       action="Open"
     />
   );

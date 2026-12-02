@@ -11,6 +11,8 @@
  * pills; teal is the only brand hue.
  *
  *   essentials-panel                       the grey rounded panel (with `panel`)
+ *   essentials-rows / essentials-row       the list: one tap-able row per request,
+ *                                          opening the request's own page
  *   essentials-list / essentials-request   a list of requests: one panel each
  *                                          (data-kind="panels") or rows inside
  *                                          one panel (data-kind="rows")
@@ -86,6 +88,131 @@
 
   .essentials-list[data-kind="rows"] > .essentials-list__item:first-child {
     border-top: 0;
+  }
+
+  /* ── The list: one row per request (EssentialsRow) ─────────────────────── */
+
+  .essentials-rows {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    padding-block: var(--space-2);
+    list-style: none;
+  }
+
+  .essentials-rows__item {
+    min-width: 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .essentials-rows__item:first-child {
+    border-top: 0;
+  }
+
+  /* icon · who, what, when · amount › — the whole row is the target. */
+  .essentials-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-height: var(--target-min);
+    padding-block: var(--space-4);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .essentials-row:hover {
+    color: inherit;
+  }
+
+  .essentials-row:focus-visible {
+    border-radius: var(--radius-sm);
+  }
+
+  .essentials-row__icon {
+    align-self: start;
+  }
+
+  .essentials-row__text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .essentials-row__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .essentials-row__name {
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-user);
+    overflow-wrap: anywhere;
+  }
+
+  @media (hover: hover) {
+    .essentials-row:hover .essentials-row__name {
+      color: var(--color-action);
+    }
+  }
+
+  .essentials-row__items,
+  .essentials-row__when {
+    color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+    overflow-wrap: anywhere;
+  }
+
+  /* What happens next, in teal. */
+  .essentials-row__next {
+    display: block;
+    color: var(--color-action);
+    font-weight: var(--weight-strong);
+  }
+
+  .essentials-row__amount {
+    display: grid;
+    justify-items: end;
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
+  }
+
+  .essentials-row__amount-label {
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    font-weight: var(--weight-regular);
+  }
+
+  .essentials-row__chevron {
+    flex: none;
+    grid-column: 4;
+    color: var(--color-text-muted);
+  }
+
+  /* Phones: the amount moves under the text ("৳2,500 approved"), so the
+     name and the items get the width; the chevron stays on the right. */
+  @media (max-width: 599px) {
+    .essentials-row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .essentials-row__amount {
+      display: flex;
+      grid-column: 2;
+      grid-row: 2;
+      align-items: baseline;
+      gap: var(--space-1);
+      justify-self: start;
+    }
+
+    .essentials-row__chevron {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+    }
   }
 
   /* ── One request ───────────────────────────────────────────────────────── */
@@ -741,9 +868,41 @@
     min-width: 0;
   }
 
-  .grocery-catalog__none {
+  /* Phones: the eight views are one row that scrolls sideways, so the items
+     start on the first screen. */
+  @media (max-width: 599px) {
+    .grocery-catalog__sections {
+      --choice-wrap: nowrap;
+      --choice-overflow: auto;
+      --choice-shrink: 0;
+      --choice-bleed: var(--space-panel);
+    }
+  }
+
+  /* "What caregivers ask for most…", or how many items match a search. */
+  .grocery-catalog__caption {
     margin: 0;
     color: var(--color-text-muted);
+    font-size: var(--text-14);
+    line-height: var(--leading-body);
+  }
+
+  /* "All": the catalogue in its sections, each under a small bold heading. */
+  .grocery-catalog__section {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .grocery-catalog__section + .grocery-catalog__section {
+    margin-top: var(--space-2);
+  }
+
+  .grocery-catalog__section-title {
+    margin: 0;
+    font-size: var(--text-15);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
   }
 
   /* Phones: one compact tile per item, picture at the side. From 600 px: a

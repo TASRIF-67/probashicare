@@ -10,7 +10,10 @@
  * One selected look everywhere: `variant="segmented"` renders exactly like the
  * chips (owner decision, 2026-12-02); .choice--block makes the options share
  * the full width equally.
- * Hook: --choice-height
+ * Hooks: --choice-height; --choice-wrap (nowrap) with --choice-overflow (auto)
+ * turns the options into one row that scrolls sideways, for long filter sets
+ * on phones; --choice-bleed (a length) lets that row run past its container's
+ * padding by that much on both sides, so a cut-off chip shows there is more.
  */
 @layer components {
   .choice {
@@ -20,7 +23,8 @@
   }
 
   .choice > .choice__options {
-    margin: 0;
+    margin-block: 0;
+    margin-inline: calc(var(--choice-bleed, 0px) * -1);
   }
 
   /* A legend is not a grid item, so it carries its own gap to the options. */
@@ -33,13 +37,18 @@
 
   .choice__options {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: var(--choice-wrap, wrap);
     gap: var(--space-2);
+    overflow-x: var(--choice-overflow, visible);
+    padding-inline: var(--choice-bleed, 0px);
+    scroll-padding-inline: var(--choice-bleed, 0px);
+    scrollbar-width: none;
   }
 
   .choice__option {
     position: relative;
     display: inline-flex;
+    flex-shrink: var(--choice-shrink, 1);
     min-width: 0;
     max-width: 100%;
     cursor: pointer;

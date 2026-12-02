@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button.jsx";
 import { Pagination } from "../../components/Pagination.jsx";
 import { GroceryPurchaseModal } from "../../components/grocery/GroceryPurchaseModal.jsx";
 import { EssentialsReceiptButton, GroceryRequestCard } from "../../components/grocery/GroceryRequestCard.jsx";
+import { EssentialsRow } from "../../components/grocery/EssentialsRow.jsx";
 import {
   RECEIPT_STATUSES,
   checkReceiptFile,
@@ -64,13 +65,17 @@ async function loadCaregiverRequests() {
 
 /**
  * The caregiver's essentials page: what to buy or deliver now, what is waiting
- * on the family, and history.
+ * on the family, and history, one row per request. A request opens on its own
+ * page (`/caregiver/groceries/:requestId`) with the items, progress, money,
+ * notes and the buttons its status allows; both are this one component, so the
+ * actions and dialogs are shared and nothing reloads in between.
  * @returns {import("react").ReactElement} Caregiver essentials page.
  * @sideEffects Loads assignments and requests and performs the caregiver's permitted updates.
  */
 export function CaregiverGroceriesPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { requestId = "" } = useParams();
   const assignments = useAsync(() => groceryRequestService.listAssignments(), [], {
     isEmpty: (data) => !data?.assignments?.length,
   });
@@ -101,6 +106,8 @@ export function CaregiverGroceriesPage() {
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1), pages);
   const pageItems = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const selected = requestId ? (requests.data || []).find((entry) => entry._id === requestId) || null : null;
+  const selectedView = selected ? TABS.find((tab) => buckets[tab.id].includes(selected))?.id || "todo" : view;
 
   function mergeRequest(updated) {
     requests.setData((current) =>
@@ -341,6 +348,88 @@ export function CaregiverGroceriesPage() {
   // Composed from the loaded counts only; a failed or unfinished load states nothing.
   const statement = isLoaded ? composeCaregiverStatement(buckets) : "";
 
+  const dialogs = (
+    <>
+      <GroceryPurchaseModal
+        request={purchaseTarget}
+        role="caregiver"
+        isSubmitting={Boolean(purchaseTarget) && working?.id === purchaseTarget._id}
+        error={modalError}
+        onClose={() => setPurchaseTarget(null)}
+        onSubmit={recordPurchase}
+      />
+      <ConfirmDialog
+        open={confirmation?.type === "cancel"}
+        title="Cancel this request?"
+        body={
+          confirmRequest
+            ? `The family will be told that the request for ${getParentName(confirmRequest)} is cancelled. It cannot be reopened; you would send a new one.`
+            : ""
+        }
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+        tone="danger"
+        busy={working?.action === "cancelled"}
+        onConfirm={runConfirmation}
+        onCancel={() => setConfirmation(null)}
+      />
+      <ConfirmDialog
+        open={confirmation?.type === "delivered"}
+        title="Mark these items as delivered?"
+        body={
+          confirmRequest
+            ? `This tells the family the items for ${getParentName(confirmRequest)} are at home and closes the request. It cannot be changed afterwards.`
+            : ""
+        }
+        confirmLabel="Mark delivered"
+        cancelLabel="Not yet"
+        busy={working?.action === "delivered"}
+        onConfirm={runConfirmation}
+        onCancel={() => setConfirmation(null)}
+      />
+    </>
+  );
+
+  if (requestId) {
+    const isSettled = requests.status === "ready" || requests.status === "empty";
+    const detailStatus = isSettled ? (selected ? "ready" : "empty") : requests.status;
+
+    return (
+      <>
+        <PageHeader
+          title="Essentials request"
+          back={{ to: `/caregiver/groceries?view=${selectedView}`, label: "Essentials" }}
+        />
+        <LoadState
+          status={detailStatus}
+          error={requests.error}
+          onRetry={requests.reload}
+          empty={{
+            title: "This request was not found",
+            body: "It may have been cancelled and removed, or it belongs to another caregiver.",
+            action: <Link className="button button--secondary" to="/caregiver/groceries">See all requests</Link>,
+          }}
+        >
+          {() => (
+            <GroceryRequestCard
+              request={selected}
+              role="caregiver"
+              layout="panel"
+              detail="full"
+              notice={
+                cardErrors[selected._id] ? (
+                  <div className="alert alert--error" role="alert">{cardErrors[selected._id]}</div>
+                ) : null
+              }
+              actions={renderActions(selected)}
+            />
+          )}
+        </LoadState>
+        {dialogs}
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -385,25 +474,14 @@ export function CaregiverGroceriesPage() {
           {() => (
             <>
               <h2 className="sr-only">{TABS.find((tab) => tab.id === view).label}</h2>
-              <ul
-                className={view === "todo" ? "essentials-list" : "panel essentials-panel essentials-list"}
-                data-kind={view === "todo" ? "panels" : "rows"}
-              >
+              <ul className="panel essentials-panel essentials-rows">
                 {pageItems.map((request) => (
-                  <li className="essentials-list__item" key={request._id}>
-                    <GroceryRequestCard
-                      request={request}
-                      role="caregiver"
-                      layout={view === "todo" ? "panel" : "row"}
-                      detail={view === "todo" ? "full" : "summary"}
-                      notice={
-                        cardErrors[request._id] ? (
-                          <div className="alert alert--error" role="alert">{cardErrors[request._id]}</div>
-                        ) : null
-                      }
-                      actions={renderActions(request)}
-                    />
-                  </li>
+                  <EssentialsRow
+                    key={request._id}
+                    request={request}
+                    role="caregiver"
+                    to={`/caregiver/groceries/${request._id}`}
+                  />
                 ))}
               </ul>
               <Pagination page={page} pages={pages} total={visible.length} label="requests" onPageChange={openPage} />
@@ -412,43 +490,7 @@ export function CaregiverGroceriesPage() {
         </LoadState>
       </div>
 
-      <GroceryPurchaseModal
-        request={purchaseTarget}
-        role="caregiver"
-        isSubmitting={Boolean(purchaseTarget) && working?.id === purchaseTarget._id}
-        error={modalError}
-        onClose={() => setPurchaseTarget(null)}
-        onSubmit={recordPurchase}
-      />
-      <ConfirmDialog
-        open={confirmation?.type === "cancel"}
-        title="Cancel this request?"
-        body={
-          confirmRequest
-            ? `The family will be told that the request for ${getParentName(confirmRequest)} is cancelled. It cannot be reopened; you would send a new one.`
-            : ""
-        }
-        confirmLabel="Cancel request"
-        cancelLabel="Keep request"
-        tone="danger"
-        busy={working?.action === "cancelled"}
-        onConfirm={runConfirmation}
-        onCancel={() => setConfirmation(null)}
-      />
-      <ConfirmDialog
-        open={confirmation?.type === "delivered"}
-        title="Mark these items as delivered?"
-        body={
-          confirmRequest
-            ? `This tells the family the items for ${getParentName(confirmRequest)} are at home and closes the request. It cannot be changed afterwards.`
-            : ""
-        }
-        confirmLabel="Mark delivered"
-        cancelLabel="Not yet"
-        busy={working?.action === "delivered"}
-        onConfirm={runConfirmation}
-        onCancel={() => setConfirmation(null)}
-      />
+      {dialogs}
     </>
   );
 }

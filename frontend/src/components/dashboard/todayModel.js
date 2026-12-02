@@ -285,7 +285,7 @@ export function buildNeedsYou({ requests, bookings, appointments, alerts, plan, 
       sub: [summariseItems(request.items), neededBy, from].filter(Boolean).join(" · "),
       tag: isUrgent ? "Urgent" : "",
       kind: "approval",
-      action: { kind: "link", to: "/groceries?view=review", label: "Review" },
+      action: { kind: "link", to: `/groceries/${request._id}`, label: "Review" },
     });
   }
 

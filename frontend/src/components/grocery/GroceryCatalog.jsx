@@ -1,40 +1,36 @@
 import { useState } from "react";
-import {
-  Apple,
-  Banana,
-  Bandage,
-  Bean,
-  Croissant,
-  Droplet,
-  Egg,
-  GlassWater,
-  Milk,
-  Package,
-  Pill,
-  ScrollText,
-  ShoppingBasket,
-  Smile,
-  SoapDispenserDroplet,
-  SprayCan,
-  Wheat,
-} from "lucide-react";
 import { MinusIcon, PlusIcon } from "../Icons.jsx";
 import { Button } from "../Button.jsx";
 import { Input } from "../Input.jsx";
 import { Select } from "../Select.jsx";
 import { ChoiceChips } from "../ui/ChoiceChips.jsx";
+import {
+  CATALOG_SECTIONS,
+  DEFAULT_ITEM_ICON,
+  ESSENTIALS_CATALOG,
+  SECTION_ICONS,
+} from "./essentialsCatalog.js";
 
 const MAXIMUM_ITEMS = 30;
 const MAXIMUM_QUANTITY = 10000;
 
 
-const CATEGORY_OPTIONS = [
+/* What the catalogue shows: the short list it opens on, one section, or all of it. */
+const FILTER_OPTIONS = [
+  { value: "often", label: "Often asked for" },
+  ...CATALOG_SECTIONS,
   { value: "all", label: "All" },
-  { value: "grocery", label: "Groceries" },
-  { value: "household", label: "Household" },
-  { value: "personal-care", label: "Personal care" },
-  { value: "pharmacy", label: "Health" },
 ];
+
+/* The stored category of an item added by name, from the section being browsed. */
+const SECTION_CATEGORY = {
+  staples: "grocery",
+  fresh: "grocery",
+  breakfast: "grocery",
+  health: "pharmacy",
+  personal: "personal-care",
+  household: "household",
+};
 
 const UNIT_OPTIONS = [
   "item",
@@ -50,25 +46,8 @@ const UNIT_OPTIONS = [
   "sachet",
   "strip",
   "tube",
-];
-
-const GROCERY_CATALOG = [
-  { id: "rice", name: "Rice", category: "grocery", unit: "kg" },
-  { id: "lentils", name: "Red lentils", category: "grocery", unit: "kg" },
-  { id: "oil", name: "Cooking oil", category: "grocery", unit: "litre" },
-  { id: "eggs", name: "Eggs", category: "grocery", unit: "dozen" },
-  { id: "milk", name: "Milk", category: "grocery", unit: "litre" },
-  { id: "bread", name: "Bread", category: "grocery", unit: "loaf" },
-  { id: "bananas", name: "Bananas", category: "grocery", unit: "dozen" },
-  { id: "apples", name: "Apples", category: "grocery", unit: "kg" },
-  { id: "soap", name: "Bath soap", category: "personal-care", unit: "item" },
-  { id: "toothpaste", name: "Toothpaste", category: "personal-care", unit: "tube" },
-  { id: "tissue", name: "Tissue roll", category: "household", unit: "roll" },
-  { id: "adult-diapers", name: "Adult diapers", category: "personal-care", unit: "packet" },
-  { id: "ors", name: "Oral saline", category: "pharmacy", unit: "sachet" },
-  { id: "bandages", name: "Adhesive bandages", category: "pharmacy", unit: "packet" },
-  { id: "sanitizer", name: "Hand sanitizer", category: "personal-care", unit: "bottle" },
-  { id: "water", name: "Drinking water", category: "grocery", unit: "bottle" },
+  "bunch",
+  "piece",
 ];
 
 /**
@@ -104,27 +83,27 @@ function findCartItemIndex(items, catalogId) {
 }
 
 /**
- * Returns catalog entries matching the selected category and search text.
- * @param {string} category - Active category filter.
+ * The catalogue entries to show. A search looks through the whole catalogue
+ * (names and section names); otherwise the chosen view: "often", one section,
+ * or "all".
+ * @param {string} filter - "often", "all" or a section value.
  * @param {string} searchText - User-entered search text.
- * @returns {object[]} Visible catalog items.
+ * @returns {object[]} Visible catalogue items, in catalogue order.
  * @sideEffects None.
  */
-function getVisibleCatalogItems(category, searchText) {
-  const visibleItems = [];
-  const normalizedSearch = searchText.trim().toLowerCase();
+function getVisibleCatalogItems(filter, searchText) {
+  const search = searchText.trim().toLowerCase();
 
-  for (const item of GROCERY_CATALOG) {
-    const matchesCategory = category === "all" || item.category === category;
-    const matchesSearch = !normalizedSearch
-      || item.name.toLowerCase().includes(normalizedSearch);
-
-    if (matchesCategory && matchesSearch) {
-      visibleItems.push(item);
-    }
+  if (search) {
+    return ESSENTIALS_CATALOG.filter((item) => {
+      const section = CATALOG_SECTIONS.find((entry) => entry.value === item.section);
+      return item.name.toLowerCase().includes(search) || section?.label.toLowerCase().includes(search);
+    });
   }
 
-  return visibleItems;
+  if (filter === "often") return ESSENTIALS_CATALOG.filter((item) => item.often);
+  if (filter === "all") return ESSENTIALS_CATALOG;
+  return ESSENTIALS_CATALOG.filter((item) => item.section === filter);
 }
 
 /**
@@ -139,7 +118,7 @@ export function toCartItems(requestItems) {
   const usedCatalogIds = new Set();
 
   return (requestItems || []).slice(0, MAXIMUM_ITEMS).map((item, index) => {
-    const match = GROCERY_CATALOG.find(
+    const match = ESSENTIALS_CATALOG.find(
       (entry) =>
         entry.name.toLowerCase() === String(item.name).trim().toLowerCase()
         && entry.unit === item.unit
@@ -216,33 +195,6 @@ function removeCartItem(items, itemIndex) {
   return items.filter((_, index) => index !== itemIndex);
 }
 
-/** An icon for each catalogue item; anything else falls back to its category. */
-const ITEM_ICONS = {
-  rice: Wheat,
-  lentils: Bean,
-  oil: Droplet,
-  eggs: Egg,
-  milk: Milk,
-  bread: Croissant,
-  bananas: Banana,
-  apples: Apple,
-  soap: SoapDispenserDroplet,
-  toothpaste: Smile,
-  tissue: ScrollText,
-  "adult-diapers": Package,
-  ors: GlassWater,
-  bandages: Bandage,
-  sanitizer: SprayCan,
-  water: GlassWater,
-};
-
-const CATEGORY_ICONS = {
-  grocery: ShoppingBasket,
-  household: Package,
-  "personal-care": SoapDispenserDroplet,
-  pharmacy: Pill,
-};
-
 /**
  * The item's icon in a tinted square (decorative: the name is printed beside it).
  * @param {{item: object}} props - Catalogue item.
@@ -250,7 +202,7 @@ const CATEGORY_ICONS = {
  * @sideEffects None.
  */
 function CatalogProductIcon({ item }) {
-  const Icon = ITEM_ICONS[item.id] || CATEGORY_ICONS[item.category] || ShoppingBasket;
+  const Icon = item.icon || SECTION_ICONS[item.section] || DEFAULT_ITEM_ICON;
   return (
     <span className="icon-tile grocery-product__icon" aria-hidden="true">
       <Icon size={20} strokeWidth={1.8} />
@@ -326,7 +278,7 @@ function QuantityStepper({ label, quantity, onStep, onSet }) {
  * @sideEffects Updates cart items through the supplied handler.
  */
 export function GroceryCatalog({ items, onChange }) {
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState("often");
   const [searchText, setSearchText] = useState("");
   const [isCustomItemOpen, setIsCustomItemOpen] = useState(false);
   const [customItem, setCustomItem] = useState(createCustomItemDraft);
@@ -388,11 +340,7 @@ export function GroceryCatalog({ items, onChange }) {
    * @sideEffects Updates the custom-item draft and reveals its editor.
    */
   function openCustomItemEditor() {
-    let selectedCategory = category;
-
-    if (selectedCategory === "all") {
-      selectedCategory = "grocery";
-    }
+    const selectedCategory = SECTION_CATEGORY[category] || "grocery";
 
     setCustomItem({
       name: searchText.trim(),
@@ -450,6 +398,47 @@ export function GroceryCatalog({ items, onChange }) {
     setIsCustomItemOpen(false);
   }
 
+  /**
+   * One catalogue item: its icon, name and unit, and Add (or its quantity once added).
+   * @param {object} catalogItem - Catalogue entry.
+   * @returns {import("react").ReactElement} List item.
+   */
+  function renderProduct(catalogItem) {
+    const cartIndex = findCartItemIndex(items, catalogItem.id);
+    const cartItem = cartIndex >= 0 ? items[cartIndex] : null;
+
+    return (
+      <li className="grocery-product" key={catalogItem.id} data-added={cartItem ? "" : undefined}>
+        <CatalogProductIcon item={catalogItem} />
+        <span className="grocery-product__text">
+          <span className="grocery-product__name">{catalogItem.name}</span>
+          <span className="grocery-product__unit">per {catalogItem.unit}</span>
+        </span>
+        <span className="grocery-product__control">
+          {cartItem ? (
+            <QuantityStepper
+              label={catalogItem.name}
+              quantity={cartItem.quantity}
+              onStep={(change) => onChange(stepCartQuantity(items, cartIndex, change))}
+              onSet={(quantity) => onChange(setCartQuantity(items, cartIndex, quantity))}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              className="grocery-product__add"
+              disabled={isFull}
+              aria-label={`Add ${catalogItem.name}`}
+              onClick={() => addCatalogItem(catalogItem)}
+            >
+              Add
+            </Button>
+          )}
+        </span>
+      </li>
+    );
+  }
+
   return (
     <section className="panel essentials-panel grocery-catalog" aria-labelledby="grocery-catalog-title">
       <h2 className="essentials-section-title" id="grocery-catalog-title">Add items</h2>
@@ -462,17 +451,18 @@ export function GroceryCatalog({ items, onChange }) {
             type="search"
             enterKeyHint="search"
             value={searchText}
-            placeholder="Search rice, soap, saline"
+            placeholder="Search all items: rice, diapers, test strips"
             onChange={(event) => setSearchText(event.target.value)}
           />
         </label>
         <ChoiceChips
           legend="Category"
           hideLegend
+          className="grocery-catalog__sections"
           name="grocery-category"
           value={category}
           onChange={setCategory}
-          options={CATEGORY_OPTIONS}
+          options={FILTER_OPTIONS}
         />
       </div>
 
@@ -482,49 +472,31 @@ export function GroceryCatalog({ items, onChange }) {
         </p>
       )}
 
-      {visibleCatalogItems.length > 0 ? (
-        <ul className="grocery-products">
-          {visibleCatalogItems.map((catalogItem) => {
-            const cartIndex = findCartItemIndex(items, catalogItem.id);
-            const cartItem = cartIndex >= 0 ? items[cartIndex] : null;
-
-            return (
-              <li className="grocery-product" key={catalogItem.id} data-added={cartItem ? "" : undefined}>
-                <CatalogProductIcon item={catalogItem} />
-                <span className="grocery-product__text">
-                  <span className="grocery-product__name">{catalogItem.name}</span>
-                  <span className="grocery-product__unit">per {catalogItem.unit}</span>
-                </span>
-                <span className="grocery-product__control">
-                  {cartItem ? (
-                    <QuantityStepper
-                      label={catalogItem.name}
-                      quantity={cartItem.quantity}
-                      onStep={(change) => onChange(stepCartQuantity(items, cartIndex, change))}
-                      onSet={(quantity) => onChange(setCartQuantity(items, cartIndex, quantity))}
-                    />
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="grocery-product__add"
-                      disabled={isFull}
-                      aria-label={`Add ${catalogItem.name}`}
-                      onClick={() => addCatalogItem(catalogItem)}
-                    >
-                      Add
-                    </Button>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="grocery-catalog__none">
-          Nothing in the catalogue matches{searchText.trim() ? ` "${searchText.trim()}"` : " this category"}. Add it by
-          name below.
+      {searchText.trim() ? (
+        <p className="grocery-catalog__caption" role="status">
+          {visibleCatalogItems.length === 0
+            ? `Nothing in the catalogue matches "${searchText.trim()}". Add it by name below.`
+            : `${visibleCatalogItems.length} ${visibleCatalogItems.length === 1 ? "item matches" : "items match"} "${searchText.trim()}".`}
         </p>
+      ) : (
+        category === "often" && (
+          <p className="grocery-catalog__caption">
+            What caregivers ask for most. Pick a section above, or search, for the other {ESSENTIALS_CATALOG.length - visibleCatalogItems.length} items.
+          </p>
+        )
+      )}
+
+      {category === "all" && !searchText.trim() ? (
+        CATALOG_SECTIONS.map((section) => (
+          <section className="grocery-catalog__section" key={section.value} aria-labelledby={`grocery-section-${section.value}`}>
+            <h3 className="grocery-catalog__section-title" id={`grocery-section-${section.value}`}>{section.label}</h3>
+            <ul className="grocery-products">
+              {visibleCatalogItems.filter((item) => item.section === section.value).map(renderProduct)}
+            </ul>
+          </section>
+        ))
+      ) : (
+        visibleCatalogItems.length > 0 && <ul className="grocery-products">{visibleCatalogItems.map(renderProduct)}</ul>
       )}
 
       {isCustomItemOpen ? (

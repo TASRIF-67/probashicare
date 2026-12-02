@@ -346,7 +346,7 @@ async function notifyFamily(input) {
       : "normal",
     title: input.title,
     message: input.message,
-    actionPath: "/groceries",
+    actionPath: "/groceries/" + input.requestDocument._id,
     relatedEntityType: "grocery-request",
     relatedEntityId: input.requestDocument._id,
     eventKey:
@@ -371,7 +371,7 @@ async function notifyCaregiver(input) {
     priority: "important",
     title: input.title,
     message: input.message,
-    actionPath: "/caregiver/groceries",
+    actionPath: "/caregiver/groceries/" + input.requestDocument._id,
     relatedEntityType: "grocery-request",
     relatedEntityId: input.requestDocument._id,
     eventKey:
