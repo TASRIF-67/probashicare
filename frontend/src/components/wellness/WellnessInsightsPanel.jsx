@@ -10,9 +10,9 @@ import { PremiumBlockGate } from "./PremiumBlockGate.jsx";
 import { isPremiumRequired } from "./reportLabels.js";
 
 /**
- * The automated summary of a parent's recent visit reports: collapsed by
- * default, labelled as written by software, with the health disclaimer and a
- * Refresh action. A Premium block: shows one inline gate when the plan does
+ * The AI wellness report summarizing a parent's recent visit reports: collapsed by
+ * default, with the health disclaimer and a generation action.
+ * A Premium block: shows one inline gate when the plan does
  * not include it, decided by the server's answer when the plan is not known.
  *
  * @param {{profileId: string, gated?: boolean}} props - Authorized elderly profile ID, and whether the plan is already known not to include the summary (skips the request).
@@ -61,8 +61,8 @@ export function WellnessInsightsPanel({ profileId, gated = false }) {
   if (isGated) {
     return (
       <section className="panel" aria-labelledby="health-summary-heading">
-        <h2 className="block__title" id="health-summary-heading">Automated summary</h2>
-        <PremiumBlockGate>A short automated summary of recent reports is part of the Family plan.</PremiumBlockGate>
+        <h2 className="block__title" id="health-summary-heading">AI wellness report</h2>
+        <PremiumBlockGate>Generate an AI wellness report from recent caregiver reports with the Family plan.</PremiumBlockGate>
       </section>
     );
   }
@@ -75,8 +75,8 @@ export function WellnessInsightsPanel({ profileId, gated = false }) {
     >
       <summary className="health-summary__summary">
         <span className="health-summary__label">
-          Automated summary of recent reports
-          <span className="health-summary__hint">Written by software, not by the caregiver</span>
+          {insight ? "AI wellness report" : "Generate an AI wellness report"}
+          <span className="health-summary__hint">AI-powered insights from recent caregiver reports</span>
         </span>
       </summary>
       <div className="health-summary__content">
@@ -123,7 +123,7 @@ export function WellnessInsightsPanel({ profileId, gated = false }) {
               </p>
               <div className="cluster">
                 <Button variant="secondary" isLoading={generatingInsight} onClick={generate}>
-                  {insight ? "Refresh" : "Write a summary"}
+                  {insight ? "Regenerate AI report" : "Generate AI report"}
                 </Button>
                 {generatingInsight && <span className="field__hint" role="status">This can take up to a minute.</span>}
               </div>
