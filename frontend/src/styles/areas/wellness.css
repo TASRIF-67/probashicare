@@ -28,16 +28,42 @@
 @layer areas {
   /* ── Report editor ─────────────────────────────────────────────────────── */
 
+  .report-editor-width {
+    width: 100%;
+    max-width: 1100px;
+    min-width: 0;
+  }
+
   .report-form {
     display: grid;
     gap: var(--gap-panel);
     min-width: 0;
   }
 
-  .report-form__body {
+  .report-form__body,
+  .report-form__column {
     display: grid;
+    align-content: start;
     gap: var(--gap-panel);
     min-width: 0;
+  }
+
+  .report-form__column > *,
+  .report-form__visit > * {
+    min-width: 0;
+  }
+
+  @media (min-width: 1200px) {
+    .report-form__body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+
+    .report-form__visit {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      align-items: start;
+    }
   }
 
   /* One question per panel; its legend or label is the panel's title. */

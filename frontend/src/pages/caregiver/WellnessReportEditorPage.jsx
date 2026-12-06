@@ -293,7 +293,7 @@ export function WellnessReportEditorPage() {
     <>
       <div onClickCapture={handleHeaderClickCapture}>
         <PageHeader
-          className="shell-reading"
+          className="report-editor-width"
           title={reportId ? "Continue report" : "Visit report"}
           back={{ to: REPORTS_PATH, label: "Reports" }}
         />
@@ -305,7 +305,7 @@ export function WellnessReportEditorPage() {
         loadingLabel="Loading the report"
         errorTitle={reportId ? "The report did not load" : "The people you can report on did not load"}
         skeleton={<SkeletonText lines={6} />}
-        className="shell-reading"
+        className="report-editor-width"
         empty={{
           title: "No visit to report on yet",
           body: "A report is written for a person you are booked to visit. Once a booking is accepted, they appear here.",

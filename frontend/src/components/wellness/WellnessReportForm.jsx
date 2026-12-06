@@ -506,9 +506,10 @@ export function WellnessReportForm({
   }
 
   return (
-    <form className="shell-reading report-form" ref={formReference} noValidate onSubmit={handleSubmit}>
+    <form className="report-editor-width report-form" ref={formReference} noValidate onSubmit={handleSubmit}>
       <div className="report-form__body">
-        <div className="panel report-group">
+        <div className="panel report-group report-form__visit">
+        <div>
           {showRecipientChoice ? (
             <ChoiceChips
               legend={<span className="report-group__title">Who is this report for?</span>}
@@ -531,7 +532,7 @@ export function WellnessReportForm({
           )}
         </div>
 
-        <div className="panel report-group">
+        <div>
           <Input
             name="checkInAt"
             type="datetime-local"
@@ -544,7 +545,9 @@ export function WellnessReportForm({
             fieldClassName="report-form__time"
           />
         </div>
+        </div>
 
+        <div className="report-form__column">
         <div className="panel report-group">
           <ChoiceChips
             legend={<span className="report-group__title">Mood</span>}
@@ -610,6 +613,9 @@ export function WellnessReportForm({
           )}
         </div>
 
+        </div>
+
+        <div className="report-form__column">
         <section className="panel report-group report-readings" aria-labelledby={`${bloodPressureId}-title`}>
           <div className="report-readings__head">
             <h2 className="report-group__title" id={`${bloodPressureId}-title`}>Readings</h2>
@@ -810,6 +816,7 @@ export function WellnessReportForm({
             />
           </div>
         </details>
+        </div>
       </div>
 
       <div className="shell-actionbar report-actionbar">
