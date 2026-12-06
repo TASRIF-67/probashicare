@@ -11,10 +11,10 @@ const REPORTABLE_BOOKING_STATUSES = ["accepted", "confirmed", "completed"];
  * Creates missing assignment projections for bookings accepted before integration.
  * @param {string|import("mongoose").Types.ObjectId} caregiverUserId - Caregiver User ID.
  * @returns {Promise<void>}
- * @sideEffects Reads reportable bookings and upserts their CareAssignment documents.
+ * @sideEffects Reads reportable bookings and inserts only missing CareAssignment documents.
  */
-async function synchronizeExistingCaregiverBookings(caregiverUserId) {
-  const bookings = await Booking.find({
+export async function synchronizeExistingCaregiverBookings(caregiverUserId, stores = { Booking, CareAssignment }) {
+  const bookings = await stores.Booking.find({
     caregiverId: caregiverUserId,
     elderlyProfileId: {
       $ne: null,
@@ -22,25 +22,39 @@ async function synchronizeExistingCaregiverBookings(caregiverUserId) {
     status: {
       $in: REPORTABLE_BOOKING_STATUSES,
     },
-  });
+  }).select("_id elderlyProfileId caregiverId bookingType startDate endDate status").lean();
 
-  for (const booking of bookings) {
-    let assignmentStatus = "scheduled";
+  if (!bookings.length) return;
 
-    if (booking.status === "completed") {
-      assignmentStatus = "completed";
-    }
+  const existing = await stores.CareAssignment.find({
+    sourceBookingId: { $in: bookings.map(booking => booking._id) },
+  }).select("sourceBookingId").lean();
+  const assigned = new Set(existing.map(assignment => String(assignment.sourceBookingId)));
+  const missing = bookings.filter(booking => !assigned.has(String(booking._id)));
+  if (!missing.length) return;
+  const repairedAt = new Date();
 
-    await syncCareAssignmentFromBooking({
-      bookingId: booking._id,
-      elderlyProfileId: booking.elderlyProfileId,
-      caregiverUserId: booking.caregiverId,
-      assignmentType: booking.bookingType,
-      startsAt: booking.startDate,
-      endsAt: booking.endDate,
-      status: assignmentStatus,
-    });
-  }
+  // Current booking mutations already synchronize assignments transactionally.
+  // Repair legacy gaps in one batch; never rewrite existing projections on GET.
+  // Insert-only upserts also preserve an assignment created concurrently.
+  await stores.CareAssignment.bulkWrite(missing.map(booking => ({
+    updateOne: {
+      filter: { sourceBookingId: booking._id },
+      update: { $setOnInsert: {
+        sourceBookingId: booking._id,
+        elderlyProfileId: booking.elderlyProfileId,
+        caregiverUserId: booking.caregiverId,
+        assignmentType: booking.bookingType,
+        startsAt: booking.startDate,
+        endsAt: booking.endDate || null,
+        status: booking.status === "completed" ? "completed" : "scheduled",
+        createdAt: repairedAt,
+        updatedAt: repairedAt,
+      } },
+      upsert: true,
+      timestamps: false,
+    },
+  })));
 }
 
 /**

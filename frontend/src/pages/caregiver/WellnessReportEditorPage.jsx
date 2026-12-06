@@ -5,6 +5,7 @@ import { LoadState, SkeletonText } from "../../components/ui/LoadState.jsx";
 import { PageHeader } from "../../components/ui/PageHeader.jsx";
 import { VisitTime } from "../../components/ui/VisitTime.jsx";
 import { WellnessReportForm } from "../../components/wellness/WellnessReportForm.jsx";
+import { loadReportEditor } from "../../components/wellness/loadReportEditor.js";
 import {
   formatBloodSugar,
   formatWeight,
@@ -49,14 +50,10 @@ export function WellnessReportEditorPage() {
      */
     async function loadEditor() {
       try {
-        const assignmentData = await wellnessReportService.listAssignments();
-        let reportData = {
-          report: null,
-        };
-
-        if (reportId) {
-          reportData = await wellnessReportService.getReport(reportId);
-        }
+        const { assignmentData, reportData, draftData } = await loadReportEditor(wellnessReportService, {
+          reportId,
+          checkDrafts: !reportId && Boolean(assignmentParam || profileParam),
+        });
 
         // "Write report" for a visit that already has a draft today carries on with
         // that draft instead of starting a second one. A failed check just starts a new report.
@@ -64,9 +61,6 @@ export function WellnessReportEditorPage() {
         const wantedProfile = !reportId ? profileParam : "";
 
         if (wantedAssignment || wantedProfile) {
-          const draftData = await wellnessReportService
-            .listMyReports({ status: "draft", page: 1, limit: 20 })
-            .catch(() => null);
           const todayKey = careDateKey();
           const draft = (draftData?.reports || []).find((entry) => (
             (wantedAssignment
