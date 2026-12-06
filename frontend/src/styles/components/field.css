@@ -58,17 +58,13 @@
     line-height: var(--leading-body);
     appearance: none;
     -webkit-appearance: none;
-    transition: border-color var(--duration-fast) var(--ease-standard);
+    transition: border-color .15s, box-shadow .15s;
   }
 
   @media (hover: hover) {
-    .input:hover:not(:disabled) {
+    .input:hover:not(:disabled):not(:focus) {
       border-color: var(--color-text);
     }
-  }
-
-  .input:focus-visible {
-    border-color: var(--color-accent);
   }
 
   .input:disabled,
@@ -82,6 +78,13 @@
   .input[aria-invalid="true"] {
     border-color: var(--color-urgent);
     box-shadow: inset 0 0 0 1px var(--color-urgent);
+  }
+
+  .input:focus,
+  .input:focus-visible {
+    outline: none;
+    border-color: #0f9488;
+    box-shadow: inset 0 0 0 1px #0f9488;
   }
 
   select.input {

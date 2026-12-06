@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 119 452 452">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 57 452 452">
   <!-- ProbashiCare symbol: house with a bridge roofline and a heart. Teal #0D9488; the heart is cut out. -->
   <defs>
-    <mask id="heart" maskUnits="userSpaceOnUse" x="80" y="119" width="452" height="452">
-      <rect x="80" y="119" width="452" height="452" fill="#fff"/>
+    <mask id="heart" maskUnits="userSpaceOnUse" x="95" y="134" width="422" height="298">
+      <rect x="95" y="134" width="422" height="298" fill="#fff"/>
       <path d="M289 386 C 271 374 259 366 259 353 C 259 344 266 338 274 338 C 281 338 286 342 289 346 C 292 342 297 338 304 338 C 312 338 319 344 319 353 C 319 366 307 374 289 386 Z" fill="#000"/>
     </mask>
   </defs>
-  <g transform="translate(0 62)">
-    <path d="M115 256 C 150 254 172 236 205 210 L 272 155 Q 290 140 308 155 L 375 210 C 410 238 440 254 497 256" fill="none" stroke="#0D9488" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="115" cy="256" r="21" fill="#0D9488"/>
-    <circle cx="497" cy="256" r="21" fill="#0D9488"/>
-    <path d="M203 268 V 399 Q 203 422 226 422 H 352 Q 375 422 375 399 V 268" fill="none" stroke="#0D9488" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <g>
+    <path d="M115 256 C 150 254 172 236 205 210 L 272 155 Q 290 140 308 155 L 375 210 C 410 238 440 254 497 256" fill="none" stroke="#0D9488" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="115" cy="256" r="18" fill="#0D9488"/>
+    <circle cx="497" cy="256" r="18" fill="#0D9488"/>
+    <path d="M203 268 V 399 Q 203 422 226 422 H 352 Q 375 422 375 399 V 268" fill="none" stroke="#0D9488" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M213 361 L 279 296 Q 289 286 299 296 L 365 361 V 412 H 213 Z" fill="#0D9488" mask="url(#heart)"/>
   </g>
 </svg>
