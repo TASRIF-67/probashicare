@@ -2,6 +2,9 @@
 
 **Care across distance, coordinated in one secure workspace.**
 
+For real demo logins with two elders, 30 days of readings and rule-generated alerts,
+see the [database demo setup and walkthrough](docs/database-demo.md).
+
 ProbashiCare is a full-stack elderly-care coordination platform designed for
 families living away from their loved ones in Bangladesh. It connects family
 accounts, verified local caregivers, and administrators through caregiver

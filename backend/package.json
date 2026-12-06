@@ -8,6 +8,8 @@
     "start": "node server.js",
     "test": "node --test test/",
     "seed:admin": "node scripts/seedAdmin.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "seed:demo:check": "node scripts/seedDemo.js --dry-run",
     "db:sync-indexes": "node scripts/syncDatabaseIndexes.js",
     "db:migrate-bookings": "node scripts/migrateLegacyBookings.js",
     "db:sync-subscription-plans": "node scripts/syncSubscriptionPlans.js",
