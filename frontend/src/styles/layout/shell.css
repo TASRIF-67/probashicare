@@ -361,6 +361,43 @@
   }
 
   /* Icon-only buttons that open a menu. */
+  .sidebar-account:has(.sidebar-account-plan) {
+    flex-wrap: wrap;
+  }
+
+  .sidebar-account-plan {
+    flex-basis: 100%;
+    min-width: 0;
+    padding-bottom: var(--space-2);
+  }
+
+  .shell-plan-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    max-width: 100%;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-neutral-soft);
+    color: var(--color-text-muted);
+    font-size: var(--text-13);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-body);
+    text-decoration: none;
+  }
+
+  .shell-plan-badge[data-tone="accent"] {
+    background: var(--color-action-soft);
+    border-color: var(--color-accent);
+    color: var(--color-text-on-soft);
+  }
+
+  .shell-plan-badge:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .sidebar-account-toggle,
   .shell-recipient-toggle {
     display: grid;

@@ -12,7 +12,7 @@ import { ShellLink } from "./ShellLink.jsx";
  * @returns {import("react").ReactElement} Bottom sheet.
  * @sideEffects Ends the session from Sign out.
  */
-export function MoreSheet({ isOpen, onClose, items, user, accountLabel = "", onSignOut }) {
+export function MoreSheet({ isOpen, onClose, items, user, accountLabel = "", accountBadge = null, onSignOut }) {
   return (
     <Modal isOpen={isOpen} title="More" variant="sheet" onClose={onClose}>
       <div className="shell-more">
@@ -53,6 +53,7 @@ export function MoreSheet({ isOpen, onClose, items, user, accountLabel = "", onS
           <p className="shell-more-identity">
             <span className="shell-more-identity-name">{user.name || user.email}</span>
             {accountLabel && <span>{accountLabel}</span>}
+            {accountBadge}
           </p>
         )}
       </div>

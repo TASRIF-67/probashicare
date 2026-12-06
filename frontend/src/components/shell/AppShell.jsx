@@ -8,6 +8,7 @@ import { ShellLink } from "./ShellLink.jsx";
 import { Sidebar } from "./Sidebar.jsx";
 import { SkipLink } from "./SkipLink.jsx";
 import { TopBar } from "./TopBar.jsx";
+import { FamilyPlanBadge } from "./FamilyPlanBadge.jsx";
 import { FULL_SCREEN_FORM_ROUTES, containsCurrentPage } from "./navigation.js";
 
 /**
@@ -101,6 +102,7 @@ export function AppShell({
         user={user}
         account={navigation.account}
         onSignOut={signOut}
+        accountBadge={role === "family" ? <FamilyPlanBadge /> : null}
       />
       <TopBar
         roleLabel={roleLabel}
@@ -142,6 +144,7 @@ export function AppShell({
         items={moreItems}
         user={user}
         accountLabel={`${roleLabel} account`}
+        accountBadge={role === "family" ? <FamilyPlanBadge onNavigate={closeMore} replace /> : null}
         onSignOut={signOut}
       />
     </div>

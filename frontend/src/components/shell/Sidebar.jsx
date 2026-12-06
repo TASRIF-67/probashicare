@@ -23,6 +23,7 @@ export function Sidebar({
   groups,
   switcher = null,
   notifications = null,
+  accountBadge = null,
   user,
   account = null,
   onSignOut,
@@ -157,6 +158,7 @@ export function Sidebar({
               </>
             )}
           </PopoverMenu>
+          {accountBadge && <div className="sidebar-account-plan">{accountBadge}</div>}
         </div>
       </div>
     </aside>
