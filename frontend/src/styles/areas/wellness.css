@@ -64,6 +64,15 @@
       grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
       align-items: start;
     }
+
+    .report-form__body > .report-more {
+      grid-column: 1 / -1;
+    }
+
+    .report-form__body > .report-more > .report-more__content {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
   }
 
   /* One question per panel; its legend or label is the panel's title. */
@@ -95,7 +104,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* Readings: an open panel between Medicine and the observation. */
+  /* Readings sit beside daily wellbeing and observations on desktop. */
   .report-readings {
     gap: var(--space-5);
   }

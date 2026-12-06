@@ -613,6 +613,29 @@ export function WellnessReportForm({
           )}
         </div>
 
+        <div className="panel report-group">
+          <ChoiceChips
+            legend={<span className="report-group__title">What did you notice?</span>}
+            hint="Tap any that apply, or write your own below. The family reads these words."
+            name="report-phrases"
+            multiple
+            value={selectedPhrases}
+            onChange={handlePhraseChange}
+            options={OBSERVATION_PHRASES}
+            disabled={isBusy}
+          />
+          <Textarea
+            name="observations"
+            label="Observation"
+            rows={3}
+            maxLength={2000}
+            value={value.observations}
+            error={errors.observations}
+            disabled={isBusy}
+            onChange={handleChange}
+          />
+        </div>
+
         </div>
 
         <div className="report-form__column">
@@ -718,27 +741,6 @@ export function WellnessReportForm({
           />
         </section>
 
-        <div className="panel report-group">
-          <ChoiceChips
-            legend={<span className="report-group__title">What did you notice?</span>}
-            hint="Tap any that apply, or write your own below. The family reads these words."
-            name="report-phrases"
-            multiple
-            value={selectedPhrases}
-            onChange={handlePhraseChange}
-            options={OBSERVATION_PHRASES}
-            disabled={isBusy}
-          />
-          <Textarea
-            name="observations"
-            label="Observation"
-            rows={3}
-            maxLength={2000}
-            value={value.observations}
-            error={errors.observations}
-            disabled={isBusy}
-            onChange={handleChange}
-          />
         </div>
 
         <details
@@ -816,7 +818,6 @@ export function WellnessReportForm({
             />
           </div>
         </details>
-        </div>
       </div>
 
       <div className="shell-actionbar report-actionbar">
