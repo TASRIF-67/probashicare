@@ -701,6 +701,23 @@
     display: grid;
     gap: var(--gap-panel);
     min-width: 0;
+    max-width: 1100px;
+  }
+
+  .apply-status > section {
+    min-width: 0;
+  }
+
+  @media (min-width: 1200px) {
+    .apply-status {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+
+    .apply-status__lead,
+    .apply-status__summary {
+      grid-column: 1 / -1;
+    }
   }
 
   /* The status sentence beside its icon square. */
@@ -948,7 +965,7 @@
     display: grid;
     gap: var(--gap-panel);
     min-width: 0;
-    max-width: 52rem;
+    max-width: 1100px;
   }
 
   .review-page > .stats {
@@ -964,10 +981,21 @@
   .review-list {
     display: grid;
     gap: var(--gap-panel);
-    max-width: 52rem;
+    min-width: 0;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  @media (min-width: 1200px) {
+    .review-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+
+    .review-item:only-child {
+      grid-column: 1 / -1;
+    }
   }
 
   .review-item {

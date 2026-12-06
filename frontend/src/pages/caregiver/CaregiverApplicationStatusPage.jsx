@@ -82,7 +82,7 @@ export function CaregiverApplicationStatusPage() {
     <>
       <PageHeader title="Application status" />
 
-      <div className="apply-status shell-reading">
+      <div className="apply-status">
         <section className="panel apply-status__lead" aria-labelledby="apply-status-sentence">
           <span className={isSuspended ? "icon-tile apply-status__tile--urgent" : "icon-tile"} aria-hidden="true">
             {isSuspended ? <AlertIcon size={18} /> : <ClockIcon size={18} />}
@@ -166,7 +166,7 @@ export function CaregiverApplicationStatusPage() {
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel apply-status__summary">
           <details
             className="apply-summary__details"
             open={isSummaryOpen}
