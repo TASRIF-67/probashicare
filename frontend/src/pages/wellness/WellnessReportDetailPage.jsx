@@ -31,7 +31,7 @@ export function WellnessReportDetailPage() {
   return (
     <>
       <PageHeader
-        className="shell-reading report-detail-header"
+        className="report-detail-width report-detail-header"
         title={loaded?.visitDate ? `Visit report, ${formatCalendarDate(loaded.visitDate)}` : "Visit report"}
         meta={
           loaded && (
@@ -62,10 +62,10 @@ export function WellnessReportDetailPage() {
         loadingLabel="Loading the report"
         errorTitle="The report did not load"
         skeleton={<SkeletonText lines={8} />}
-        className="shell-reading"
+        className="report-detail-width"
       >
         {() => (
-          <div className="shell-reading">
+          <div className="report-detail-width">
             <ReportLetter report={loaded} showLocal={!isCaregiver} />
           </div>
         )}
